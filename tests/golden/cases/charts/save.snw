@@ -1,0 +1,23 @@
+# save picks the format from the extension
+sales   = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "../data/regions.csv"
+monthly = sales | where status == "paid" | join regions on region_id | group by month(date), region | summarize total = sum(amount) | sort month
+by_region = monthly | group by region | summarize total = sum(total)
+
+base = chart(monthly, x: month, y: total)
+base + line(color: region) + points() | title "Lines" | save "out/line.svg"
+base + bars(color: region, stack: true) | title "Stacked bars" | save "out/stacked.svg"
+base + bars(color: region) | save "out/grouped.svg"
+base + area(color: region, stack: true) + rule(y: 3000, label: "target") | theme "dark" | save "out/area.svg"
+base + line() + text(label: total) | facet by region | size 800 by 500 | save "out/facets.svg"
+chart(monthly, x: month, y: region, fill: total) + heat() | save "out/heat.svg"
+chart(sales, x: amount, y: id, color: status, size: amount) + points() | scale(y: log) | save "out/scatter.svg"
+chart(monthly, x: month, y: total) + errorbar(ymin: total * 0.9, ymax: total * 1.1) + points() | labels(x: "Month", y: "Revenue") | save "out/errorbar.svg"
+
+# a table saves as the picture show would draw, or as data
+by_region | save "out/by-region.svg"
+by_region | save "out/by-region.csv"
+by_region | save "out/by-region.md"
+by_region | save "out/by-region.html"
+base + line(color: region) | save "out/line.html"
+base + line(color: region) + points() | save "out/line.png"

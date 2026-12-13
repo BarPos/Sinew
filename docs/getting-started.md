@@ -2,6 +2,7 @@
 
 Open the REPL with `sinew` and type an expression:
 
+<!-- no-run -->
 ```sinew
 > 0.1 + 0.2 == 0.3
 true
@@ -86,13 +87,36 @@ fn top_share(t, value: column, by: column, n = 5) =
     | window share: dec(1) = total / sum(total) * 100
     | top n by total
 
-show sales | top_share(amount, by: region)
+show sales | top_share(amount, by: customer)
 ```
+
+## Pictures
+
+`show` picks a picture from the shape of the data. One numeric column becomes a sparkline, a date and a number a line chart, a category and a number sorted bars, and anything else a table:
+
+```sinew
+paid = sales | where status == "paid"
+show paid.amount
+show paid | group by customer | summarize total = sum(amount)
+show paid | group by customer | summarize total = sum(amount) as table
+```
+
+`as` names the picture you want. For more control, build a chart from layers, and save it as SVG, PNG or an HTML page:
+
+```sinew
+chart(paid, x: date, y: amount, color: customer)
+  + points()
+  | title "Paid orders"
+  | save "out/orders.png"
+```
+
+See [show](reference/show.md), [charts](reference/charts.md) and [marks](reference/marks.md).
 
 ## Arguments and questions
 
 A script declares its command-line arguments in an `args` block at the top. The comment at the end of each line becomes its help text:
 
+<!-- no-run -->
 ```sinew
 args do
   file: path                    # positional, required

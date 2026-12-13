@@ -316,7 +316,9 @@ public sealed class UnionNode(TextSpan span, IReadOnlyList<PlanNode> inputs) : P
 
     public override PlanNode WithInputs(IReadOnlyList<PlanNode> inputs) => new UnionNode(Span, inputs);
 
-    public override IReadOnlyList<HashSet<string>?> Requirements(HashSet<string>? required) => [.. Inputs.Select(_ => required)];
+    // Every input keeps all its columns: an input already read in full (by an earlier pipeline)
+    // and one pruned to fewer columns would no longer match.
+    public override IReadOnlyList<HashSet<string>?> Requirements(HashSet<string>? required) => [.. Inputs.Select(_ => (HashSet<string>?)null)];
 }
 
 /// <summary>pivot: one row per id, one column per value of the 'by' column, filled from the 'values' column.</summary>

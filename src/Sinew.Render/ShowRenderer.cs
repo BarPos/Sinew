@@ -5,9 +5,9 @@ using Sinew.Engine.Tables;
 namespace Sinew.Render;
 
 /// <summary>
-/// Picks the representation <c>show</c> prints. Scalars, lists and records appear in their
-/// source-like form; tables as a paged text table with column types. Sparklines and charts arrive
-/// in milestone 3.
+/// Prints values as text. Scalars, lists and records appear in their source-like form; tables
+/// as a paged text table with column types. <see cref="ShowRules"/> decides when a chart or a
+/// sparkline is drawn instead.
 /// </summary>
 public static class ShowRenderer
 {

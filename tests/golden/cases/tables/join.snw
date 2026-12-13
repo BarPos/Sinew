@@ -3,13 +3,13 @@ regions = read csv "../data/regions.csv"
 targets = read csv "../data/targets.csv"
 
 # inner join on a shared key name
-show sales | join regions on region_id | select id, region, amount | head 3
+show sales | join regions on region_id | select id, region, amount | head 3 as table
 
 # a left join keeps every row; unmatched columns are missing
-show regions | left join targets on region_id == area | select region, target
+show regions | left join targets on region_id == area | select region, target as table
 
 # an anti join keeps rows with no match
-show regions | anti join targets on region_id == area
+show regions | anti join targets on region_id == area as table
 
 # expect one passes when each key matches at most one row
 show sales | join regions on region_id expect one | count

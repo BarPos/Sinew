@@ -145,7 +145,8 @@ public sealed class Parser
             {
                 Advance();
                 var value = ParseExpression();
-                return new ShowStatement(token.Span.To(value.Span), value);
+                var representation = ParseShowAs();
+                return new ShowStatement(token.Span.To(representation?.Span ?? value.Span), value, representation);
             }
 
             case TokenKind.Identifier when Peek(1).Kind is TokenKind.Equal or TokenKind.Colon:
@@ -582,7 +583,8 @@ public sealed class Parser
         if (Check(TokenKind.Show))
         {
             var showToken = Advance();
-            return new ShowExpr(input.Span.To(showToken.Span), input);
+            var representation = ParseShowAs();
+            return new ShowExpr(input.Span.To(representation?.Span ?? showToken.Span), input, representation);
         }
 
         // The verb: a name, the keyword 'where', or two words such as 'group by' and 'left join'.
@@ -644,12 +646,34 @@ public sealed class Parser
         return new PipeExpr(input.Span.To(end), input, function, arguments);
     }
 
+    /// <summary><c>as bars</c> or <c>as chart(x: month, y: total)</c> after show: the representation to use.</summary>
+    private Expr? ParseShowAs()
+    {
+        if (!Match(TokenKind.As))
+        {
+            return null;
+        }
+
+        if (!Check(TokenKind.Identifier))
+        {
+            throw Unexpected("a representation after 'as'", "for example: show sales.amount as histogram");
+        }
+
+        return ParseExpression(PipePower + 1);
+    }
+
     /// <summary>
     /// True when '(' after a verb starts an expression such as <c>where (a or b) and c</c>
     /// rather than an argument list such as <c>round(2)</c>.
     /// </summary>
     private bool ParenthesesStartAnExpression()
     {
+        // chart(x: month, …): a named argument means an argument list.
+        if (Peek(1).Kind is TokenKind.Identifier or TokenKind.By && Peek(2).Kind == TokenKind.Colon)
+        {
+            return false;
+        }
+
         int depth = 0;
         int i = _pos;
         for (; i < _tokens.Count; i++)
@@ -724,12 +748,16 @@ public sealed class Parser
             var argument = ParseArgument(PipePower + 1);
             if (clause is not null)
             {
-                if (!argument.IsPositional)
+                if (argument.Kind == ArgumentKind.Assign)
                 {
                     throw SinewException.Syntax($"'{clause}' takes plain values", argument.Span);
                 }
 
-                argument = argument with { Name = clause, Kind = ArgumentKind.Named };
+                // facet by region, columns: 3: a named argument after the clause keeps its own name.
+                if (argument.IsPositional)
+                {
+                    argument = argument with { Name = clause, Kind = ArgumentKind.Named };
+                }
             }
 
             arguments.Add(argument);

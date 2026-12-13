@@ -1,0 +1,18 @@
+# charts are values built from layers, and modifiers are ordinary functions
+sales   = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "../data/regions.csv"
+monthly = sales | join regions on region_id | group by month(date), region | summarize total = sum(amount) | sort month
+
+base = chart(monthly, x: month, y: total)
+print(base + line(color: region) + points())
+
+show base + line(color: region) + points() | title "Revenue by region"
+show base + bars(color: region, stack: true) | title "Stacked"
+show base + bars(color: region)
+show base + line() + rule(y: 1000, label: "target")
+show base + line() | facet by region, columns: 2
+show chart(monthly, x: month, y: region, fill: total) + heat()
+
+# a house style is a function that takes a chart
+fn house(c) = c | theme "dark" | size 800 by 400
+show base + line(color: region) | house | title "In the house style"

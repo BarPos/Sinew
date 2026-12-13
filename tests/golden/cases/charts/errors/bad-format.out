@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: Sinew cannot save .jpg files
+ --> charts/errors/bad-format.snw:2:50
+  |
+2 | chart(sales, x: id, y: amount) + points() | save "out/chart.jpg"
+  |                                                  ^^^^^^^^^^^^^^^ formats: .svg, .png, .html, .csv, .md

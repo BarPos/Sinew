@@ -1,0 +1,2 @@
+sales = read csv "../../data/sales.csv"
+sales | save "out/sales.svg"

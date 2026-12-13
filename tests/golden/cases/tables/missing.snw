@@ -1,9 +1,9 @@
 # blank cells are missing; the column type gets a ?
 notes = read csv "../data/notes.csv"
-show notes
+show notes as table
 
-show notes | where score is missing | select name
-show notes | where score is not missing | summarize total = sum(score), with_score = count(score), rows = count()
+show notes | where score is missing | select name as table
+show notes | where score is not missing | summarize total = sum(score), with_score = count(score), rows = count() as table
 
 # arithmetic with missing is missing; comparisons with it are false
-show notes | derive double = score * 2, high = score > 5 | select name, double, high
+show notes | derive double = score * 2, high = score > 5 | select name, double, high as table

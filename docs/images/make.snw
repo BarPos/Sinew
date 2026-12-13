@@ -1,0 +1,24 @@
+# Draws the pictures in the docs. Run from the docs folder: sinew run images/make.snw
+sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "data/regions.csv"
+monthly =
+  sales
+  | where status == "paid"
+  | join regions on region_id
+  | group by month(date), region
+  | summarize total = sum(amount), orders = count()
+  | sort month
+by_region = monthly | group by region | summarize total = sum(total)
+totals = monthly | group by month | summarize total = sum(total)
+base = chart(monthly, x: month, y: total)
+
+base + line(color: region) + points() | title "Paid revenue by region" | save "images/revenue.svg"
+base + line(color: region) | title "line" | size 480 by 300 | save "images/line.svg"
+chart(sales, x: amount, y: id, color: status) + points() | title "points" | size 480 by 300 | save "images/points.svg"
+base + area(color: region, stack: true) | title "area" | size 480 by 300 | save "images/area.svg"
+base + bars(color: region, stack: true) | title "bars" | size 480 by 300 | save "images/bars.svg"
+chart(totals, x: month, y: total) + line() + points() + rule(y: 3000, label: "target") | title "rule" | size 480 by 300 | save "images/rule.svg"
+chart(by_region, x: region, y: total) + points() + text(label: total) | title "text" | size 480 by 300 | save "images/text.svg"
+chart(totals, x: month, y: total) + errorbar(ymin: total * 0.9, ymax: total * 1.1) + points() | title "errorbar" | size 480 by 300 | save "images/errorbar.svg"
+chart(monthly, x: month, y: region, fill: total) + heat() | title "heat" | size 480 by 300 | save "images/heat.svg"
+base + line() | facet by region, columns: 2 | title "facet by region" | size 640 by 420 | save "images/facet.svg"

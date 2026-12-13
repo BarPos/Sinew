@@ -14,7 +14,7 @@ public class SinewException : Exception
         : base(message)
     {
         Kind = kind;
-        Span = span;
+        Span = span?.Source is null ? null : span; // a made-up value (a chart built by show) has no position
         Hint = hint;
         IsIncompleteInput = isIncompleteInput;
     }

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>facet by region</title>
+  <rect width="640" height="420" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">facet by region</text>
+  <text x="20" y="55" font-size="12" fill="#191919" font-weight="bold">South</text>
+  <text x="20" y="74" font-size="11" fill="#666666">total</text>
+  <text x="308" y="210" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.49" y1="174.5" x2="302" y2="174.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="152.5" x2="302" y2="152.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="130.5" x2="302" y2="130.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="109.5" x2="302" y2="109.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="88.5" x2="302" y2="88.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="174.5" x2="302" y2="174.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="178" font-size="11" fill="#666666" text-anchor="end">0</text>
+  <text x="51.49" y="156.5" font-size="11" fill="#666666" text-anchor="end">500</text>
+  <text x="51.49" y="135" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="51.49" y="113.5" font-size="11" fill="#666666" text-anchor="end">1,500</text>
+  <text x="51.49" y="92" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="59.49" y="191" font-size="11" fill="#666666">2026-09</text>
+  <text x="178.76" y="191" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="302" y="191" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <polyline points="59.49,127.24 302,124.79" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="59.49" cy="127.24" r="6" fill="transparent"><title>month: 2026-09
+total: 1,087.40</title></circle>
+  <circle cx="302" cy="124.79" r="6" fill="transparent"><title>month: 2026-11
+total: 1,144.35</title></circle>
+  <text x="332" y="55" font-size="12" fill="#191919" font-weight="bold">North</text>
+  <text x="332" y="74" font-size="11" fill="#666666">total</text>
+  <text x="620" y="210" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="371.49" y1="174.5" x2="614" y2="174.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="152.5" x2="614" y2="152.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="130.5" x2="614" y2="130.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="109.5" x2="614" y2="109.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="88.5" x2="614" y2="88.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="174.5" x2="614" y2="174.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="363.49" y="178" font-size="11" fill="#666666" text-anchor="end">0</text>
+  <text x="363.49" y="156.5" font-size="11" fill="#666666" text-anchor="end">500</text>
+  <text x="363.49" y="135" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="363.49" y="113.5" font-size="11" fill="#666666" text-anchor="end">1,500</text>
+  <text x="363.49" y="92" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="371.49" y="191" font-size="11" fill="#666666">2026-09</text>
+  <text x="490.76" y="191" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="614" y="191" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <polyline points="371.49,131.67 490.76,154.36 614,115.54" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="371.49" cy="131.67" r="6" fill="transparent"><title>month: 2026-09
+total: 984.48</title></circle>
+  <circle cx="490.76" cy="154.36" r="6" fill="transparent"><title>month: 2026-10
+total: 456.84</title></circle>
+  <circle cx="614" cy="115.54" r="6" fill="transparent"><title>month: 2026-11
+total: 1,359.47</title></circle>
+  <text x="20" y="245" font-size="12" fill="#191919" font-weight="bold">West</text>
+  <text x="20" y="264" font-size="11" fill="#666666">total</text>
+  <text x="308" y="400" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.49" y1="364.5" x2="302" y2="364.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="342.5" x2="302" y2="342.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="320.5" x2="302" y2="320.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="299.5" x2="302" y2="299.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="278.5" x2="302" y2="278.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="364.5" x2="302" y2="364.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="368" font-size="11" fill="#666666" text-anchor="end">0</text>
+  <text x="51.49" y="346.5" font-size="11" fill="#666666" text-anchor="end">500</text>
+  <text x="51.49" y="325" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="51.49" y="303.5" font-size="11" fill="#666666" text-anchor="end">1,500</text>
+  <text x="51.49" y="282" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="59.49" y="381" font-size="11" fill="#666666">2026-09</text>
+  <text x="178.76" y="381" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="302" y="381" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <polyline points="59.49,331.85 178.76,308.24 302,296.16" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="59.49" cy="331.85" r="6" fill="transparent"><title>month: 2026-09
+total: 747.63</title></circle>
+  <circle cx="178.76" cy="308.24" r="6" fill="transparent"><title>month: 2026-10
+total: 1,296.66</title></circle>
+  <circle cx="302" cy="296.16" r="6" fill="transparent"><title>month: 2026-11
+total: 1,577.68</title></circle>
+  <text x="332" y="245" font-size="12" fill="#191919" font-weight="bold">East</text>
+  <text x="332" y="264" font-size="11" fill="#666666">total</text>
+  <text x="620" y="400" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="371.49" y1="364.5" x2="614" y2="364.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="342.5" x2="614" y2="342.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="320.5" x2="614" y2="320.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="299.5" x2="614" y2="299.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="278.5" x2="614" y2="278.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="371.49" y1="364.5" x2="614" y2="364.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="363.49" y="368" font-size="11" fill="#666666" text-anchor="end">0</text>
+  <text x="363.49" y="346.5" font-size="11" fill="#666666" text-anchor="end">500</text>
+  <text x="363.49" y="325" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="363.49" y="303.5" font-size="11" fill="#666666" text-anchor="end">1,500</text>
+  <text x="363.49" y="282" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="371.49" y="381" font-size="11" fill="#666666">2026-09</text>
+  <text x="490.76" y="381" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="614" y="381" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <circle cx="490.76" cy="305.91" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 1,350.91</title></circle>
+</svg>

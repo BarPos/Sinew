@@ -1,5 +1,5 @@
-# revenue.snw: monthly paid revenue by region, the milestone 2 gate.
-# Units, expect and the chart arrive in milestones 3 and 4, so this version leaves them out.
+# revenue.snw: monthly paid revenue by region, the milestone 3 gate.
+# It saves a chart as SVG and prints a preview. Units and expect arrive in milestone 4.
 
 sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
 regions = read csv "data/regions.csv"
@@ -11,5 +11,11 @@ monthly =
   | group by month(date), region
   | summarize total = sum(amount), orders = count()
   | sort month
+
+chart(monthly, x: month, y: total)
+  + line(color: region)
+  + points()
+  | title "Paid revenue by region"
+  | save "out/revenue.svg"
 
 show monthly | top 5 by total

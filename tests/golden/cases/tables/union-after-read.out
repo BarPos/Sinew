@@ -1,0 +1,8 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: archive.csv: 3 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+24
+sales · 1 row × 1 column · from sales.csv, archive.csv
+  rows
+number
+------
+    27

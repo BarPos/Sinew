@@ -49,6 +49,13 @@ public static class Operators
 
     private static Value Add(BinaryExpr expr, Value a, Value b) => (a, b) switch
     {
+        (Charts.ChartValue chart, Charts.LayerValue layer) => Charts.Charts.AddLayer(chart, layer),
+        (Charts.ChartValue, Charts.SyntaxFunction mark) => throw SinewException.Runtime(
+            $"{mark.Name} is a function; call it to make a layer", expr.Right.Span, $"write: + {mark.Name}()"),
+        (Charts.LayerValue, _) => throw SinewException.Runtime("a layer is added to a chart, not the other way round", expr.Left.Span,
+            "start from the chart: chart(t, x: …, y: …) + line()"),
+        (Charts.ChartValue, _) => throw SinewException.Runtime($"cannot add a {b.TypeName} to a chart", expr.Right.Span,
+            "add layers such as line(), bars() or points()"),
         (NumberValue x, NumberValue y) => new NumberValue(x.Value + y.Value),
         (FloatValue x, FloatValue y) => new FloatValue(x.Value + y.Value),
         (TextValue x, TextValue y) => new TextValue(x.Value + y.Value),

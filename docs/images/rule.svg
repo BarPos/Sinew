@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>rule</title>
+  <rect width="480" height="300" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">rule</text>
+  <text x="20" y="54" font-size="11" fill="#666666">total</text>
+  <text x="460" y="280" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="200.5" x2="454" y2="200.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="156.5" x2="454" y2="156.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="112.5" x2="454" y2="112.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="68.5" x2="454" y2="68.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="248" font-size="11" fill="#666666" text-anchor="end">2,500</text>
+  <text x="51.49" y="204" font-size="11" fill="#666666" text-anchor="end">3,000</text>
+  <text x="51.49" y="160" font-size="11" fill="#666666" text-anchor="end">3,500</text>
+  <text x="51.49" y="116" font-size="11" fill="#666666" text-anchor="end">4,000</text>
+  <text x="51.49" y="72" font-size="11" fill="#666666" text-anchor="end">4,500</text>
+  <text x="59.49" y="261" font-size="11" fill="#666666">2026-09</text>
+  <text x="253.51" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="454" y="261" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <line x1="59.49" y1="200" x2="454" y2="200" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"><title>target 3,000</title></line>
+  <text x="454" y="195" font-size="11" fill="#666666" text-anchor="end">target 3,000</text>
+  <polyline points="59.49,215.88 253.51,190.81 454,104.83" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="59.49" cy="215.88" r="6" fill="transparent"><title>month: 2026-09
+total: 2,819.51</title></circle>
+  <circle cx="253.51" cy="190.81" r="6" fill="transparent"><title>month: 2026-10
+total: 3,104.41</title></circle>
+  <circle cx="454" cy="104.83" r="6" fill="transparent"><title>month: 2026-11
+total: 4,081.50</title></circle>
+  <circle cx="59.49" cy="215.88" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-09
+total: 2,819.51</title></circle>
+  <circle cx="253.51" cy="190.81" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 3,104.41</title></circle>
+  <circle cx="454" cy="104.83" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-11
+total: 4,081.50</title></circle>
+</svg>
