@@ -1,0 +1,8 @@
+0.30000000000000004
+1.4142135623730951
+0.3
+error: cannot mix float and number in one operation
+ --> floats.snw:7:8
+  |
+7 | show x + 0.2
+  |        ^ convert one side explicitly: float(x) or decimal(x)

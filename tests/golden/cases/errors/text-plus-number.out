@@ -1,0 +1,5 @@
+error: cannot add text and number
+ --> errors/text-plus-number.snw:2:19
+  |
+2 | label = "items: " + n
+  |                   ^ to build text use interpolation: "total: {x}"

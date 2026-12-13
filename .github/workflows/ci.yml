@@ -1,0 +1,64 @@
+name: CI
+
+# Builds and tests every push and pull request on Windows, Linux and macOS. Never releases.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Unit and golden tests
+        run: dotnet test --configuration Release --no-build
+
+  aot:
+    name: Native AOT smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish
+        run: dotnet publish src/Sinew.Cli --configuration Release --runtime linux-x64 --output publish
+
+      - name: Gate (0.1 + 0.2 == 0.3 is true)
+        shell: bash
+        run: |
+          ./publish/sinew --version
+          result=$(echo '0.1 + 0.2 == 0.3' | ./publish/sinew)
+          echo "REPL printed: $result"
+          test "$result" = "true"
+          ./publish/sinew run examples/hello.snw

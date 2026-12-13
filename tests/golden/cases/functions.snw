@@ -1,0 +1,16 @@
+fn net(x) = x * 0.77
+fn fact(n) = if n <= 1 do 1 else n * fact(n - 1) end
+fn describe(n) do
+  kind = if n < 0 do "negative" else if n == 0 do "zero" else "positive" end
+  "{n} is {kind}"
+end
+fn total(price, qty = 1, tax: dec(2) = 0.23) = price * qty * (1 + tax)
+
+show net(100)
+show fact(20)
+print(describe(-3))
+print(describe(0))
+print(describe(7))
+show total(10)
+show total(10, qty: 3)
+show total(10, tax: 0.08, qty: 2)

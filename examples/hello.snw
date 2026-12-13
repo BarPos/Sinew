@@ -1,0 +1,23 @@
+# hello.snw: what milestone 1 can do.
+
+# Exact decimals by default
+show 0.1 + 0.2 == 0.3
+
+# A fixed number of places, rounded once when stored
+price: dec(2)            = 10.005     # 10.01
+fee:   dec(2, round: up) = 3.141      # 3.15
+
+# Functions and the pipe: a | f(b) means f(a, b)
+fn net(x) = x * 0.77
+fn with_fee(x, fee) = x + fee
+
+total: dec(2) = price | net | with_fee(fee)
+print("Total: {total} zł")
+
+# Blocks and if
+fn label(amount) do
+  size = if amount >= 100 do "large" else "small" end
+  "{amount} is {size}"
+end
+
+print(label(total))

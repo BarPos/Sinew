@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Sinew.Cli</RootNamespace>
+    <AssemblyName>sinew</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BarPos.Sinew.Runtime/BarPos.Sinew.Runtime.csproj" />
+    <ProjectReference Include="../Sinew.Packages/Sinew.Packages.csproj" />
+  </ItemGroup>
+
+</Project>

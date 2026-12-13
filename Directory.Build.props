@@ -1,0 +1,47 @@
+<Project>
+  <!-- Build settings shared by every project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--
+    Version: year.month.day.buildnumber.shortgithash, e.g. 2026.12.13.42.a1b2c3d.
+    release.yml passes SinewNumericVersion (2026.12.13.42) and SinewCommit (a1b2c3d).
+    Local builds get 0.0.0.0.dev.
+  -->
+  <PropertyGroup>
+    <SinewNumericVersion Condition="'$(SinewNumericVersion)' == ''">0.0.0.0</SinewNumericVersion>
+    <SinewCommit Condition="'$(SinewCommit)' == ''">dev</SinewCommit>
+    <Version>$(SinewNumericVersion)</Version>
+    <AssemblyVersion>$(SinewNumericVersion)</AssemblyVersion>
+    <FileVersion>$(SinewNumericVersion)</FileVersion>
+    <InformationalVersion>$(SinewNumericVersion).$(SinewCommit)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PackageVersion>$(SinewNumericVersion)+$(SinewCommit)</PackageVersion>
+  </PropertyGroup>
+
+  <!-- NuGet metadata for the public packages (BarPos.Sinew.Runtime, BarPos.Sinew.Sdk). -->
+  <PropertyGroup>
+    <Authors>BarPos</Authors>
+    <Company>BarPos</Company>
+    <Product>Sinew</Product>
+    <Copyright>Copyright (c) 2026 Bartłomiej Postek</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://barpos.github.io/Sinew</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/BarPos/Sinew</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>sinew;data;language;interpreter;pipelines;charts</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+</Project>

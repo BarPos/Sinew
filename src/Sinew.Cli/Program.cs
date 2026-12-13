@@ -1,0 +1,196 @@
+using BarPos.Sinew.Runtime;
+using Sinew.Packages;
+
+namespace Sinew.Cli;
+
+public static class Program
+{
+    private static readonly Dictionary<string, int> PlannedCommands = new(StringComparer.Ordinal)
+    {
+        ["test"] = 2,
+        ["build"] = 4,
+        ["add"] = 5,
+        ["remove"] = 5,
+        ["install"] = 5,
+        ["update"] = 5,
+        ["task"] = 5,
+        ["pack"] = 5,
+        ["secrets"] = 5,
+        ["watch"] = 6,
+    };
+
+    public static int Main(string[] args)
+    {
+        try
+        {
+            return Run(args);
+        }
+        catch (IOException ex)
+        {
+            return Fail(ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Fail(ex.Message);
+        }
+    }
+
+    private static int Run(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            return Repl.Run();
+        }
+
+        string command = args[0];
+        string[] rest = args[1..];
+        switch (command)
+        {
+            case "--version" or "-v" or "version":
+                Console.WriteLine(SinewEngine.Version);
+                return 0;
+            case "--help" or "-h" or "help":
+                PrintHelp();
+                return 0;
+            case "repl":
+                return Repl.Run();
+            case "run":
+                return RunCommand(rest);
+            case "check":
+                return CheckCommand(rest);
+            case "new":
+                return NewCommand(rest);
+        }
+
+        if (PlannedCommands.TryGetValue(command, out int milestone))
+        {
+            return Fail($"'sinew {command}' is planned for milestone {milestone} and is not available yet", 2);
+        }
+
+        if (command.EndsWith(".snw", StringComparison.OrdinalIgnoreCase))
+        {
+            return RunCommand(args);
+        }
+
+        Console.Error.WriteLine($"sinew: unknown command '{command}'");
+        PrintHelp(Console.Error);
+        return 2;
+    }
+
+    private static int RunCommand(string[] args)
+    {
+        string? file = args.Length > 0 ? args[0] : null;
+        if (file is null)
+        {
+            var project = ProjectFile.FindNearest(Directory.GetCurrentDirectory());
+            string? entry = project?.Get("project", "entry");
+            if (project is null || entry is null)
+            {
+                return Fail("no file given and no sinew.toml with a [project] entry found here", 2);
+            }
+
+            file = Path.Combine(project.Directory, entry);
+        }
+
+        if (!File.Exists(file))
+        {
+            return Fail($"file not found: {file}", 2);
+        }
+
+        var engine = SinewEngine.Create(new SinewOptions { Output = Console.Out });
+        var result = engine.RunFile(file, Path.GetRelativePath(Directory.GetCurrentDirectory(), file));
+        if (result.Error is { } error)
+        {
+            Console.Out.Flush();
+            Console.Error.WriteLine(error.Formatted);
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static int CheckCommand(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            return Fail("usage: sinew check <file.snw>", 2);
+        }
+
+        int failures = 0;
+        foreach (string file in args)
+        {
+            if (!File.Exists(file))
+            {
+                Console.Error.WriteLine($"sinew: file not found: {file}");
+                failures++;
+                continue;
+            }
+
+            if (SinewEngine.Check(File.ReadAllText(file), file) is { } error)
+            {
+                Console.Error.WriteLine(error.Formatted);
+                failures++;
+            }
+            else
+            {
+                Console.WriteLine($"{file}: ok (syntax only; the type checker arrives in milestone 4)");
+            }
+        }
+
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static int NewCommand(string[] args)
+    {
+        if (args.Length != 2 || !Scaffolder.TryParseKind(args[0], out var kind))
+        {
+            return Fail("usage: sinew new <solution|project|package|plugin> <name>", 2);
+        }
+
+        string name = args[1];
+        if (!Scaffolder.IsValidName(name))
+        {
+            return Fail($"'{name}' is not a valid name: use letters, digits, '-' and '_', starting with a letter", 2);
+        }
+
+        var files = Scaffolder.Create(kind, name, Directory.GetCurrentDirectory());
+        Console.WriteLine($"Created {kind.ToString().ToLowerInvariant()} '{name}':");
+        foreach (string file in files.Distinct())
+        {
+            Console.WriteLine("  " + Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/'));
+        }
+
+        if (kind == ScaffoldKind.Project)
+        {
+            Console.WriteLine($"Run it with: cd {name} && sinew run");
+        }
+
+        return 0;
+    }
+
+    private static int Fail(string message, int code = 1)
+    {
+        Console.Error.WriteLine("sinew: " + message);
+        return code;
+    }
+
+    private static void PrintHelp(TextWriter? writer = null)
+    {
+        writer ??= Console.Out;
+        writer.WriteLine($"""
+            Sinew {SinewEngine.Version}: load tables, shape them with pipelines, turn them into pictures.
+
+            Usage:
+              sinew                         open the REPL
+              sinew repl                    open the REPL
+              sinew run [file.snw]          run a file, or the entry of the project in this folder
+              sinew check <file.snw>...     check syntax without running
+              sinew new <kind> <name>       create a solution, project, package or plugin
+              sinew --version               print the version
+              sinew --help                  print this help
+
+            Planned: test, build, add, remove, install, update, task, pack, secrets, watch.
+            Docs: https://barpos.github.io/Sinew
+            """);
+    }
+}

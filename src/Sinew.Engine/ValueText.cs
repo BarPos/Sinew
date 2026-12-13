@@ -1,0 +1,119 @@
+using System.Globalization;
+using System.Text;
+
+namespace Sinew.Engine;
+
+/// <summary>Turns values into text: plain for print and interpolation, and a source-like form for previews.</summary>
+public static class ValueText
+{
+    /// <summary>The text that print() writes and "{x}" interpolates: text values appear without quotes.</summary>
+    public static string ToText(Value value) => value switch
+    {
+        TextValue text => text.Value,
+        _ => Repr(value),
+    };
+
+    /// <summary>The form the REPL echoes: text is quoted, so "1" and 1 look different.</summary>
+    public static string Repr(Value value)
+    {
+        var sb = new StringBuilder();
+        Write(sb, value);
+        return sb.ToString();
+    }
+
+    public static string FormatNumber(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+
+    public static string FormatFloat(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return "nan";
+        }
+
+        if (double.IsInfinity(value))
+        {
+            return value > 0 ? "inf" : "-inf";
+        }
+
+        string text = value.ToString("R", CultureInfo.InvariantCulture);
+        return text.Contains('.', StringComparison.Ordinal) || text.Contains('E', StringComparison.Ordinal) ? text : text + ".0";
+    }
+
+    private static void Write(StringBuilder sb, Value value)
+    {
+        switch (value)
+        {
+            case NumberValue n:
+                sb.Append(FormatNumber(n.Value));
+                break;
+            case FloatValue f:
+                sb.Append(FormatFloat(f.Value));
+                break;
+            case TextValue t:
+                sb.Append('"');
+                foreach (char c in t.Value)
+                {
+                    sb.Append(c switch
+                    {
+                        '"' => "\\\"",
+                        '\\' => "\\\\",
+                        '\n' => "\\n",
+                        '\t' => "\\t",
+                        '{' => "\\{",
+                        '}' => "\\}",
+                        _ => c.ToString(),
+                    });
+                }
+
+                sb.Append('"');
+                break;
+            case BoolValue b:
+                sb.Append(b.Value ? "true" : "false");
+                break;
+            case DateValue d:
+                sb.Append('@').Append(d.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                break;
+            case DateTimeValue dt:
+                sb.Append('@').Append(dt.Value.ToString(dt.Value.Second == 0 ? "yyyy-MM-dd'T'HH:mm" : "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
+                break;
+            case ListValue list:
+                sb.Append('[');
+                for (int i = 0; i < list.Items.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(", ");
+                    }
+
+                    Write(sb, list.Items[i]);
+                }
+
+                sb.Append(']');
+                break;
+            case RecordValue record:
+                sb.Append('{');
+                for (int i = 0; i < record.Fields.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(", ");
+                    }
+
+                    sb.Append(record.Fields[i].Key).Append(": ");
+                    Write(sb, record.Fields[i].Value);
+                }
+
+                sb.Append('}');
+                break;
+            case FunctionValue fn:
+                sb.Append("fn ").Append(fn.Name).Append('(').Append(string.Join(", ", fn.ParameterNames.Select(p => p.TrimEnd('?')))).Append(')');
+                break;
+            case NothingValue:
+                sb.Append("nothing");
+                break;
+            default:
+                sb.Append(value.TypeName);
+                break;
+        }
+    }
+}

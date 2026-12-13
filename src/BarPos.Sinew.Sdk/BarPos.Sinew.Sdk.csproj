@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Public plugin interfaces. Plugins reference only this package, so it has no dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>BarPos.Sinew.Sdk</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Interfaces for writing Sinew plugins in C#: readers, functions and renderers.</Description>
+  </PropertyGroup>
+
+</Project>

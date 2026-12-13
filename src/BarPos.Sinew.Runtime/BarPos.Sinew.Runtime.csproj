@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Embedding API. The internal projects (Sinew.Syntax ... Sinew.Packages) are not published on
+    their own: they are marked PrivateAssets="all" and their assemblies ship inside this package.
+    BarPos.Sinew.Sdk stays a normal package dependency.
+  -->
+  <PropertyGroup>
+    <RootNamespace>BarPos.Sinew.Runtime</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Run Sinew code from any .NET program and get values, tables and rendered charts back.</Description>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);SinewIncludeInternalAssemblies</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Sinew.Packages/Sinew.Packages.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sinew.Render/Sinew.Render.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sinew.Engine/Sinew.Engine.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sinew.Types/Sinew.Types.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sinew.Syntax/Sinew.Syntax.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../BarPos.Sinew.Sdk/BarPos.Sinew.Sdk.csproj" />
+  </ItemGroup>
+
+  <Target Name="SinewIncludeInternalAssemblies" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference' And $([System.String]::Copy('%(Filename)').StartsWith('Sinew.')) And '%(Extension)' == '.dll'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

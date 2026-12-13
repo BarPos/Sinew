@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sinew.Syntax/Sinew.Syntax.csproj" />
+    <Project Path="src/Sinew.Types/Sinew.Types.csproj" />
+    <Project Path="src/Sinew.Engine/Sinew.Engine.csproj" />
+    <Project Path="src/Sinew.Render/Sinew.Render.csproj" />
+    <Project Path="src/Sinew.Packages/Sinew.Packages.csproj" />
+    <Project Path="src/BarPos.Sinew.Sdk/BarPos.Sinew.Sdk.csproj" />
+    <Project Path="src/BarPos.Sinew.Runtime/BarPos.Sinew.Runtime.csproj" />
+    <Project Path="src/Sinew.Cli/Sinew.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/unit/Sinew.Tests.Unit.csproj" />
+    <Project Path="tests/golden/Sinew.Tests.Golden.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

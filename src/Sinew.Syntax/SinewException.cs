@@ -1,0 +1,37 @@
+namespace Sinew.Syntax;
+
+public enum ErrorKind
+{
+    Syntax,
+    Type,
+    Runtime,
+}
+
+/// <summary>An error in a Sinew program, pointing at the place in the source where it happened.</summary>
+public class SinewException : Exception
+{
+    public SinewException(ErrorKind kind, string message, TextSpan? span = null, string? hint = null, bool isIncompleteInput = false)
+        : base(message)
+    {
+        Kind = kind;
+        Span = span;
+        Hint = hint;
+        IsIncompleteInput = isIncompleteInput;
+    }
+
+    public ErrorKind Kind { get; }
+
+    public TextSpan? Span { get; }
+
+    /// <summary>A suggested fix, such as "did you mean 'amount'?".</summary>
+    public string? Hint { get; }
+
+    /// <summary>True when the input ended too early; the REPL then asks for another line.</summary>
+    public bool IsIncompleteInput { get; }
+
+    public static SinewException Syntax(string message, TextSpan span, string? hint = null, bool incomplete = false)
+        => new(ErrorKind.Syntax, message, span, hint, incomplete);
+
+    public static SinewException Runtime(string message, TextSpan? span, string? hint = null)
+        => new(ErrorKind.Runtime, message, span, hint);
+}

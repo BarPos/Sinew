@@ -1,0 +1,12 @@
+# a | f(b) means f(a, b)
+fn add(a, b) = a + b
+fn twice(x) = x * 2
+
+show 5 | add(7) | twice
+show 2.345 | round 2
+show 2.345 | round(2, mode: "down")
+show "  Sinew  " | trim | upper
+show "a,b,c" | split "," | join " / "
+
+threshold = 10
+show 12 > $threshold
