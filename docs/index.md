@@ -1,3 +1,9 @@
+---
+title: Home
+nav_order: 1
+permalink: /
+---
+
 # Sinew
 
 Sinew is a small interpreted language for loading tabular data, shaping it with pipelines, and turning it into charts, tables and text summaries.
@@ -17,7 +23,18 @@ sales
 
 ![A line chart of paid revenue by region, made with Sinew](images/revenue.svg)
 
-Sinew is young: tests, units, reports and packages arrive in later releases.
+## Where to start
+
+| If you want to | Read |
+| --- | --- |
+| try Sinew in five minutes | [Getting started](getting-started.md) |
+| build something real, step by step | the [tutorials](tutorials/index.md): a monthly report, money in several currencies, cleaning messy data, scripts and tests |
+| copy a solution to a common task | the [examples](examples.md): top N, shares, running totals, pivots, dates, charts and more |
+| look up a verb, function or command | the [reference](reference/index.md) |
+
+Press `/` or use the search box at the top of any page to search the whole site.
+
+Sinew is young: reports, packages and live bindings arrive in later releases. Units, checks and tests are here.
 
 ## Install
 
@@ -59,4 +76,4 @@ Running the install script again does the same. When Sinew is installed for ever
 
 Once a day, `sinew` asks GitHub whether a newer release exists. If one does, every run starts with a one-line notice until you update. The notice goes to standard error and only appears at a terminal, never in CI (`CI` is set) or when output is redirected. Set `SINEW_NO_UPDATE_CHECK=1` to turn the check off.
 
-Next: [Getting started](getting-started.md), then the [reference](reference/index.md).
+Next: [Getting started](getting-started.md), then the [tutorials](tutorials/index.md).

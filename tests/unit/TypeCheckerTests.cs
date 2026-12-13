@@ -43,7 +43,7 @@ public class TypeCheckerTests
     {
         if (message is null)
         {
-            Assert.NotNull(Check(code)); // mixed currencies compared with złoty: the run refuses that too
+            Assert.NotNull(Check(code)); // mixed currencies compared with zloty: the run refuses that too
             return;
         }
 

@@ -1,5 +1,7 @@
 ---
 title: Table verbs
+parent: Reference
+nav_order: 1
 ---
 
 # Table verbs
@@ -26,6 +28,8 @@ Keeps the rows for which every condition is true. Several conditions separated b
 ```sinew
 show sales | where status == "paid", amount > 500 | select id, customer, amount as table
 show sales | where (status == "refunded" or status == "pending") and amount < 400 as table
+show sales | where customer in ["Ada", "Eve"], date >= @2026-11-01 | select id, customer, date as table
+show sales | where date within last 2 years | summarize recent = count() as table
 ```
 
 A comparison with a missing value is false, so `where` drops those rows. Test for them with `is missing` and `is not missing`.
@@ -36,6 +40,7 @@ Keeps, renames and reorders columns. `new = old` renames; `new = expression` com
 
 ```sinew
 show sales | select date, who = customer, amount | head 3
+show sales | select id, net = amount * 0.77 | head 3
 ```
 
 ## derive
@@ -46,12 +51,23 @@ Adds columns, or replaces columns with the same name. A type after the name fixe
 show sales | derive net: dec(2) = amount * 0.77, big = amount > 600 | select id, amount, net, big | head 3
 ```
 
+A later column can use an earlier one in the same `derive`, and `if` makes a value from a condition:
+
+```sinew
+show sales
+  | derive net: dec(2) = amount * 0.77, tax: dec(2) = amount - net
+  | derive band = if amount >= 500 do "high" else "low" end
+  | select id, amount, net, tax, band
+  | head 3
+```
+
 ## group by
 
 Groups rows for the verb that follows: `summarize`, `window` or `top`. A key can be a column or an expression; `group by month(date)` makes a column named `month`.
 
 ```sinew
 show sales | group by status | summarize orders = count() as table
+show sales | group by status, month(date) | summarize orders = count() | sort status, month | head 4 as table
 ```
 
 A grouped table shows its groups in the header of its preview.
@@ -83,6 +99,7 @@ Keeps the first `n` rows, or, with `by`, the `n` rows with the largest values (`
 
 ```sinew
 show sales | top 3 by amount | select id, amount as table
+show sales | top 2 by amount asc | select id, amount as table
 show sales | group by region_id | top 1 by amount | select region_id, id, amount as table
 ```
 
@@ -92,6 +109,7 @@ The first or last `n` rows, in their current order.
 
 ```sinew
 show sales | tail 2 | select id, amount as table
+show sales | sort amount desc | head 3 | select id, amount as table
 ```
 
 ## join
@@ -146,6 +164,7 @@ Removes duplicate rows, keeping the first. With column names, it keeps only thos
 
 ```sinew
 show sales | distinct status | sort status as table
+show sales | distinct customer, status | sort customer | head 4 as table
 ```
 
 ## window

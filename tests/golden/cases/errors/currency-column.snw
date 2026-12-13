@@ -1,0 +1,5 @@
+# A column that adds two currencies is refused before any data is read.
+unit zl = currency "PLN"
+unit eur = currency "EUR"
+sales = read csv "../data/sales.csv" as { amount: zl dec(2) }
+show sales | derive with_fee = amount + 2 eur

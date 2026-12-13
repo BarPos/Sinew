@@ -1,10 +1,12 @@
 ---
 title: Units and currencies
+parent: Reference
+nav_order: 5
 ---
 
 # Units and currencies
 
-A number can carry a unit: `12.5 zl`, `3 h`, `250 g`. Units stop the classic spreadsheet mistakes: adding złoty to euros, or kilograms to hours, is an error, and it is found before any data is read.
+A number can carry a unit: `12.5 zl`, `3 h`, `250 g`. Units stop the classic spreadsheet mistakes: adding zloty to euros, or kilograms to hours, is an error, and it is found before any data is read.
 
 ## Declaring units
 

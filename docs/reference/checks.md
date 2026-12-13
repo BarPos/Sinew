@@ -1,10 +1,12 @@
 ---
 title: Types, missing values and checks
+parent: Reference
+nav_order: 6
 ---
 
 # Types, missing values and checks
 
-Sinew checks a program twice. Before it runs, the type checker looks for mistakes that are certain whatever the data holds, such as adding złoty to kilograms. While it runs, `expect` and `warn` check what only the data can show.
+Sinew checks a program twice. Before it runs, the type checker looks for mistakes that are certain whatever the data holds, such as adding zloty to kilograms. While it runs, `expect` and `warn` check what only the data can show.
 
 ## The type checker
 

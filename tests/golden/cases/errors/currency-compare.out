@@ -1,0 +1,5 @@
+error: cannot compare an amount that adds different currencies
+ --> errors/currency-compare.snw:4:22
+  |
+4 | show 100 zl + 20 eur > 150 zl
+  |                      ^ convert it with exchange rates first: (… | to zl using rates)

@@ -25,7 +25,7 @@ public abstract record CType
         DateValue => SimpleT.Date,
         DateTimeValue => SimpleT.DateTime,
         MissingValue => SimpleT.Missing,
-        MixedMoneyValue => SimpleT.MixedMoney,
+        MixedMoneyValue mixed => new MixedT(mixed.Amounts[0].Unit!),
         ListValue list => new ListT(Join(list.Items.Take(100).Select(Of))),
         RecordValue record => new RecordT([.. record.Fields.Select(f => (f.Key, Of(f.Value)))]),
         TableValue table => new TableT(
@@ -132,7 +132,13 @@ public sealed record NumberT(Unit? Unit, NumberKind Kind = NumberKind.Decimal, b
     public override string Name => Kind == NumberKind.Float ? "float" : Unit?.Name ?? "number";
 }
 
-/// <summary>Text, bool, date, datetime, missing, or a sum of different currencies.</summary>
+/// <summary>A sum of amounts in different currencies, allowed only on its way into <c>to</c>. <see cref="First"/> is the first currency.</summary>
+public sealed record MixedT(Unit First) : CType
+{
+    public override string Name => "mixed currencies";
+}
+
+/// <summary>Text, bool, date, datetime or missing.</summary>
 public sealed record SimpleT(string TypeName) : CType
 {
     public static readonly SimpleT Text = new("text");
@@ -140,7 +146,6 @@ public sealed record SimpleT(string TypeName) : CType
     public static readonly SimpleT Date = new("date");
     public static readonly SimpleT DateTime = new("datetime");
     public static readonly SimpleT Missing = new("missing");
-    public static readonly SimpleT MixedMoney = new("mixed currencies");
 
     public override string Name => TypeName;
 }

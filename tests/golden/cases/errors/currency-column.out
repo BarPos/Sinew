@@ -1,0 +1,5 @@
+error: column 'with_fee' adds different currencies, which never convert by themselves
+ --> errors/currency-column.snw:5:21
+  |
+5 | show sales | derive with_fee = amount + 2 eur
+  |                     ^^^^^^^^^^^^^^^^^^^^^^^^^ convert with exchange rates: (… | to zl using rates)

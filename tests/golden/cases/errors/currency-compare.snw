@@ -1,0 +1,4 @@
+# A sum of two currencies has to be converted before it is compared.
+unit zl = currency "PLN"
+unit eur = currency "EUR"
+show 100 zl + 20 eur > 150 zl

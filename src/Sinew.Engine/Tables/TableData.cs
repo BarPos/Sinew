@@ -115,6 +115,11 @@ public sealed class TableData
                 continue;
             }
 
+            if (value is MixedMoneyValue mixed)
+            {
+                throw Operators.MixedColumn(name, mixed.Amounts[0].Unit!, null);
+            }
+
             var current = ColumnType.Of(value);
             if (current.Kind == ColumnKind.Unknown)
             {

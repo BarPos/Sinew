@@ -1,3 +1,8 @@
+---
+title: Getting started
+nav_order: 2
+---
+
 # Getting started
 
 Open the REPL with `sinew` and type an expression:
@@ -72,6 +77,7 @@ The verbs:
 | `union` | stacks tables with the same columns | `union archive` |
 | `pivot` / `unpivot` | long to wide and back | `pivot region by month values total` |
 | `distinct` | removes duplicate rows | `distinct customer_id` |
+| `fill` | replaces missing values | `fill score = 0` |
 | `window` | running and ranked values within groups | `window rank = rank(total desc)` |
 
 Aggregates are `count`, `sum`, `mean`, `median`, `min`, `max`, `quantile`, `stdev`, `first`, `last` and `share`; window functions are `rank`, `dense_rank`, `row_number`, `running_sum`, `lag` and `lead`. `month(date)` and the other calendar helpers (`day`, `week`, `quarter`, `year`) return periods that print as `2026-11`.
@@ -112,6 +118,25 @@ chart(paid, x: date, y: amount, color: customer)
 
 See [show](reference/show.md), [charts](reference/charts.md) and [marks](reference/marks.md).
 
+## Units and checks
+
+Numbers can carry units, and Sinew refuses to mix units that measure different things. Declare a column's unit when you read it:
+
+```sinew
+unit zl = currency "PLN"
+priced = read csv "data/sales.csv" as { amount: zl dec(2), date: date }
+show priced | summarize total = sum(amount) as table
+```
+
+Adding `2 kg` to `amount` would now stop the program before the file is even read. `expect` checks the data itself and stops the run, listing the rows that break the rule:
+
+```sinew
+expect priced.amount > 0 zl
+expect priced.id is unique
+```
+
+`explain` shows where a number came from. Read more in [Units and currencies](reference/units.md) and [Types, missing values and checks](reference/checks.md).
+
 ## Arguments and questions
 
 A script declares its command-line arguments in an `args` block at the top. The comment at the end of each line becomes its help text:
@@ -145,3 +170,9 @@ sinew new project hello
 cd hello
 sinew run
 ```
+
+## Next steps
+
+- Follow a [tutorial](tutorials/index.md): build a monthly report, handle money in several currencies, clean messy data, or write a script with tests.
+- Browse the [examples](examples.md) for ready-made answers to common questions.
+- Look things up in the [reference](reference/index.md).

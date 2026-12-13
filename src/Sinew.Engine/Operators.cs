@@ -180,6 +180,20 @@ public static class Operators
         return (x.Unit.ConvertTo(x.Value, target), y.Unit.ConvertTo(y.Value, target), target);
     }
 
+    /// <summary>A sum of different currencies compared with something: it has to be converted first.</summary>
+    public static SinewException MixedComparison(BinaryExpr expr, Unit first)
+        => SinewException.Runtime(
+            "cannot compare an amount that adds different currencies",
+            expr.OperatorSpan,
+            $"convert it with exchange rates first: (… | to {first.Name} using rates)");
+
+    /// <summary>A new column whose values add different currencies.</summary>
+    public static SinewException MixedColumn(string name, Unit first, TextSpan? span)
+        => SinewException.Runtime(
+            $"column '{name}' adds different currencies, which never convert by themselves",
+            span,
+            $"convert with exchange rates: (… | to {first.Name} using rates)");
+
     public static SinewException UnitMismatch(BinaryExpr expr, Unit left, Unit right, string verb)
     {
         if (left.Currency is not null && right.Currency is not null)
@@ -222,6 +236,11 @@ public static class Operators
 
     private static bool StrictEquals(BinaryExpr expr, Value a, Value b)
     {
+        if ((a as MixedMoneyValue ?? b as MixedMoneyValue) is { } mixed)
+        {
+            throw MixedComparison(expr, mixed.Amounts[0].Unit!);
+        }
+
         if (a is NumberValue x && b is NumberValue y && x.Unit != y.Unit)
         {
             var (left, right, _) = SameUnit(expr, x, y, "compare");
@@ -275,6 +294,8 @@ public static class Operators
 
     private static int Compare(BinaryExpr expr, Value a, Value b) => (a, b) switch
     {
+        (MixedMoneyValue m, _) => throw MixedComparison(expr, m.Amounts[0].Unit!),
+        (_, MixedMoneyValue m) => throw MixedComparison(expr, m.Amounts[0].Unit!),
         (NumberValue x, NumberValue y) when x.Unit == y.Unit => x.Value.CompareTo(y.Value),
         (NumberValue x, NumberValue y) => SameUnit(expr, x, y, "compare") is var (l, r, _) ? l.CompareTo(r) : 0,
         (FloatValue x, FloatValue y) => x.Value.CompareTo(y.Value),
