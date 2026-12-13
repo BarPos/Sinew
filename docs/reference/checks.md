@@ -1,7 +1,7 @@
 ---
 title: Types, missing values and checks
 parent: Reference
-nav_order: 6
+nav_order: 8
 ---
 
 # Types, missing values and checks

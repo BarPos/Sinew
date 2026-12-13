@@ -1,7 +1,7 @@
 ---
 title: Table verbs
 parent: Reference
-nav_order: 1
+nav_order: 2
 ---
 
 # Table verbs

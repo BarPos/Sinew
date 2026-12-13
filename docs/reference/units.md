@@ -1,7 +1,7 @@
 ---
 title: Units and currencies
 parent: Reference
-nav_order: 5
+nav_order: 7
 ---
 
 # Units and currencies

@@ -25,7 +25,7 @@ Thanks for helping. Sinew is a small language for data analysis and for drawing 
 - Don't add new dependencies without asking first. `sinew` ships as a single native file.
 
 ## Packages
-To publish a package to the registry, open a PR on https://github.com/BarPos/SinewPackages.
+To publish a package to the registry, open a PR on https://github.com/BarPos/SinewPackages. To publish one from your own GitHub repository instead, start from the template at https://github.com/BarPos/SinewCustomPackage.
 
 ## License
 By contributing, you agree that your work is released under the project's license (see LICENSE).

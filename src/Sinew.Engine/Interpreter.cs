@@ -634,12 +634,12 @@ public sealed class Interpreter
             string when = read.Format switch
             {
                 "parquet" => "arrives in version 2",
-                "json" => "is planned for a later milestone",
+                "json" => "is not built in yet",
                 _ => Readers.Count == 0
                     ? "is not a format Sinew knows"
                     : "is not a format Sinew or its plugins know (plugins read: " + string.Join(", ", Readers.Keys) + ")",
             };
-            throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "milestone 2 reads CSV files: read csv \"file.csv\"");
+            throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "Sinew reads csv, xlsx and sql: read csv \"file.csv\"");
         }
 
         var declared = read.Types.Select(t => new DeclaredColumn(t.Name, ResolveType(t.Type), t.Span)).ToList();

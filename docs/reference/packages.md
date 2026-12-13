@@ -1,7 +1,7 @@
 ---
 title: Packages and plugins
 parent: Reference
-nav_order: 10
+nav_order: 15
 ---
 
 # Packages and plugins
@@ -170,7 +170,7 @@ dotnet publish -c Release -r linux-x64 -o bin/linux-x64
 dotnet publish -c Release -r win-x64   -o bin/win-x64
 ```
 
-The platforms are `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. A computer whose platform has no build gets a message listing the ones that exist.
+The platforms are `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`, the same six that `sinew` itself is built for. A computer whose platform has no build gets a message listing the ones that exist.
 
 ## Publishing
 

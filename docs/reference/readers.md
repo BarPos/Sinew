@@ -1,7 +1,7 @@
 ---
 title: Reading data
 parent: Reference
-nav_order: 12
+nav_order: 3
 ---
 
 # Reading data
@@ -10,13 +10,57 @@ Sinew reads CSV files, Excel workbooks and SQL databases into tables. Whatever t
 
 | Source | How | Notes |
 | --- | --- | --- |
-| CSV | `read csv "sales.csv"` | detects the delimiter, decimal comma, encoding and header ([verbs](verbs.md)) |
+| CSV | `read csv "sales.csv"` | detects the delimiter, decimal comma, encoding and header |
 | Excel | `read xlsx "book.xlsx" sheet "March"` | one sheet per read, with an optional cell range |
 | PostgreSQL | `read sql db "select …"` | through Npgsql, built into `sinew` |
 | SQLite | `read sql "sqlite:data/app.db" "select …"` | through the SQLite library that comes with the operating system |
 | Watched files and queries | `watch "logs/*.csv" as logs` | read again when they change ([live data](live.md)) |
 
 SQL Server and Oracle are not built in. They are planned as plugins; until then, export the data to CSV or Excel.
+
+## CSV
+
+`read csv` reads a text file of rows. It works out how the file is written and says what it decided, on standard error:
+
+```sinew
+sales = read csv "data/sales.csv"
+```
+
+```text
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+```
+
+| It detects | From |
+| --- | --- |
+| the delimiter | `,`, `;`, tab or `\|` |
+| the decimal mark | a point, or a comma (`12,50`) |
+| the encoding | UTF-8 (with or without a byte order mark) or Windows-1250 |
+| the header | whether the first row holds names or data; without names, columns are `column_1`, `column_2` … |
+| each column's type | number, date, datetime, bool or text, from its values |
+
+Any of these can be given instead, after `with`:
+
+```sinew
+receipts = read csv "data/receipts.csv" with { sep: ";", decimal: ",", header: true, encoding: "utf-8" }
+```
+
+| Option | Values |
+| --- | --- |
+| `sep` | one character, or `"tab"` |
+| `decimal` | `","` or `"."` |
+| `header` | `true` or `false` |
+| `encoding` | an encoding name, such as `"utf-8"` or `"windows-1250"` |
+
+`as { … }` declares the types of some columns; the rest are inferred. A declared type is checked on every row, and the first cell that does not fit stops the run with its line and column. Declare units and rounding here too:
+
+```sinew
+unit zl = currency "PLN"
+paid = read csv "data/sales.csv" as { amount: zl dec(2), date: date, id: int }
+```
+
+A blank cell is a missing value; a column with blanks gets a `?` type, such as `number?` ([missing values](checks.md#missing-values)). Reading is lazy: only the columns a pipeline uses are converted.
+
+`read csv stdin` reads a table piped into `sinew`, as in `cat sales.csv | sinew run totals.snw` ([more](arguments.md#piped-input)).
 
 ## Excel
 

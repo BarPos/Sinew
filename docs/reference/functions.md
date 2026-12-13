@@ -1,7 +1,7 @@
 ---
 title: Functions
 parent: Reference
-nav_order: 7
+nav_order: 9
 ---
 
 # Functions
@@ -81,7 +81,11 @@ Periods group naturally: `group by month(date)` makes a column named `month`, an
 | `columns(t)` | the column names of a table |
 | `x \| to unit`, `x \| to unit using rates` | `x` converted to another unit, or to another currency with exchange rates; see [units](units.md#converting-with-to) |
 | `fill(x, value)` | `value` when `x` is missing, else `x`; on a list, every missing item; see [missing values](checks.md#missing-values) |
-| `ask`, `confirm`, `choose` | questions for the person running the script; see [Getting started](../getting-started.md#arguments-and-questions) |
+| `ask`, `confirm`, `choose` | questions for the person running the script; see [arguments and questions](arguments.md#questions) |
+| `interactive()` | true when questions can be asked: at a terminal, without `--no-input` |
+| `secret("NAME")` | a secret from `.env` or the environment, never shown; see [secrets](projects.md#secrets) |
+| `describe(column, by: period)` | plain sentences about a column of numbers; see [reports](reports.md#describe) |
+| `missing` | the missing value; see [missing values](checks.md#missing-values) |
 | `save(value, path)` | writes a chart or table to a file; see [charts](charts.md#saving) |
 
 ```sinew
