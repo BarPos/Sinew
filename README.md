@@ -98,7 +98,7 @@ sinew --version
 
 ## Building from source
 
-You need the .NET 10 SDK.
+You need the .NET 10 SDK, version 10.0.405 or later (set in `global.json`).
 
 ```sh
 dotnet build

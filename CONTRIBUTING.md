@@ -7,7 +7,7 @@ Thanks for helping. Sinew is a small language for data analysis and for drawing 
 - The language design lives in the reference docs at https://barpos.github.io/Sinew/. Changes to syntax or semantics need a discussion first.
 
 ## Setup
-1. Install the .NET 10 SDK.
+1. Install the .NET 10 SDK, version 10.0.405 or later (set in `global.json`).
 2. `git clone https://github.com/BarPos/Sinew && cd Sinew`
 3. `dotnet build` and then `dotnet test`
 
