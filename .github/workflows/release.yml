@@ -2,7 +2,7 @@ name: Release
 
 # Started by hand only. Computes the version year.month.day.buildnumber.shortgithash,
 # builds Native AOT binaries, packs the NuGet packages, creates the GitHub release with
-# zips and SHA256SUMS, optionally pushes to nuget.org, and publishes the docs for public releases.
+# zips, SHA256SUMS and the install scripts, optionally pushes to nuget.org, and publishes the docs for public releases.
 
 on:
   workflow_dispatch:
@@ -160,6 +160,14 @@ jobs:
       GH_REPO: ${{ github.repository }}
       FULL_VERSION: ${{ needs.version.outputs.full }}
     steps:
+      # The install scripts ride along with every release, so .../releases/latest/download/install.sh works.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            install.sh
+            install.ps1
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v8
         with:
           pattern: binary-*
@@ -173,7 +181,7 @@ jobs:
       - name: Create release
         run: >
           gh release create "v$FULL_VERSION"
-          dist/*.zip dist/SHA256SUMS
+          dist/*.zip dist/SHA256SUMS install.sh install.ps1
           --title "Sinew $FULL_VERSION"
           --target "$GITHUB_SHA"
           --generate-notes

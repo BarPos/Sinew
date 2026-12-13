@@ -20,8 +20,23 @@ Sinew is being built in six milestones. **Milestone 1 (core and skeleton)** is i
 - Values (numbers, floats, text, bools, dates, lists, records, functions), bindings, functions with `=` or `do … end` bodies, `if`, and the pipe `a | f(b)`.
 - Exact decimals with `dec(places, round: mode)` and the five rounding modes `nearest`, `even`, `up`, `down`, `zero`.
 - The REPL, `sinew run`, `sinew new` and `sinew check`.
+- Install scripts for macOS, Linux and Windows, `sinew update`, and a daily check for new releases.
 
 Next: tables and the core verbs (milestone 2), then pictures and the first public release (milestone 3).
+
+## Installing
+
+```sh
+# macOS and Linux
+curl -fsSL https://github.com/BarPos/Sinew/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows
+irm https://github.com/BarPos/Sinew/releases/latest/download/install.ps1 | iex
+```
+
+The script asks whether to install for you alone or for everyone on the computer; running it again updates Sinew. So does `sinew update`. Once a day `sinew` checks GitHub for a newer release and says so at the top of its output; set `SINEW_NO_UPDATE_CHECK=1` to turn that off. Details are in the [docs](https://barpos.github.io/Sinew).
 
 ## Using it
 
@@ -29,6 +44,7 @@ Next: tables and the core verbs (milestone 2), then pictures and the first publi
 sinew                       # open the REPL
 sinew run examples/hello.snw
 sinew new project reports   # create a project, then: cd reports && sinew run
+sinew update                # update to the latest release
 sinew --version
 ```
 

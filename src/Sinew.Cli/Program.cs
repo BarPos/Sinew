@@ -1,4 +1,5 @@
 using BarPos.Sinew.Runtime;
+using Sinew.Cli.Updates;
 using Sinew.Packages;
 
 namespace Sinew.Cli;
@@ -12,7 +13,6 @@ public static class Program
         ["add"] = 5,
         ["remove"] = 5,
         ["install"] = 5,
-        ["update"] = 5,
         ["task"] = 5,
         ["pack"] = 5,
         ["secrets"] = 5,
@@ -39,11 +39,13 @@ public static class Program
     {
         if (args.Length == 0)
         {
+            StartUp(null);
             return Repl.Run();
         }
 
         string command = args[0];
         string[] rest = args[1..];
+        StartUp(command);
         switch (command)
         {
             case "--version" or "-v" or "version":
@@ -60,6 +62,8 @@ public static class Program
                 return CheckCommand(rest);
             case "new":
                 return NewCommand(rest);
+            case "update":
+                return SelfUpdater.Run(rest);
         }
 
         if (PlannedCommands.TryGetValue(command, out int milestone))
@@ -75,6 +79,13 @@ public static class Program
         Console.Error.WriteLine($"sinew: unknown command '{command}'");
         PrintHelp(Console.Error);
         return 2;
+    }
+
+    /// <summary>Tidies up after a Windows update, then shows the once-a-day new version notice.</summary>
+    private static void StartUp(string? command)
+    {
+        SelfUpdater.CleanUpPreviousUpdate();
+        UpdateCheck.ShowNoticeIfNewer(command);
     }
 
     private static int RunCommand(string[] args)
@@ -186,10 +197,12 @@ public static class Program
               sinew run [file.snw]          run a file, or the entry of the project in this folder
               sinew check <file.snw>...     check syntax without running
               sinew new <kind> <name>       create a solution, project, package or plugin
+              sinew update [--check]        update sinew to the latest release
               sinew --version               print the version
               sinew --help                  print this help
 
-            Planned: test, build, add, remove, install, update, task, pack, secrets, watch.
+            Planned: test, build, add, remove, install, task, pack, secrets, watch.
+            Sinew checks for a new release once a day; set SINEW_NO_UPDATE_CHECK=1 to turn that off.
             Docs: https://barpos.github.io/Sinew
             """);
     }
