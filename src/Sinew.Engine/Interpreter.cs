@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Sinew.Engine.Charts;
 using Sinew.Engine.Input;
 using Sinew.Engine.Tables;
 using Sinew.Syntax;
@@ -24,6 +25,7 @@ public sealed class Interpreter
         Root = Builtins.CreateEnvironment();
         Verbs.Register(Root);
         Questions.Register(Root);
+        Charts.Charts.Register(Root);
         Globals = new Environment(Root);
         Preview = (value, _) => ValueText.Repr(value);
         Tables = new TableEngine(this);
@@ -60,6 +62,9 @@ public sealed class Interpreter
     /// a pipeline starts from), or is null. The renderer replaces this.
     /// </summary>
     public Func<Value, string?, string> Preview { get; set; }
+
+    /// <summary>Draws and saves pictures: show with a representation, and save. The renderer sets this.</summary>
+    public IPictures? Pictures { get; set; }
 
     /// <summary>Runs a program and returns the value of its last expression statement.</summary>
     public Value Execute(ProgramSyntax program)
@@ -141,11 +146,7 @@ public sealed class Interpreter
             }
 
             case ShowStatement show:
-            {
-                var value = Evaluate(show.Value, env);
-                Output.WriteLine(Preview(value, LabelOf(show.Value)));
-                return NothingValue.Instance;
-            }
+                return Show(show.Value, show.As, env);
 
             case ArgsStatement args:
                 throw SinewException.Syntax("the args block must come first", args.Span with { Length = 4 });
@@ -156,6 +157,39 @@ public sealed class Interpreter
             default:
                 throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}");
         }
+    }
+
+    /// <summary>
+    /// Shows a value. <c>as bars</c> names a representation; <c>as chart(x: …)</c> pipes the value into
+    /// that call and shows the result.
+    /// </summary>
+    private NothingValue Show(Expr valueExpr, Expr? representation, Environment env)
+    {
+        string? label = LabelOf(valueExpr);
+        string text;
+        if (representation is CallExpr { Callee: NameExpr callee } call)
+        {
+            var value = EvaluatePipe(new PipeExpr(valueExpr.Span.To(call.Span), valueExpr, callee, call.Arguments), env);
+            text = Pictures?.Show(value, label, null, null) ?? Preview(value, label);
+        }
+        else if (representation is not null)
+        {
+            if (representation is not NameExpr name)
+            {
+                throw SinewException.Runtime("expected a representation such as bars or histogram after 'as'", representation.Span);
+            }
+
+            var value = Evaluate(valueExpr, env);
+            text = Pictures is { } pictures ? pictures.Show(value, label, name.Name, name.Span) : Preview(value, label);
+        }
+        else
+        {
+            var value = Evaluate(valueExpr, env);
+            text = Pictures?.Show(value, label, null, null) ?? Preview(value, label);
+        }
+
+        Output.WriteLine(text);
+        return NothingValue.Instance;
     }
 
     /// <summary>The name a shown pipeline starts from: <c>show monthly | top 5</c> is labelled "monthly".</summary>
@@ -220,6 +254,11 @@ public sealed class Interpreter
                     throw SinewException.Runtime($"a {callee.TypeName} cannot be called like a function", call.Callee.Span);
                 }
 
+                if (function is SyntaxFunction syntax)
+                {
+                    return syntax.Body(new SyntaxCall(this, env, syntax, null, call.Span, call.Arguments, call.Span));
+                }
+
                 if (function is VerbFunction verb)
                 {
                     // where(t, amount > 0): the first argument is the table
@@ -248,11 +287,7 @@ public sealed class Interpreter
             case ReadExpr read:
                 return Read(read, env);
             case ShowExpr show:
-            {
-                var value = Evaluate(show.Value, env);
-                Output.WriteLine(Preview(value, LabelOf(show.Value)));
-                return NothingValue.Instance;
-            }
+                return Show(show.Value, show.As, env);
 
             case IsMissingExpr missing:
                 return BoolValue.Of((Evaluate(missing.Value, env) is MissingValue) != missing.Negated);
@@ -456,7 +491,7 @@ public sealed class Interpreter
                 throw new Binder(table.Engine.Interpreter, new Environment(), table.Schema).UnknownColumn(member.Name, member.NameSpan);
             }
 
-            return new ListValue([.. table.Data.Column(member.Name)]);
+            return new ListValue([.. table.Data.Column(member.Name)]) { Column = member.Name };
         }
 
         if (target is RecordValue record)
@@ -559,6 +594,11 @@ public sealed class Interpreter
             return InvokeVerb(verb, input, pipe.Input.Span, pipe.Arguments, env, pipe.Span, pipe.Function.Span);
         }
 
+        if (function is SyntaxFunction syntax)
+        {
+            return syntax.Body(new SyntaxCall(this, env, syntax, input, pipe.Input.Span, pipe.Arguments, pipe.Span));
+        }
+
         return Invoke(function, EvaluateArguments(function, new ArgumentValue(null, input, pipe.Input.Span), pipe.Arguments, env), pipe.Span);
     }
 
@@ -659,6 +699,11 @@ public sealed class Interpreter
         if (function is VerbFunction verb)
         {
             throw SinewException.Runtime($"{verb.VerbName} is a table verb; use it after | in a pipeline", span, $"usage: t | {verb.Usage}");
+        }
+
+        if (function is SyntaxFunction syntaxFunction)
+        {
+            throw SinewException.Runtime($"{syntaxFunction.Name} must be called where it is written", span, $"usage: {syntaxFunction.Usage}");
         }
 
         if (++_depth > MaxCallDepth)

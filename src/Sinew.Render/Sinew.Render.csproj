@@ -9,4 +9,11 @@
     <ProjectReference Include="../Sinew.Engine/Sinew.Engine.csproj" />
   </ItemGroup>
 
+  <!-- Subsets of DejaVu Sans (see Fonts/LICENSE-DejaVu.txt), so PNG text looks the same everywhere. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts/DejaVuSans-Subset.ttf" LogicalName="Sinew.Render.Fonts.DejaVuSans-Subset.ttf" />
+    <EmbeddedResource Include="Fonts/DejaVuSans-Bold-Subset.ttf" LogicalName="Sinew.Render.Fonts.DejaVuSans-Bold-Subset.ttf" />
+    <None Include="Fonts/LICENSE-DejaVu.txt" />
+  </ItemGroup>
+
 </Project>

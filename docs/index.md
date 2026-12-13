@@ -4,7 +4,20 @@ Sinew is a small interpreted language for loading tabular data, shaping it with 
 
 It is for people who live between spreadsheets and scripts: analysts, admins and engineers who have CSV exports, database queries and logs, and need a report out of them.
 
-> Sinew is being built. The full language reference arrives with milestone 3, alongside the first public release; [Getting started](getting-started.md) covers what works today.
+```sinew
+sales = read csv "data/sales.csv" as { amount: dec(2), date: date }
+
+sales
+  | where status == "paid"
+  | group by month(date)
+  | summarize total = sum(amount)
+  | chart(x: month, y: total) + bars()
+  | save "out/monthly.svg"
+```
+
+![A line chart of paid revenue by region, made with Sinew](images/revenue.svg)
+
+Sinew is young: tests, units, reports and packages arrive in later releases.
 
 ## Install
 
@@ -46,4 +59,4 @@ Running the install script again does the same. When Sinew is installed for ever
 
 Once a day, `sinew` asks GitHub whether a newer release exists. If one does, every run starts with a one-line notice until you update. The notice goes to standard error and only appears at a terminal, never in CI (`CI` is set) or when output is redirected. Set `SINEW_NO_UPDATE_CHECK=1` to turn the check off.
 
-Next: [Getting started](getting-started.md).
+Next: [Getting started](getting-started.md), then the [reference](reference/index.md).

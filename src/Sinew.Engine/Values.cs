@@ -50,6 +50,9 @@ public sealed record DateTimeValue(DateTime Value) : Value
 public sealed record ListValue(ImmutableArray<Value> Items) : Value
 {
     public override string TypeName => "list";
+
+    /// <summary>The column this list was taken from (<c>monthly.total</c>), so show can draw it as a column.</summary>
+    public string? Column { get; init; }
 }
 
 /// <summary>A record keeps its fields in the order they were written.</summary>

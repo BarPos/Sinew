@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>text</title>
+  <rect width="480" height="300" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">text</text>
+  <text x="20" y="54" font-size="11" fill="#666666">total</text>
+  <text x="460" y="280" font-size="11" fill="#666666" text-anchor="end">region</text>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="185.5" x2="454" y2="185.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="126.5" x2="454" y2="126.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="68.5" x2="454" y2="68.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="248" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="51.49" y="189.33" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="51.49" y="130.67" font-size="11" fill="#666666" text-anchor="end">3,000</text>
+  <text x="51.49" y="72" font-size="11" fill="#666666" text-anchor="end">4,000</text>
+  <text x="108.8" y="261" font-size="11" fill="#666666" text-anchor="middle">South</text>
+  <text x="207.43" y="261" font-size="11" fill="#666666" text-anchor="middle">North</text>
+  <text x="306.06" y="261" font-size="11" fill="#666666" text-anchor="middle">West</text>
+  <text x="404.69" y="261" font-size="11" fill="#666666" text-anchor="middle">East</text>
+  <circle cx="108.8" cy="171.74" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>region: South
+total: 2,231.75</title></circle>
+  <circle cx="207.43" cy="138.35" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>region: North
+total: 2,800.79</title></circle>
+  <circle cx="306.06" cy="90.18" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>region: West
+total: 3,621.97</title></circle>
+  <circle cx="404.69" cy="223.41" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>region: East
+total: 1,350.91</title></circle>
+  <text x="108.8" y="163.74" font-size="11" fill="#191919" text-anchor="middle"><title>region: South
+total: 2,231.75</title>2,231.75</text>
+  <text x="207.43" y="130.35" font-size="11" fill="#191919" text-anchor="middle"><title>region: North
+total: 2,800.79</title>2,800.79</text>
+  <text x="306.06" y="82.18" font-size="11" fill="#191919" text-anchor="middle"><title>region: West
+total: 3,621.97</title>3,621.97</text>
+  <text x="404.69" y="215.41" font-size="11" fill="#191919" text-anchor="middle"><title>region: East
+total: 1,350.91</title>1,350.91</text>
+</svg>

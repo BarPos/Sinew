@@ -1,0 +1,15 @@
+# show … as name picks the picture by name
+sales = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+by_status = sales | group by status | summarize total = sum(amount), orders = count()
+
+show sales.amount as histogram
+show by_status as pie
+show by_status as bars
+show by_status | select status, total as dots
+show by_status as table
+show by_status | select status, total as text
+show sales | select date, amount as area
+show sales.amount as sparkline
+
+# as chart(…) pipes the value into chart
+show by_status as chart(x: orders, y: total)

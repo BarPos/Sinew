@@ -3,6 +3,7 @@ bin/
 obj/
 artifacts/
 out/
+!tests/golden/cases/**/*.files/out/
 nupkgs/
 *.nupkg
 *.snupkg

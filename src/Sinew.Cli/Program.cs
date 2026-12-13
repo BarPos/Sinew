@@ -157,6 +157,8 @@ public static class Program
         {
             Output = Console.Out,
             Notes = Console.Error,
+            TerminalWidth = TerminalWidth,
+            TerminalColor = TerminalColor,
             Arguments = scriptArguments,
             Input = interactive ? new ConsoleInput() : null,
             Stdin = stdinPiped ? Console.In : null,
@@ -230,6 +232,33 @@ public static class Program
 
         return 0;
     }
+
+    /// <summary>Columns for terminal charts: the window width at a terminal, else 80.</summary>
+    internal static int TerminalWidth
+    {
+        get
+        {
+            if (Console.IsOutputRedirected)
+            {
+                return 80;
+            }
+
+            try
+            {
+                return Console.WindowWidth > 0 ? Console.WindowWidth - 1 : 80;
+            }
+            catch (IOException)
+            {
+                return 80;
+            }
+        }
+    }
+
+    /// <summary>Colour in terminal charts: only at a terminal, and never when NO_COLOR is set or TERM is dumb.</summary>
+    internal static bool TerminalColor =>
+        !Console.IsOutputRedirected &&
+        string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("NO_COLOR")) &&
+        System.Environment.GetEnvironmentVariable("TERM") != "dumb";
 
     private static int Fail(string message, int code = 1)
     {

@@ -1,0 +1,58 @@
+---
+title: Functions
+---
+
+# Functions
+
+Functions that work on single values. Table functions (`sum`, `rank` and the rest) are listed with the [verbs](verbs.md); chart functions with [charts](charts.md) and [marks](marks.md).
+
+## Numbers
+
+| Function | Result |
+| --- | --- |
+| `round(x, places = 0, mode = "nearest")` | `x` rounded; modes are `nearest` (halves away from zero), `even` (halves to the even digit), `up`, `down` and `zero` (drops digits) |
+| `floor(x)`, `ceil(x)` | the whole number below or above `x` |
+| `abs(x)` | `x` without its sign |
+| `clamp(x, low, high)` | `x` kept between `low` and `high` |
+| `sqrt(x)`, `log(x)`, `exp(x)` | square root, natural logarithm, e to the power of `x` |
+| `sin(x)`, `cos(x)`, `tan(x)` | trigonometry, in radians |
+| `float(x)`, `decimal(x)` | `x` as a binary float or an exact decimal |
+
+```sinew
+show round(2.675, 2)
+show clamp(120, 0, 100)
+```
+
+## Text
+
+| Function | Result |
+| --- | --- |
+| `text(x)` | any value as text |
+| `len(x)` | the length of a text or a list, or the rows of a table |
+| `lower(t)`, `upper(t)`, `trim(t)` | changed case, or spaces removed at both ends |
+| `split(t, separator)` | a list of the parts |
+| `replace(t, old, new)` | every `old` replaced by `new` |
+| `join(list, separator = "")` | the items joined into one text |
+
+```sinew
+show split("a, b, c", ", ") | join(" / ")
+```
+
+## Dates
+
+| Function | Result |
+| --- | --- |
+| `today()`, `now()` | the date, or the date and time, on this computer |
+| `day(d)`, `week(d)`, `month(d)`, `quarter(d)`, `year(d)` | the period that contains `d`, such as `2026-11` |
+
+Adding a number to a date adds days: `today() - 30`.
+
+## Other
+
+| Function | Result |
+| --- | --- |
+| `print(…)` | prints its values, separated by spaces |
+| `type_of(x)` | the name of the type of `x` |
+| `columns(t)` | the column names of a table |
+| `ask`, `confirm`, `choose` | questions for the person running the script; see [Getting started](../getting-started.md#arguments-and-questions) |
+| `save(value, path)` | writes a chart or table to a file; see [charts](charts.md#saving) |

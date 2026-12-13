@@ -1,0 +1,22 @@
+# show picks a picture from the shape of the value
+sales = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+paid = sales | where status == "paid"
+
+# one number
+show sum(paid.amount)
+
+# one numeric column: a sparkline with min, median and max
+show paid.amount
+show paid | select amount
+
+# a category and a number: horizontal bars, largest first
+show paid | group by status, customer | summarize total = sum(amount) | select customer, total
+
+# a date and a number: a line chart
+show paid | group by month(date) | summarize total = sum(amount)
+
+# two numbers: a scatter plot
+show paid | select id, amount
+
+# anything else: a table
+show paid | select id, customer, amount | head 3

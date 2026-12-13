@@ -3,3 +3,6 @@
 *.snw text eol=lf
 # Windows-1250 test data must keep its exact bytes
 tests/golden/cases/data/prices-1250.csv -text
+*.svg text eol=lf
+*.ttf binary
+*.png binary

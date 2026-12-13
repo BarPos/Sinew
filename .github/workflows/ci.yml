@@ -63,12 +63,16 @@ jobs:
           test "$result" = "true"
           ./publish/sinew run examples/hello.snw
 
-      - name: Gate (the revenue example prints its table)
+      - name: Gate (the revenue example prints its table and saves its chart)
         shell: bash
         run: |
           cd examples
           ../publish/sinew run revenue.snw | tee revenue.txt
           grep -q '^monthly · 5 rows × 4 columns' revenue.txt
+          grep -q '<svg' out/revenue.svg
+          echo 'save(chart(read csv "data/sales.csv", x: amount, y: id) + points(), "out/check.png")' > png.snw
+          ../publish/sinew run png.snw
+          test "$(head -c 4 out/check.png | tail -c 3)" = "PNG"
           ../publish/sinew run monthly.snw --help
           ../publish/sinew run monthly.snw -- data/sales.csv --since 2026-11-01 --top 3
 

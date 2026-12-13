@@ -1,0 +1,2 @@
+sales = read csv "../../data/sales.csv"
+show chart(sales, x: id, y: amount) + points(color: "purpel")

@@ -1,0 +1,2 @@
+sales = read csv "../../data/sales.csv"
+chart(sales, x: id, y: amount) + points() | save "out/chart.jpg"

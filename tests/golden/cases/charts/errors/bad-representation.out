@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: show has no representation 'histogran'
+ --> charts/errors/bad-representation.snw:2:22
+  |
+2 | show sales.amount as histogran
+  |                      ^^^^^^^^^ did you mean 'histogram'?

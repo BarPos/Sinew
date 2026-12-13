@@ -103,6 +103,8 @@ jobs:
           test "$version" = "$FULL_VERSION"
           result=$(echo '0.1 + 0.2 == 0.3' | "$exe" | tr -d '\r')
           test "$result" = "true"
+          # The packed binary draws charts: the font is embedded, nothing is loaded from disk.
+          (cd examples && "../$exe" run revenue.snw > /dev/null && grep -q '<svg' out/revenue.svg)
 
       - name: Zip
         shell: bash

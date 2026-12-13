@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: line() has no encoding 'colour'
+ --> charts/errors/unknown-encoding.snw:2:39
+  |
+2 | chart(sales, x: id, y: amount) + line(colour: status)
+  |                                       ^^^^^^^^^^^^^^ did you mean 'color'?

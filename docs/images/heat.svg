@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>heat</title>
+  <rect width="480" height="300" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">heat</text>
+  <text x="20" y="54" font-size="11.5" fill="#666666">total</text>
+  <text x="56.3" y="54" font-size="11.5" fill="#666666">457</text>
+  <rect x="84.25" y="45" width="12" height="10" fill="#cce3fd"/>
+  <rect x="96.25" y="45" width="12" height="10" fill="#9dc8f7"/>
+  <rect x="108.25" y="45" width="12" height="10" fill="#6aabf1"/>
+  <rect x="120.25" y="45" width="12" height="10" fill="#338ced"/>
+  <rect x="132.25" y="45" width="12" height="10" fill="#2370cd"/>
+  <rect x="144.25" y="45" width="12" height="10" fill="#1757ac"/>
+  <rect x="156.25" y="45" width="12" height="10" fill="#0e3d7e"/>
+  <text x="174.25" y="54" font-size="11.5" fill="#666666">1,578</text>
+  <text x="20" y="78" font-size="11" fill="#666666">region</text>
+  <text x="460" y="280" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.97" y1="244" x2="454" y2="244" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.97" y="115" font-size="11" fill="#666666" text-anchor="end">South</text>
+  <text x="51.97" y="153" font-size="11" fill="#666666" text-anchor="end">North</text>
+  <text x="51.97" y="191" font-size="11" fill="#666666" text-anchor="end">West</text>
+  <text x="51.97" y="229" font-size="11" fill="#666666" text-anchor="end">East</text>
+  <text x="125.64" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-09</text>
+  <text x="256.98" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="388.33" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-11</text>
+  <rect x="60.97" y="93" width="129.34" height="36" rx="2" fill="#2d81e1"><title>month: 2026-09
+region: South
+total: 1,087.40</title></rect>
+  <text x="125.64" y="115" font-size="11" fill="#ffffff" text-anchor="middle">1,087.40</text>
+  <rect x="60.97" y="131" width="129.34" height="36" rx="2" fill="#3d91ee"><title>month: 2026-09
+region: North
+total: 984.48</title></rect>
+  <text x="125.64" y="153" font-size="11" fill="#ffffff" text-anchor="middle">984.48</text>
+  <rect x="60.97" y="169" width="129.34" height="36" rx="2" fill="#81b8f4"><title>month: 2026-09
+region: West
+total: 747.63</title></rect>
+  <text x="125.64" y="191" font-size="11" fill="#0b0b0b" text-anchor="middle">747.63</text>
+  <rect x="192.31" y="131" width="129.34" height="36" rx="2" fill="#cce3fd"><title>month: 2026-10
+region: North
+total: 456.84</title></rect>
+  <text x="256.98" y="153" font-size="11" fill="#0b0b0b" text-anchor="middle">456.84</text>
+  <rect x="192.31" y="207" width="129.34" height="36" rx="2" fill="#1a5cb3"><title>month: 2026-10
+region: East
+total: 1,350.91</title></rect>
+  <text x="256.98" y="229" font-size="11" fill="#ffffff" text-anchor="middle">1,350.91</text>
+  <rect x="192.31" y="169" width="129.34" height="36" rx="2" fill="#1d64bd"><title>month: 2026-10
+region: West
+total: 1,296.66</title></rect>
+  <text x="256.98" y="191" font-size="11" fill="#ffffff" text-anchor="middle">1,296.66</text>
+  <rect x="323.66" y="169" width="129.34" height="36" rx="2" fill="#0e3d7e"><title>month: 2026-11
+region: West
+total: 1,577.68</title></rect>
+  <text x="388.33" y="191" font-size="11" fill="#ffffff" text-anchor="middle">1,577.68</text>
+  <rect x="323.66" y="131" width="129.34" height="36" rx="2" fill="#195bb2"><title>month: 2026-11
+region: North
+total: 1,359.47</title></rect>
+  <text x="388.33" y="153" font-size="11" fill="#ffffff" text-anchor="middle">1,359.47</text>
+  <rect x="323.66" y="93" width="129.34" height="36" rx="2" fill="#2879d7"><title>month: 2026-11
+region: South
+total: 1,144.35</title></rect>
+  <text x="388.33" y="115" font-size="11" fill="#ffffff" text-anchor="middle">1,144.35</text>
+</svg>

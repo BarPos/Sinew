@@ -88,8 +88,11 @@ public sealed record Argument(TextSpan Span, string? Name, Expr Value, ArgumentK
     public bool IsPositional => Kind == ArgumentKind.Positional;
 }
 
-/// <summary><c>… | show</c>: shows the value at the end of a pipeline, like a show statement.</summary>
-public sealed record ShowExpr(TextSpan Span, Expr Value) : Expr(Span);
+/// <summary>
+/// <c>… | show [as representation]</c>: shows the value at the end of a pipeline, like a show statement.
+/// <see cref="As"/> is a name such as <c>bars</c>, a call such as <c>chart(x: month, y: total)</c>, or null.
+/// </summary>
+public sealed record ShowExpr(TextSpan Span, Expr Value, Expr? As = null) : Expr(Span);
 
 /// <summary><c>x desc</c> or <c>x asc</c>: a sort order, allowed in sort, top and rank.</summary>
 public sealed record OrderExpr(TextSpan Span, Expr Value, bool Descending) : Expr(Span);
@@ -137,7 +140,8 @@ public sealed record Parameter(TextSpan Span, string Name, TypeExpr? Type, Expr?
 /// <summary><c>fn name(params) = expr</c> or <c>fn name(params) do … end</c>.</summary>
 public sealed record FunctionStatement(TextSpan Span, string Name, TextSpan NameSpan, IReadOnlyList<Parameter> Parameters, Expr Body) : Statement(Span);
 
-public sealed record ShowStatement(TextSpan Span, Expr Value) : Statement(Span);
+/// <summary><c>show value [as representation]</c>.</summary>
+public sealed record ShowStatement(TextSpan Span, Expr Value, Expr? As = null) : Statement(Span);
 
 public sealed record ExpressionStatement(TextSpan Span, Expr Expr) : Statement(Span);
 

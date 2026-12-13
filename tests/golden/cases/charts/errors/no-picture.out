@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: there is no picture of this table to save as .svg
+ --> charts/errors/no-picture.snw:2:1
+  |
+2 | sales | save "out/sales.svg"
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ make one with chart(t, x: …, y: …) + line(), or save the table as .csv, .md or .html

@@ -29,14 +29,45 @@ public sealed class SinewOptions
     /// <summary>Where readers report what they detected in a file. When null, notes go with the output.</summary>
     public TextWriter? Notes { get; init; }
 
+    /// <summary>The width, in characters, of charts that show draws as text. Defaults to 80.</summary>
+    public int TerminalWidth { get; init; } = 80;
+
+    /// <summary>Colour terminal charts with ANSI escape codes.</summary>
+    public bool TerminalColor { get; init; }
+
     /// <summary>Answers to questions. Without one, the engine behaves as if there is no terminal (public in milestone 5).</summary>
     internal UserInput? Input { get; init; }
 
     /// <summary>Scripted answers to questions, echoed to the output with their prompts. Used by golden tests.</summary>
     internal IReadOnlyList<string>? Answers { get; init; }
 
+    /// <summary>The folder relative paths in save start from. Defaults to <see cref="BaseDirectory"/>. Used by golden tests.</summary>
+    internal string? OutputDirectory { get; init; }
+
     /// <summary>What <c>read csv stdin</c> reads.</summary>
     internal TextReader? Stdin { get; init; }
+}
+
+/// <summary>The formats <see cref="SinewEngine.Render"/> can produce.</summary>
+public enum OutputFormat
+{
+    /// <summary>What show prints: a table, a sparkline, or a chart drawn with Unicode characters.</summary>
+    Text,
+
+    /// <summary>An SVG document (charts, and tables that show draws as charts).</summary>
+    Svg,
+
+    /// <summary>A PNG image at twice the chart's size.</summary>
+    Png,
+
+    /// <summary>A self-contained HTML page with the chart and its data.</summary>
+    Html,
+
+    /// <summary>A table as CSV.</summary>
+    Csv,
+
+    /// <summary>A table as a Markdown table.</summary>
+    Markdown,
 }
 
 /// <summary>An error from a Sinew program, with its position.</summary>
@@ -87,12 +118,15 @@ public sealed class SinewError
 /// <summary>The outcome of running Sinew code.</summary>
 public sealed class SinewResult
 {
-    internal SinewResult(Value? value, string output, SinewError? error)
+    internal SinewResult(Value? value, string output, SinewError? error, Pictures? pictures = null)
     {
         RawValue = value;
         Output = output;
         Error = error;
+        _pictures = pictures;
     }
+
+    private readonly Pictures? _pictures;
 
     /// <summary>True when the code ran without an error.</summary>
     public bool Success => Error is null;
@@ -116,7 +150,7 @@ public sealed class SinewResult
     public RecordBatch? AsTable() => RawValue is TableValue table ? table.Data.Batch : null;
 
     /// <summary>The value of the last expression as the REPL shows it, or null when there is nothing to show.</summary>
-    public string? Display => RawValue is null ? null : ShowRenderer.Echo(RawValue);
+    public string? Display => RawValue is null ? null : _pictures?.Echo(RawValue) ?? ShowRenderer.Echo(RawValue);
 
     internal Value? RawValue { get; }
 
@@ -144,6 +178,7 @@ public sealed class SinewEngine
 {
     private readonly Interpreter _interpreter;
     private readonly SinewOptions _options;
+    private readonly Pictures _pictures;
 
     private SinewEngine(SinewOptions options)
     {
@@ -157,8 +192,11 @@ public sealed class SinewEngine
                 ? new ScriptedInput(answers, echo)
                 : UserInput.None),
         };
+        _pictures = new Pictures(_interpreter) { Width = options.TerminalWidth, Color = options.TerminalColor };
+        _interpreter.Pictures = _pictures;
         _interpreter.Tables.BaseDirectory = options.BaseDirectory ?? Directory.GetCurrentDirectory();
         _interpreter.Tables.Stdin = options.Stdin;
+        _interpreter.Tables.OutputDirectory = options.OutputDirectory;
     }
 
     /// <summary>Creates an engine with its own set of bindings.</summary>
@@ -190,7 +228,7 @@ public sealed class SinewEngine
         {
             var program = Parser.ParseProgram(new SourceText(code, sourceName));
             var value = _interpreter.Execute(program);
-            return new SinewResult(value, captured?.ToString() ?? "", null) { ShowedHelp = _interpreter.StoppedForHelp };
+            return new SinewResult(value, captured?.ToString() ?? "", null, _pictures) { ShowedHelp = _interpreter.StoppedForHelp };
         }
         catch (SinewException ex)
         {
@@ -208,6 +246,54 @@ public sealed class SinewEngine
     /// <summary>Reads and runs a .snw file. Error messages name the file as <paramref name="displayName"/> when given.</summary>
     public SinewResult RunFile(string path, string? displayName = null)
         => Run(File.ReadAllText(path), displayName ?? path);
+
+    /// <summary>
+    /// Renders the value of a run: a chart, or a table, in <paramref name="format"/>. Text formats come
+    /// back as UTF-8 bytes. Throws <see cref="InvalidOperationException"/> when the value has no such form.
+    /// </summary>
+    public byte[] Render(SinewResult result, OutputFormat format)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.RawValue is not { } value)
+        {
+            throw new InvalidOperationException("the run produced no value to render");
+        }
+
+        if (format == OutputFormat.Text)
+        {
+            return System.Text.Encoding.UTF8.GetBytes(_pictures.Echo(value) ?? "");
+        }
+
+        string extension = format switch
+        {
+            OutputFormat.Svg => ".svg",
+            OutputFormat.Png => ".png",
+            OutputFormat.Html => ".html",
+            OutputFormat.Csv => ".csv",
+            _ => ".md",
+        };
+        string file = Path.Combine(Path.GetTempPath(), $"sinew-{Guid.NewGuid():N}{extension}");
+        try
+        {
+            _pictures.Save(value, file, "value" + extension, default, default);
+            return File.ReadAllBytes(file);
+        }
+        catch (SinewException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    /// <summary>Renders the value of a run; see <see cref="Render"/>.</summary>
+    public Task<byte[]> RenderAsync(SinewResult result, OutputFormat format, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Render(result, format));
+    }
 
     /// <summary>Parses without running, to report syntax errors.</summary>
     public static SinewError? Check(string code, string sourceName = "<input>")

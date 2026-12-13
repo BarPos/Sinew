@@ -14,7 +14,7 @@ internal static class Repl
             Console.WriteLine($"Sinew {SinewEngine.Version}. Type :help for help, :quit to leave.");
         }
 
-        var engine = SinewEngine.Create(new SinewOptions { Output = Console.Out, AllowRebinding = true });
+        var engine = SinewEngine.Create(new SinewOptions { Output = Console.Out, AllowRebinding = true, TerminalWidth = Program.TerminalWidth, TerminalColor = Program.TerminalColor });
         var buffer = new StringBuilder();
         int inputNumber = 1;
 
