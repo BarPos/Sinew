@@ -1,5 +1,5 @@
 title: Sinew
-description: A small language for turning tables into pictures.
+description: A small language for data analysis and for drawing the results.
 
 # just-the-docs gives the site a sidebar, search and copy buttons on code blocks.
 remote_theme: just-the-docs/just-the-docs@v0.10.1

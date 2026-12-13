@@ -12,7 +12,7 @@ Thanks for helping. Sinew is a small language for data analysis and for drawing 
 3. `dotnet build` and then `dotnet test`
 
 ## Tests
-- Unit tests live in `tests/Sinew.*.Tests`.
+- Unit tests live in `tests/unit`.
 - Golden tests live in `tests/golden/cases`. Each `.snw` program has an `.out` file with its expected output.
 - Every ```sinew block in `docs/` runs as a test, so keep the examples working.
 - New behaviour needs a test, and a bug fix needs a test that failed before the fix.
@@ -20,7 +20,7 @@ Thanks for helping. Sinew is a small language for data analysis and for drawing 
 ## Pull requests
 - Keep each PR to one change, and branch from `main`.
 - CI must pass on Windows, macOS and Linux, including the Native AOT build.
-- Commits must be signed (GPG or SSH) and show as Verified on GitHub.
+- You don't need to sign your commits.
 - Write docs, messages and comments in plain English.
 - Don't add new dependencies without asking first. `sinew` ships as a single native file.
 

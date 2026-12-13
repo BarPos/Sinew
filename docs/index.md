@@ -6,7 +6,7 @@ permalink: /
 
 # Sinew
 
-Sinew is a small interpreted language for loading tabular data, shaping it with pipelines, and turning it into charts, tables and text summaries.
+Sinew is a small interpreted language for data analysis and for drawing the results: it loads tabular data, shapes it with pipelines, and turns it into charts, tables and text summaries.
 
 It is for people who live between spreadsheets and scripts: analysts, admins and engineers who have CSV exports, database queries and logs, and need a report out of them.
 

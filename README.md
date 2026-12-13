@@ -1,6 +1,6 @@
 # Sinew
 
-Sinew is a small interpreted language for loading tabular data, shaping it with pipelines, and turning it into charts, tables and text summaries. Programs are `.snw` files run by the `sinew` command, or typed into its REPL. The interpreter can also be embedded in any .NET program through the `BarPos.Sinew.Runtime` package.
+Sinew is a small interpreted language for data analysis and for drawing the results: it loads tabular data, shapes it with pipelines, and turns it into charts, tables and text summaries. Programs are `.snw` files run by the `sinew` command, or typed into its REPL. The interpreter can also be embedded in any .NET program through the `BarPos.Sinew.Runtime` package.
 
 ```sinew
 sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
