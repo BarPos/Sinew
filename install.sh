@@ -90,13 +90,9 @@ case "$arch" in
     aarch64 | arm64) arch=arm64 ;;
     *) fail "Sinew has no build for $arch processors" ;;
 esac
-if [ "$os" = osx ] && [ "$arch" = x64 ]; then
-    # A shell running under Rosetta on Apple silicon reports x86_64.
-    if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
-        arch=arm64
-    else
-        fail "Sinew has no build for Intel Macs yet; build it from source (see the README)"
-    fi
+if [ "$os" = osx ] && [ "$arch" = x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+    # A shell running under Rosetta on Apple silicon reports x86_64; the Apple silicon build is the one to use.
+    arch=arm64
 fi
 rid="$os-$arch"
 
@@ -209,12 +205,14 @@ asset="sinew-$version-$rid.zip"
 work=$(mktemp -d 2>/dev/null || mktemp -d -t sinew)
 trap 'rm -rf "$work"' EXIT INT TERM
 
-say "Downloading Sinew $version for $rid..."
-fetch_to "$DOWNLOADS/$tag/$asset" "$work/$asset" || fail "could not download $asset; check that version $version exists"
-fetch "$DOWNLOADS/$tag/SHA256SUMS" >"$work/SHA256SUMS" || fail "could not download SHA256SUMS for $version"
-
+fetch "$DOWNLOADS/$tag/SHA256SUMS" >"$work/SHA256SUMS" || fail "could not download SHA256SUMS for $version; check that version $version exists"
 expected=$(sed -n "s/^\([0-9a-fA-F]\{64\}\)[[:space:]]\{1,\}\*\{0,1\}$asset\$/\1/p" "$work/SHA256SUMS" | head -n 1)
-[ -n "$expected" ] || fail "SHA256SUMS for $version does not list $asset"
+# Releases made before the Intel Mac build existed have no osx-x64 zip.
+[ -n "$expected" ] || fail "Sinew $version has no build for $rid; install a newer version, or build it from source (see the README)"
+
+say "Downloading Sinew $version for $rid..."
+fetch_to "$DOWNLOADS/$tag/$asset" "$work/$asset" || fail "could not download $asset"
+
 actual=$(sha256 "$work/$asset")
 [ "$actual" = "$expected" ] || fail "the download of $asset is damaged (SHA-256 $actual, expected $expected); nothing was changed"
 

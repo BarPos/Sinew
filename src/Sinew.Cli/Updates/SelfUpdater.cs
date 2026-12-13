@@ -78,10 +78,17 @@ internal static class SelfUpdater
             return Fail($"there is no release build for this computer ({Platform.CurrentRid() ?? "unknown platform"}); build Sinew from source instead");
         }
 
-        string assetName = Platform.AssetName(latest.Version, rid);
-        if (!latest.Assets.TryGetValue(assetName, out string? zipUrl) || !latest.Assets.TryGetValue("SHA256SUMS", out string? sumsUrl))
+        var picked = Platform.PickAsset(latest.Version, rid, latest.Assets.Keys);
+        if (picked is null)
         {
-            return Fail($"release {latest.Tag} has no {assetName} or SHA256SUMS; see {latest.PageUrl}");
+            return Fail($"release {latest.Tag} has no {Platform.AssetName(latest.Version, rid)}; see {latest.PageUrl}");
+        }
+
+        (rid, string assetName) = picked.Value;
+        string zipUrl = latest.Assets[assetName];
+        if (!latest.Assets.TryGetValue("SHA256SUMS", out string? sumsUrl))
+        {
+            return Fail($"release {latest.Tag} has no SHA256SUMS; see {latest.PageUrl}");
         }
 
         if (Environment.ProcessPath is not { } executable)
