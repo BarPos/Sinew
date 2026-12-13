@@ -1,0 +1,5 @@
+error: cannot ask "Start date": there is no terminal to answer and no default
+ --> args/ask-fallback-no-terminal.snw:3:19
+  |
+3 |   since: date ask "Start date"     # first day to include
+  |                   ^^^^^^^^^^^^ give a default, or run the script in a terminal without --no-input

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.out text eol=lf
 *.snw text eol=lf
+# Windows-1250 test data must keep its exact bytes
+tests/golden/cases/data/prices-1250.csv -text

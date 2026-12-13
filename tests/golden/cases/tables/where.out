@@ -1,0 +1,25 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 5 rows × 2 columns · from sales.csv
+    id  amount
+number  dec(2)
+------  ------
+     4  747.63
+     7  738.19
+    11  719.05
+    17  759.17
+    24  780.31
+sales · 6 rows × 3 columns · from sales.csv
+    id  region_id  status
+number     number  text
+------  ---------  ------
+     2          1  paid
+     3          1  paid
+     5          1  paid
+     9          1  paid
+    18          1  paid
+    21          1  paid
+sales · 1 row × 3 columns · from sales.csv
+    id  status    amount
+number  text      dec(2)
+------  --------  ------
+    23  refunded  373.45

@@ -1,0 +1,3 @@
+sales = read csv "../data/sales.csv"
+fn top_share(t, value: column, by: column) = t | group by by | summarize total = sum(value)
+show sales | top_share(amout, by: status)

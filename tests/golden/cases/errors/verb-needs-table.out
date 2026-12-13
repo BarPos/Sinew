@@ -1,0 +1,5 @@
+error: where needs a table on the left of |, but this is a number
+ --> errors/verb-needs-table.snw:1:6
+  |
+1 | show 42 | where x > 1
+  |      ^^ read one with: read csv "file.csv"

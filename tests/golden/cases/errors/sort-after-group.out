@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: sort cannot follow group by
+ --> errors/sort-after-group.snw:2:32
+  |
+2 | show sales | group by status | sort amount
+  |                                ^^^^ after group by use summarize, window or top

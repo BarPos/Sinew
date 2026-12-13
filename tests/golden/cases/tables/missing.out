@@ -1,0 +1,28 @@
+note: notes.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+notes · 4 rows × 2 columns · from notes.csv
+name    score
+text  number?
+----  -------
+Ada       7.0
+Ben   missing
+Cleo      3.5
+Dev   missing
+notes · 2 rows × 1 column · from notes.csv
+name
+text
+----
+Ben
+Dev
+notes · 1 row × 3 columns · from notes.csv
+ total  with_score    rows
+number      number  number
+------  ----------  ------
+  10.5           2       2
+notes · 4 rows × 3 columns · from notes.csv
+name   double  high
+text  number?  bool
+----  -------  -----
+Ada      14.0  true
+Ben   missing  false
+Cleo      7.0  false
+Dev   missing  false

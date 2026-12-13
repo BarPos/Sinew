@@ -104,6 +104,7 @@ internal static class Repl
               price: dec(2) = 10.005     stored as 10.01 (rounding rule: nearest)
               fn net(x) = x * 0.77       a function
               100 | net                  the pipe: net(100)
+              t = read csv "sales.csv"   a table; then: t | where amount > 0 | top 5 by amount
             An unfinished line (open bracket, do-block) continues on the next line; an empty line ends it.
             :help shows this, :quit leaves.
             """);

@@ -1,0 +1,9 @@
+reading ../data/sales.csv since @2026-11-01, top 3
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+3 rows × 4 columns · from sales.csv
+    id  date        region_id  amount
+number  date           number  number
+------  ----------  ---------  ------
+    24  2026-11-29          2  780.31
+    17  2026-11-19          4  759.17
+    21  2026-11-16          1  696.05

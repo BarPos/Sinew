@@ -59,6 +59,9 @@ public readonly record struct TextSpan(SourceText Source, int Start, int Length)
 {
     public int End => Start + Length;
 
+    /// <summary>The source text this span covers.</summary>
+    public string Text => Source.Text.Substring(Start, Length);
+
     public static TextSpan FromBounds(SourceText source, int start, int end) => new(source, start, end - start);
 
     /// <summary>A span from the start of this one to the end of <paramref name="other"/>.</summary>

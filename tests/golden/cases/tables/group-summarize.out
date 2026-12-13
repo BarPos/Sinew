@@ -1,0 +1,34 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 4 columns · from sales.csv
+status         n     total  average
+text      number    number   number
+--------  ------  --------  -------
+paid          20  10005.42  500.271
+pending        2   1193.89  596.945
+refunded       2    908.74  454.370
+sales · 3 rows × 5 columns · from sales.csv
+month       low    high   middle      p90
+month    number  number   number   number
+-------  ------  ------  -------  -------
+2026-09   63.64  747.63  460.845  741.022
+2026-10   54.50  719.05  545.585  696.111
+2026-11  167.88  780.31  657.025  765.512
+sales · 1 row × 4 columns · from sales.csv
+ first    last  customers              spread
+number  number     number               float
+------  ------  ---------  ------------------
+     1      24         24  226.80468369865056
+sales · 3 rows × 2 columns · from sales.csv
+status       pct
+text      dec(1)
+--------  ------
+paid        82.6
+pending      9.9
+refunded     7.5
+sales · 3 rows × 2 columns · grouped by status · from sales.csv
+status  amount
+text    dec(2)
+------  ------
+paid    592.82
+paid    532.85
+paid    387.99

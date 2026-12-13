@@ -1,0 +1,10 @@
+# read csv detects the shape of a file and infers column types
+sales = read csv "../data/sales.csv"
+show sales | head 3
+print(columns(sales))
+print(count(sales), len(sales))
+
+# a column outside a pipeline is a list; aggregates take it
+show sum(sales.amount)
+show sales[1]
+show sales[-1].customer

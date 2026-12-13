@@ -1,0 +1,15 @@
+# The milestone 2 gate: the revenue example prints its table.
+# Units, expect and the chart arrive in milestones 3 and 4, so this version leaves them out.
+
+sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "data/regions.csv"
+
+monthly =
+  sales
+  | where status == "paid"
+  | join regions on region_id
+  | group by month(date), region
+  | summarize total = sum(amount), orders = count()
+  | sort month
+
+show monthly | top 5 by total

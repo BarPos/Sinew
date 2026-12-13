@@ -8,6 +8,19 @@ public static class Operators
 {
     public static Value Apply(BinaryExpr expr, Value a, Value b)
     {
+        if (a is MissingValue || b is MissingValue)
+        {
+            // Arithmetic with a missing value is missing; a comparison with one is false, so where drops the row.
+            bool both = a is MissingValue && b is MissingValue;
+            return expr.Op switch
+            {
+                BinaryOp.Equal => BoolValue.Of(both),
+                BinaryOp.NotEqual => BoolValue.Of(!both),
+                BinaryOp.Less or BinaryOp.LessEqual or BinaryOp.Greater or BinaryOp.GreaterEqual or BinaryOp.In => BoolValue.False,
+                _ => MissingValue.Instance,
+            };
+        }
+
         try
         {
             return expr.Op switch
@@ -40,6 +53,8 @@ public static class Operators
         (FloatValue x, FloatValue y) => new FloatValue(x.Value + y.Value),
         (TextValue x, TextValue y) => new TextValue(x.Value + y.Value),
         (ListValue x, ListValue y) => new ListValue(x.Items.AddRange(y.Items)),
+        (DateValue x, NumberValue days) => new DateValue(x.Value.AddDays(WholeDays(expr, days))),
+        (NumberValue days, DateValue x) => new DateValue(x.Value.AddDays(WholeDays(expr, days))),
         (TextValue, _) or (_, TextValue) => throw SinewException.Runtime(
             $"cannot add {a.TypeName} and {b.TypeName}",
             expr.OperatorSpan,
@@ -47,10 +62,24 @@ public static class Operators
         _ => throw Mismatch(expr, a, b, "add"),
     };
 
+    private static int WholeDays(BinaryExpr expr, NumberValue days)
+    {
+        if (days.Value != decimal.Truncate(days.Value) || Math.Abs(days.Value) > 3_000_000)
+        {
+            throw SinewException.Runtime("dates move by a whole number of days", expr.OperatorSpan);
+        }
+
+        return (int)days.Value;
+    }
+
     private static Value Arithmetic(BinaryExpr expr, Value a, Value b)
     {
         switch (a, b)
         {
+            case (DateValue x, NumberValue days) when expr.Op == BinaryOp.Subtract:
+                return new DateValue(x.Value.AddDays(-WholeDays(expr, days)));
+            case (DateValue x, DateValue y) when expr.Op == BinaryOp.Subtract:
+                return new NumberValue(x.Value.DayNumber - y.Value.DayNumber);
             case (NumberValue x, NumberValue y):
                 return new NumberValue(expr.Op switch
                 {
@@ -116,6 +145,9 @@ public static class Operators
         (BoolValue x, BoolValue y) => x.Value == y.Value,
         (DateValue x, DateValue y) => x.Value == y.Value,
         (DateTimeValue x, DateTimeValue y) => x.Value == y.Value,
+        (PeriodValue x, PeriodValue y) => x == y,
+        (ColumnRefValue x, ColumnRefValue y) => x.Column == y.Column,
+        (MissingValue, MissingValue) => true,
         (ListValue x, ListValue y) => SequenceEqual(x.Items, y.Items),
         (RecordValue x, RecordValue y) => x.Fields.Length == y.Fields.Length &&
             x.Fields.All(f => y.TryGet(f.Key, out var other) && ValuesEqual(f.Value, other)),
@@ -148,6 +180,7 @@ public static class Operators
         (TextValue x, TextValue y) => string.CompareOrdinal(x.Value, y.Value),
         (DateValue x, DateValue y) => x.Value.CompareTo(y.Value),
         (DateTimeValue x, DateTimeValue y) => x.Value.CompareTo(y.Value),
+        (PeriodValue x, PeriodValue y) when x.Kind == y.Kind => x.Start.CompareTo(y.Start),
         _ => throw Mismatch(expr, a, b, "compare"),
     };
 

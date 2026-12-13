@@ -137,6 +137,8 @@ public sealed class Parser
 
         switch (token.Kind)
         {
+            case TokenKind.Args when Peek(1).Kind == TokenKind.Do:
+                return ParseArgsBlock();
             case TokenKind.Fn:
                 return ParseFunction();
             case TokenKind.Show:
@@ -174,6 +176,7 @@ public sealed class Parser
         }
 
         Expect(TokenKind.Equal, "'='");
+        SkipNewlines(); // a value may start on the next line: monthly =\n  sales | …
         var value = ParseExpression();
         return new BindingStatement(nameToken.Span.To(value.Span), Name(nameToken), nameToken.Span, type, value);
     }
@@ -188,7 +191,7 @@ public sealed class Parser
         {
             do
             {
-                var paramToken = Expect(TokenKind.Identifier, "a parameter name");
+                var paramToken = Check(TokenKind.By) ? Advance() : Expect(TokenKind.Identifier, "a parameter name");
                 TypeExpr? type = null;
                 Expr? defaultValue = null;
                 if (Match(TokenKind.Colon))
@@ -222,6 +225,7 @@ public sealed class Parser
         else
         {
             Expect(TokenKind.Equal, "'=' or 'do' before the function body");
+            SkipNewlines();
             body = ParseExpression();
         }
 
@@ -231,6 +235,14 @@ public sealed class Parser
     private TypeExpr ParseType()
     {
         var nameToken = Expect(TokenKind.Identifier, "a type such as number, text or dec(2)");
+        if (Check(TokenKind.Identifier) && Current.Text != "ask")
+        {
+            throw SinewException.Syntax(
+                $"units such as '{nameToken.Text}' are not available yet",
+                nameToken.Span,
+                "units arrive in milestone 4; leave the unit out for now");
+        }
+
         var arguments = new List<Argument>();
         var span = nameToken.Span;
         if (Check(TokenKind.LParen))
@@ -239,7 +251,81 @@ public sealed class Parser
             span = span.To(close);
         }
 
-        return new TypeExpr(span, Name(nameToken), arguments);
+        bool optional = false;
+        if (Check(TokenKind.Question))
+        {
+            span = span.To(Advance().Span);
+            optional = true;
+        }
+
+        return new TypeExpr(span, Name(nameToken), arguments, optional);
+    }
+
+    private ArgsStatement ParseArgsBlock()
+    {
+        var argsToken = Advance();
+        var doToken = Expect(TokenKind.Do, "'do'");
+        var declarations = new List<ArgumentDecl>();
+        SkipNewlines();
+        while (!Check(TokenKind.End) && !Check(TokenKind.EndOfFile))
+        {
+            var nameToken = Expect(TokenKind.Identifier, "an argument name", "write one argument per line: name: type = default");
+            string name = Name(nameToken);
+            if (declarations.Any(d => d.Name == name))
+            {
+                throw SinewException.Syntax($"argument '{name}' is declared twice", nameToken.Span);
+            }
+
+            Expect(TokenKind.Colon, "':' and a type after the argument name", $"write: {name}: text");
+            var type = ParseType();
+            Expr? defaultValue = null;
+            Expr? question = null;
+            if (Match(TokenKind.Equal))
+            {
+                defaultValue = ParseExpression();
+            }
+
+            if (Check(TokenKind.Identifier) && Current.Text == "ask")
+            {
+                Advance();
+                question = ParseExpression();
+            }
+
+            var end = question?.Span ?? defaultValue?.Span ?? type.Span;
+            var span = nameToken.Span.To(end);
+            declarations.Add(new ArgumentDecl(span, name, nameToken.Span, type, defaultValue, question, CommentAfter(end)));
+            if (!Check(TokenKind.End))
+            {
+                Expect(TokenKind.Newline, "the end of the line", "put each argument on its own line");
+                SkipNewlines();
+            }
+        }
+
+        var endToken = ExpectEnd(doToken, "args block");
+        return new ArgsStatement(argsToken.Span.To(endToken.Span), declarations);
+    }
+
+    /// <summary>The text of a <c># comment</c> after <paramref name="span"/> on the same line, used as help text.</summary>
+    private static string? CommentAfter(TextSpan span)
+    {
+        string text = span.Source.Text;
+        bool inString = false;
+        for (int i = span.End; i < text.Length && text[i] != '\n'; i++)
+        {
+            char c = text[i];
+            if (c == '"')
+            {
+                inString = !inString;
+            }
+            else if (c == '#' && !inString)
+            {
+                int end = text.IndexOf('\n', i);
+                string comment = (end < 0 ? text[(i + 1)..] : text[(i + 1)..end]).Trim();
+                return comment.Length == 0 ? null : comment;
+            }
+        }
+
+        return null;
     }
 
     private BlockExpr ParseBlock()
@@ -290,6 +376,17 @@ public sealed class Parser
                 continue;
             }
 
+            if (token.Kind == TokenKind.Is)
+            {
+                if (ComparePower < minPower)
+                {
+                    break;
+                }
+
+                left = ParseIsMissing(left);
+                continue;
+            }
+
             if (!TryGetInfix(token.Kind, out var op, out int power))
             {
                 break;
@@ -320,6 +417,20 @@ public sealed class Parser
         }
 
         return left;
+    }
+
+    private IsMissingExpr ParseIsMissing(Expr left)
+    {
+        Advance(); // is
+        bool negated = Match(TokenKind.Not);
+        var word = Current;
+        if (word.Kind != TokenKind.Identifier || word.Text != "missing")
+        {
+            throw Unexpected("'missing' after 'is'", "write: x is missing, or x is not missing");
+        }
+
+        Advance();
+        return new IsMissingExpr(left.Span.To(word.Span), left, negated);
     }
 
     private static bool TryGetInfix(TokenKind kind, out BinaryOp op, out int power)
@@ -354,7 +465,7 @@ public sealed class Parser
             case TokenKind.Number:
             {
                 Advance();
-                if (Check(TokenKind.Identifier))
+                if (Check(TokenKind.Identifier) && !FollowWords.Contains(Current.Text))
                 {
                     throw SinewException.Syntax(
                         $"units such as '{Current.Text}' are not available yet",
@@ -377,9 +488,20 @@ public sealed class Parser
             case TokenKind.DateTime:
                 Advance();
                 return new DateTimeExpr(token.Span, (DateTime)token.Value!);
+            case TokenKind.Identifier when token.Text == "read" && Peek(1).Kind == TokenKind.Identifier:
+                return ParseRead();
+            case TokenKind.Identifier when token.Text == "ask" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "secret":
+                throw SinewException.Syntax(
+                    "ask secret is not available yet",
+                    token.Span.To(Peek(1).Span),
+                    "secrets arrive in milestone 5");
             case TokenKind.Identifier:
                 Advance();
                 return new NameExpr(token.Span, Name(token));
+            case TokenKind.By or TokenKind.Args:
+                // 'by' is a verb word, but it can also name a parameter: fn f(t, by: column) = t | group by by
+                Advance();
+                return new NameExpr(token.Span, token.Text);
             case TokenKind.Dollar:
             {
                 Advance();
@@ -449,41 +571,178 @@ public sealed class Parser
         }
     }
 
+    private static readonly HashSet<string> JoinKinds = ["left", "anti", "inner"];
+
+    /// <summary>Words that may follow a number without being its unit: top 3 by x, top: int = 3 ask "…", x desc.</summary>
+    private static readonly HashSet<string> FollowWords = ["ask", "desc", "asc", "on", "values", "with", "join"];
+
     private Expr ParsePipeCall(Expr input)
     {
-        var nameToken = Expect(TokenKind.Identifier, "a function name after '|'");
-        var function = new NameExpr(nameToken.Span, Name(nameToken));
-        List<Argument> arguments;
-        TextSpan end = nameToken.Span;
-
-        if (Check(TokenKind.LParen))
+        // `… | show` shows the value, like a show statement.
+        if (Check(TokenKind.Show))
         {
-            arguments = ParseParenthesizedArguments(out end);
+            var showToken = Advance();
+            return new ShowExpr(input.Span.To(showToken.Span), input);
         }
-        else if (CanStartLooseArgument(Current.Kind))
+
+        // The verb: a name, the keyword 'where', or two words such as 'group by' and 'left join'.
+        Token nameToken;
+        string name;
+        var arguments = new List<Argument>();
+        if (Check(TokenKind.Where))
         {
-            // Loose arguments: `x | round 2` or `chart | title "Revenue"`.
-            arguments = [];
-            do
-            {
-                var argument = ParseArgument(PipePower + 1);
-                arguments.Add(argument);
-                end = argument.Span;
-            }
-            while (Match(TokenKind.Comma));
+            nameToken = Advance();
+            name = "where";
         }
         else
         {
-            arguments = [];
+            nameToken = Expect(TokenKind.Identifier, "a function name after '|'");
+            name = Name(nameToken);
+            if (name == "group" && Check(TokenKind.By))
+            {
+                nameToken = new Token(TokenKind.Identifier, nameToken.Span.To(Advance().Span), "group by", "group by");
+                name = "group by";
+            }
+            else if (JoinKinds.Contains(name) && Check(TokenKind.Identifier) && Current.Text == "join")
+            {
+                var kindToken = nameToken;
+                nameToken = new Token(TokenKind.Identifier, kindToken.Span.To(Advance().Span), "join", "join");
+                arguments.Add(new Argument(kindToken.Span, "kind", new StringExpr(kindToken.Span, [new TextSegment(name)]), ArgumentKind.Named));
+                name = "join";
+            }
+        }
+
+        var function = new NameExpr(nameToken.Span, name);
+        TextSpan end = nameToken.Span;
+
+        if (Check(TokenKind.LParen) && !ParenthesesStartAnExpression())
+        {
+            arguments.AddRange(ParseParenthesizedArguments(out end));
+        }
+        else
+        {
+            // Loose arguments: `x | round 2`, `where amount > 0`, `top 10 by total`, `join regions on region_id`.
+            bool first = true;
+            while (true)
+            {
+                if (TryParseClause(name, first, arguments, ref end))
+                {
+                    first = false;
+                    continue;
+                }
+
+                if (!first || !CanStartLooseArgument(Current.Kind))
+                {
+                    break;
+                }
+
+                ParseLooseArgumentList(null, arguments, ref end);
+                first = false;
+            }
         }
 
         return new PipeExpr(input.Span.To(end), input, function, arguments);
     }
 
+    /// <summary>
+    /// True when '(' after a verb starts an expression such as <c>where (a or b) and c</c>
+    /// rather than an argument list such as <c>round(2)</c>.
+    /// </summary>
+    private bool ParenthesesStartAnExpression()
+    {
+        int depth = 0;
+        int i = _pos;
+        for (; i < _tokens.Count; i++)
+        {
+            var kind = _tokens[i].Kind;
+            if (kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
+            {
+                depth++;
+            }
+            else if (kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    break;
+                }
+            }
+            else if (kind == TokenKind.EndOfFile)
+            {
+                return false;
+            }
+        }
+
+        var after = i + 1 < _tokens.Count ? _tokens[i + 1].Kind : TokenKind.EndOfFile;
+        return after != TokenKind.Pipe && (TryGetInfix(after, out _, out _) || after is TokenKind.Is or TokenKind.Dot or TokenKind.LBracket);
+    }
+
+    /// <summary>Verb words that start a named group of arguments: <c>by</c>, <c>on</c>, <c>values</c>, <c>expect one</c>.</summary>
+    private bool TryParseClause(string verb, bool first, List<Argument> arguments, ref TextSpan end)
+    {
+        string? word = Current.Kind switch
+        {
+            TokenKind.By when !(first && verb == "group by") => "by",
+            TokenKind.Expect => "expect",
+            TokenKind.Identifier when !first && Current.Text is "on" or "values" => Current.Text,
+            _ => null,
+        };
+        if (word is null)
+        {
+            return false;
+        }
+
+        var wordToken = Advance();
+        if (word == "expect")
+        {
+            var what = Current;
+            if (what.Kind != TokenKind.Identifier || what.Text != "one")
+            {
+                throw Unexpected("'one' after 'expect'", "write: join regions on region_id expect one");
+            }
+
+            Advance();
+            var span = wordToken.Span.To(what.Span);
+            arguments.Add(new Argument(span, "expect", new StringExpr(what.Span, [new TextSegment("one")]), ArgumentKind.Named));
+            end = span;
+            return true;
+        }
+
+        if (!CanStartLooseArgument(Current.Kind))
+        {
+            throw Unexpected($"a value after '{word}'");
+        }
+
+        ParseLooseArgumentList(word, arguments, ref end);
+        return true;
+    }
+
+    private void ParseLooseArgumentList(string? clause, List<Argument> arguments, ref TextSpan end)
+    {
+        do
+        {
+            var argument = ParseArgument(PipePower + 1);
+            if (clause is not null)
+            {
+                if (!argument.IsPositional)
+                {
+                    throw SinewException.Syntax($"'{clause}' takes plain values", argument.Span);
+                }
+
+                argument = argument with { Name = clause, Kind = ArgumentKind.Named };
+            }
+
+            arguments.Add(argument);
+            end = argument.Span;
+        }
+        while (Match(TokenKind.Comma));
+    }
+
     private static bool CanStartLooseArgument(TokenKind kind) => kind is
         TokenKind.Number or TokenKind.String or TokenKind.Date or TokenKind.DateTime or
         TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Dollar or
-        TokenKind.LBracket or TokenKind.LBrace or TokenKind.Minus;
+        TokenKind.LBracket or TokenKind.LBrace or TokenKind.Minus or TokenKind.Not or
+        TokenKind.LParen or TokenKind.By or TokenKind.If;
 
     private List<Argument> ParseParenthesizedArguments(out TextSpan close)
     {
@@ -509,16 +768,137 @@ public sealed class Parser
 
     private Argument ParseArgument(int minPower)
     {
-        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
+        bool nameFirst = Check(TokenKind.Identifier) || Check(TokenKind.By);
+
+        // total = sum(amount): a new column
+        if (nameFirst && Peek(1).Kind == TokenKind.Equal)
+        {
+            var nameToken = Advance();
+            Advance(); // =
+            var value = ParseOrdered(minPower);
+            return new Argument(nameToken.Span.To(value.Span), Name(nameToken), value, ArgumentKind.Assign);
+        }
+
+        if (nameFirst && Peek(1).Kind == TokenKind.Colon)
         {
             var nameToken = Advance();
             Advance(); // colon
-            var value = ParseExpression(minPower);
-            return new Argument(nameToken.Span.To(value.Span), Name(nameToken), value);
+
+            // pct: dec(1) = share * 100: a new column with a declared type
+            if (TypedAssignmentAhead())
+            {
+                var type = ParseType();
+                Expect(TokenKind.Equal, "'='");
+                var assigned = ParseOrdered(minPower);
+                return new Argument(nameToken.Span.To(assigned.Span), Name(nameToken), assigned, ArgumentKind.Assign, type);
+            }
+
+            if (Name(nameToken) == "type" && Check(TokenKind.Identifier))
+            {
+                var type = ParseType();
+                return new Argument(nameToken.Span.To(type.Span), "type", new TypeLiteralExpr(type.Span, type), ArgumentKind.Named);
+            }
+
+            var value = ParseOrdered(minPower);
+            return new Argument(nameToken.Span.To(value.Span), Name(nameToken), value, ArgumentKind.Named);
         }
 
-        var expr = ParseExpression(minPower);
+        var expr = ParseOrdered(minPower);
         return new Argument(expr.Span, null, expr);
+    }
+
+    /// <summary>An expression, optionally followed by <c>desc</c> or <c>asc</c>.</summary>
+    private Expr ParseOrdered(int minPower)
+    {
+        var expr = ParseExpression(minPower);
+        if (Check(TokenKind.Identifier) && Current.Text is "desc" or "asc")
+        {
+            var word = Advance();
+            return new OrderExpr(expr.Span.To(word.Span), expr, word.Text == "desc");
+        }
+
+        return expr;
+    }
+
+    /// <summary>After <c>name:</c>, true when an '=' follows at the same bracket depth, as in <c>pct: dec(1) = …</c>.</summary>
+    private bool TypedAssignmentAhead()
+    {
+        int depth = 0;
+        for (int i = _pos; i < _tokens.Count; i++)
+        {
+            switch (_tokens[i].Kind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace:
+                    depth++;
+                    break;
+                case TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace:
+                    if (--depth < 0)
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TokenKind.Equal when depth == 0:
+                    return true;
+                case TokenKind.Comma or TokenKind.Newline or TokenKind.Pipe or TokenKind.EndOfFile when depth == 0:
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    private ReadExpr ParseRead()
+    {
+        var readToken = Advance();
+        var formatToken = Advance();
+        string format = Name(formatToken);
+        Expr? source = null;
+        TextSpan end = formatToken.Span;
+        if (Check(TokenKind.Identifier) && Current.Text == "stdin")
+        {
+            end = Advance().Span;
+        }
+        else
+        {
+            source = ParseExpression(PipePower + 1);
+            end = source.Span;
+        }
+
+        var types = new List<ColumnTypeDecl>();
+        Expr? options = null;
+        while (true)
+        {
+            if (Match(TokenKind.As))
+            {
+                Expect(TokenKind.LBrace, "'{' with column types, as in as { amount: dec(2) }");
+                while (!Check(TokenKind.RBrace))
+                {
+                    var nameToken = Expect(TokenKind.Identifier, "a column name");
+                    Expect(TokenKind.Colon, "':' after the column name");
+                    var type = ParseType();
+                    types.Add(new ColumnTypeDecl(nameToken.Span.To(type.Span), Name(nameToken), type));
+                    if (!Match(TokenKind.Comma))
+                    {
+                        break;
+                    }
+                }
+
+                end = Expect(TokenKind.RBrace, "'}' or ','").Span;
+            }
+            else if (Check(TokenKind.Identifier) && Current.Text == "with")
+            {
+                Advance();
+                options = ParseExpression(PipePower + 1);
+                end = options.Span;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return new ReadExpr(readToken.Span.To(end), format, formatToken.Span, source, types, options);
     }
 
     private ListExpr ParseList()

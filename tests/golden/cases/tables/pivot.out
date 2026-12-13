@@ -1,0 +1,17 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+wide · 4 rows × 4 columns · from sales.csv
+region_id  2026-09  2026-10  2026-11
+   number  number?  number?  number?
+---------  -------  -------  -------
+        1   984.48   456.84  1359.47
+        2  1087.40  missing  1144.35
+        3  missing  1350.91  missing
+        4   747.63  1296.66  1577.68
+wide · 4 rows × 3 columns · from sales.csv
+region_id  month      total
+   number  text      number
+---------  -------  -------
+        1  2026-09   984.48
+        1  2026-10   456.84
+        1  2026-11  1359.47
+        2  2026-09  1087.40

@@ -1,0 +1,2 @@
+notes = read csv "../data/notes.csv"
+show notes | summarize total = sum(score)

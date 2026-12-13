@@ -1,0 +1,3 @@
+# a declared type that a cell does not fit stops the run at that line
+notes = read csv "../data/notes.csv" as { name: int }
+show notes

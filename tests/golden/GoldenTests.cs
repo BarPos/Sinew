@@ -5,6 +5,9 @@ namespace Sinew.Tests.Golden;
 /// <summary>
 /// Runs every cases/**/*.snw file and compares what it prints (output, then any error) with the
 /// .out file next to it. Set SINEW_UPDATE_GOLDEN=1 to write the .out files from the current output.
+/// Optional files next to a case feed it: .args (one script argument per line), .input (one answer
+/// per line; without it the case runs as if there were no terminal) and .stdin (piped input).
+/// Relative paths in a case are read from its folder.
 /// </summary>
 public class GoldenTests
 {
@@ -43,15 +46,30 @@ public class GoldenTests
 
     public static string RunCase(string path, string displayName)
     {
-        var engine = SinewEngine.Create();
-        var result = engine.RunFile(path, displayName);
-        string output = result.Output;
-        if (result.Error is { } error)
+        string? Sidecar(string extension)
         {
-            output += error.Formatted + "\n";
+            string file = Path.ChangeExtension(path, extension);
+            return File.Exists(file) ? File.ReadAllText(file).ReplaceLineEndings("\n") : null;
         }
 
-        return output.ReplaceLineEndings("\n");
+        static string[] Lines(string text) => text.Split('\n') is [.. var lines, ""] ? lines : text.Split('\n');
+
+        var output = new StringWriter();
+        var engine = SinewEngine.Create(new SinewOptions
+        {
+            Output = output,
+            BaseDirectory = Path.GetDirectoryName(path),
+            Arguments = Sidecar(".args") is { } args ? Lines(args) : [],
+            Answers = Sidecar(".input") is { } input ? Lines(input) : null,
+            Stdin = Sidecar(".stdin") is { } stdin ? new StringReader(stdin) : null,
+        });
+        var result = engine.RunFile(path, displayName);
+        if (result.Error is { } error)
+        {
+            output.Write(error.Formatted + "\n");
+        }
+
+        return output.ToString().ReplaceLineEndings("\n");
     }
 
     /// <summary>The source folder when running from the repository, so updates land there; else the copy next to the tests.</summary>

@@ -4,8 +4,8 @@ using Sinew.Types;
 namespace Sinew.Engine;
 
 /// <summary>
-/// Built-in functions available in milestone 1. Table verbs, aggregates and the rest of the
-/// standard library arrive with tables in milestone 2.
+/// Built-in scalar functions. Table verbs and aggregates are registered by <see cref="Tables.Verbs"/>,
+/// and questions by <see cref="Input.Questions"/>.
 /// </summary>
 public static class Builtins
 {
@@ -54,6 +54,7 @@ public static class Builtins
         {
             TextValue t => new NumberValue(t.Value.Length),
             ListValue l => new NumberValue(l.Items.Length),
+            Tables.TableValue t => new NumberValue(t.Data.RowCount),
             RecordValue r => new NumberValue(r.Fields.Length),
             var other => throw ctx.Error($"len() needs text, a list or a record, got a {other!.TypeName}", 0),
         });
@@ -94,6 +95,19 @@ public static class Builtins
         // time
         Add("today", [], _ => new DateValue(DateOnly.FromDateTime(DateTime.Now)));
         Add("now", [], _ => new DateTimeValue(DateTime.Now));
+        foreach (var kind in Enum.GetValues<PeriodKind>())
+        {
+            string name = kind.ToString().ToLowerInvariant();
+            Add(name, ["date"], ctx => ctx[0] switch
+            {
+                DateValue d => PeriodValue.Of(kind, d.Value),
+                DateTimeValue dt => PeriodValue.Of(kind, DateOnly.FromDateTime(dt.Value)),
+                PeriodValue p => PeriodValue.Of(kind, p.Start),
+                var other => throw ctx.Error($"{name}() needs a date, got a {other!.TypeName}", 0),
+            });
+        }
+
+        env.Define("missing", MissingValue.Instance);
 
         return env;
     }

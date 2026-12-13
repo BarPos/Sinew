@@ -73,6 +73,59 @@ public sealed record RecordValue(ImmutableArray<KeyValuePair<string, Value>> Fie
     }
 }
 
+/// <summary>A missing value: a blank CSV cell, a left join with no match, or an optional argument that was not given.</summary>
+public sealed record MissingValue : Value
+{
+    public static readonly MissingValue Instance = new();
+
+    public override string TypeName => "missing";
+}
+
+public enum PeriodKind
+{
+    Day,
+    Week,
+    Month,
+    Quarter,
+    Year,
+}
+
+/// <summary>A calendar period such as 2026-11 (a month) or 2026-Q4. It sorts and prints as a period, not a number.</summary>
+public sealed record PeriodValue(PeriodKind Kind, DateOnly Start) : Value
+{
+    public override string TypeName => "period";
+
+    public static PeriodValue Of(PeriodKind kind, DateOnly date) => kind switch
+    {
+        PeriodKind.Day => new(kind, date),
+        PeriodKind.Week => new(kind, date.AddDays(-(((int)date.DayOfWeek + 6) % 7))),
+        PeriodKind.Month => new(kind, new DateOnly(date.Year, date.Month, 1)),
+        PeriodKind.Quarter => new(kind, new DateOnly(date.Year, ((date.Month - 1) / 3 * 3) + 1, 1)),
+        _ => new(kind, new DateOnly(date.Year, 1, 1)),
+    };
+
+    public override string ToString() => Kind switch
+    {
+        PeriodKind.Day => Start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        PeriodKind.Week => $"{System.Globalization.ISOWeek.GetYear(Start.ToDateTime(TimeOnly.MinValue))}-W{System.Globalization.ISOWeek.GetWeekOfYear(Start.ToDateTime(TimeOnly.MinValue)):00}",
+        PeriodKind.Month => Start.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+        PeriodKind.Quarter => $"{Start.Year}-Q{(Start.Month - 1) / 3 + 1}",
+        _ => Start.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+}
+
+/// <summary>What a <c>column</c> parameter holds: the name of a column, which behaves like the column inside verbs.</summary>
+public sealed record ColumnRefValue(string Column) : Value
+{
+    public override string TypeName => "column";
+}
+
+/// <summary>A type used as a value, as in <c>ask("Rows?", type: int)</c>.</summary>
+public sealed record TypeValue(SinewType Type) : Value
+{
+    public override string TypeName => "type";
+}
+
 /// <summary>The value of statements that produce nothing, such as print().</summary>
 public sealed record NothingValue : Value
 {

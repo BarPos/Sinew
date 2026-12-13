@@ -45,13 +45,59 @@ public sealed record SimpleType(string TypeName) : SinewType
     public override string Name => TypeName;
 }
 
+/// <summary>A whole number. Values are exact decimals with no fractional part; a fraction is an error, not rounded.</summary>
+public sealed record IntType : SinewType
+{
+    public static readonly IntType Instance = new();
+
+    public override string Name => "int";
+}
+
+/// <summary>A file or folder path. Its values are text.</summary>
+public sealed record PathType : SinewType
+{
+    public static readonly PathType Instance = new();
+
+    public override string Name => "path";
+}
+
+/// <summary>A column parameter: <c>fn f(t, value: column)</c> receives a column name, not a value.</summary>
+public sealed record ColumnParameterType : SinewType
+{
+    public static readonly ColumnParameterType Instance = new();
+
+    public override string Name => "column";
+}
+
+/// <summary><c>T?</c>: a value that may be missing.</summary>
+public sealed record OptionalType(SinewType Inner) : SinewType
+{
+    public override string Name => Inner.Name + "?";
+}
+
 /// <summary>Turns a <see cref="TypeExpr"/> from the parser into a <see cref="SinewType"/>.</summary>
 public static class TypeResolver
 {
     private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "list", "record", "function"];
-    private static readonly string[] AllNames = ["any", "number", "decimal", "dec", "float", .. SimpleNames];
+    private static readonly string[] AllNames = ["any", "number", "decimal", "dec", "float", "int", "path", "column", .. SimpleNames];
 
     public static SinewType Resolve(TypeExpr type)
+    {
+        var resolved = ResolveRequired(type);
+        if (type.Optional)
+        {
+            if (resolved is ColumnParameterType or AnyType)
+            {
+                throw Error($"'{type.Name}' cannot be marked optional with ?", type.Span);
+            }
+
+            return new OptionalType(resolved);
+        }
+
+        return resolved;
+    }
+
+    private static SinewType ResolveRequired(TypeExpr type)
     {
         switch (type.Name)
         {
@@ -66,6 +112,15 @@ public static class TypeResolver
                 return FloatType.Instance;
             case "dec":
                 return ResolveDec(type);
+            case "int":
+                NoArguments(type);
+                return IntType.Instance;
+            case "path":
+                NoArguments(type);
+                return PathType.Instance;
+            case "column":
+                NoArguments(type);
+                return ColumnParameterType.Instance;
             default:
                 if (SimpleNames.Contains(type.Name))
                 {

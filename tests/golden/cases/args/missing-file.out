@@ -1,0 +1,5 @@
+error: missing argument --file
+ --> args/missing-file.snw:3:3
+  |
+3 |   file: path                    # positional, required
+  |   ^^^^ usage: sinew run args/missing-file.snw -- <file> [--since <date>] [--top <int>] [--region <int>] [--limit <dec(2)>] [--verbose]

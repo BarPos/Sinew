@@ -1,0 +1,8 @@
+# without a terminal nothing is asked: defaults are used and confirm is false
+title  = ask("Report title", default: "Monthly sales")
+rows   = ask("How many rows?", type: int, default: 10)
+ok     = confirm("Overwrite?", default: true)
+region = choose("Region", ["North", "South"], default: "South")
+print(interactive())
+print(title, rows, ok, region)
+since  = ask("Start date", type: date)

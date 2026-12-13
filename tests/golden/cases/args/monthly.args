@@ -1,0 +1,6 @@
+../data/sales.csv
+--since
+2026-11-01
+--top
+3
+--verbose

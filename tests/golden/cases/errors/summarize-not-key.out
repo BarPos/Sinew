@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: 'amount' has many values in each group
+ --> errors/summarize-not-key.snw:2:50
+  |
+2 | show sales | group by status | summarize total = amount
+  |                                                  ^^^^^^ inside summarize use an aggregate such as sum(amount), or group by amount

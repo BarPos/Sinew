@@ -63,6 +63,15 @@ jobs:
           test "$result" = "true"
           ./publish/sinew run examples/hello.snw
 
+      - name: Gate (the revenue example prints its table)
+        shell: bash
+        run: |
+          cd examples
+          ../publish/sinew run revenue.snw | tee revenue.txt
+          grep -q '^monthly · 5 rows × 4 columns' revenue.txt
+          ../publish/sinew run monthly.snw --help
+          ../publish/sinew run monthly.snw -- data/sales.csv --since 2026-11-01 --top 3
+
   install-scripts:
     name: Install scripts
     runs-on: ubuntu-latest

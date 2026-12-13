@@ -1,5 +1,8 @@
 using System.Collections;
+using Apache.Arrow;
 using Sinew.Engine;
+using Sinew.Engine.Input;
+using Sinew.Engine.Tables;
 using Sinew.Render;
 using Sinew.Syntax;
 
@@ -16,6 +19,24 @@ public sealed class SinewOptions
 
     /// <summary>Lets top-level names be bound again, as in the REPL. Programs bind each name once.</summary>
     public bool AllowRebinding { get; init; }
+
+    /// <summary>The script's command-line arguments, as the words after <c>--</c> in <c>sinew run file -- …</c>.</summary>
+    public IReadOnlyList<string>? Arguments { get; init; }
+
+    /// <summary>The folder relative file paths are read from. Defaults to the current directory.</summary>
+    public string? BaseDirectory { get; init; }
+
+    /// <summary>Where readers report what they detected in a file. When null, notes go with the output.</summary>
+    public TextWriter? Notes { get; init; }
+
+    /// <summary>Answers to questions. Without one, the engine behaves as if there is no terminal (public in milestone 5).</summary>
+    internal UserInput? Input { get; init; }
+
+    /// <summary>Scripted answers to questions, echoed to the output with their prompts. Used by golden tests.</summary>
+    internal IReadOnlyList<string>? Answers { get; init; }
+
+    /// <summary>What <c>read csv stdin</c> reads.</summary>
+    internal TextReader? Stdin { get; init; }
 }
 
 /// <summary>An error from a Sinew program, with its position.</summary>
@@ -82,8 +103,17 @@ public sealed class SinewResult
     /// <summary>The error that stopped the run, or null.</summary>
     public SinewError? Error { get; }
 
-    /// <summary>The value of the last expression, converted to .NET: decimal, double, string, bool, DateOnly, DateTime, lists and dictionaries.</summary>
+    /// <summary>
+    /// The value of the last expression, converted to .NET: decimal, double, string, bool, DateOnly,
+    /// DateTime, lists, dictionaries, and Arrow record batches for tables.
+    /// </summary>
     public object? Value => RawValue is null ? null : ToClr(RawValue);
+
+    /// <summary>True when the script printed its generated --help instead of running.</summary>
+    public bool ShowedHelp { get; internal init; }
+
+    /// <summary>The last value as an Arrow record batch, or null when it is not a table.</summary>
+    public RecordBatch? AsTable() => RawValue is TableValue table ? table.Data.Batch : null;
 
     /// <summary>The value of the last expression as the REPL shows it, or null when there is nothing to show.</summary>
     public string? Display => RawValue is null ? null : ShowRenderer.Echo(RawValue);
@@ -100,7 +130,9 @@ public sealed class SinewResult
         DateTimeValue dt => dt.Value,
         ListValue l => l.Items.Select(ToClr).ToList(),
         RecordValue r => r.Fields.ToDictionary(f => f.Key, f => ToClr(f.Value)),
-        NothingValue => null,
+        NothingValue or MissingValue => null,
+        PeriodValue p => p.ToString(),
+        TableValue t => t.Data.Batch,
         _ => ValueText.Repr(value),
     };
 }
@@ -120,7 +152,13 @@ public sealed class SinewEngine
         {
             AllowRebinding = options.AllowRebinding,
             Preview = ShowRenderer.Render,
+            Arguments = options.Arguments ?? [],
+            Input = options.Input ?? (options.Answers is { } answers && options.Output is { } echo
+                ? new ScriptedInput(answers, echo)
+                : UserInput.None),
         };
+        _interpreter.Tables.BaseDirectory = options.BaseDirectory ?? Directory.GetCurrentDirectory();
+        _interpreter.Tables.Stdin = options.Stdin;
     }
 
     /// <summary>Creates an engine with its own set of bindings.</summary>
@@ -145,11 +183,14 @@ public sealed class SinewEngine
             _interpreter.Output = captured;
         }
 
+        _interpreter.Tables.Notes = _options.Notes ?? _interpreter.Output;
+        _interpreter.ScriptName = sourceName;
+
         try
         {
             var program = Parser.ParseProgram(new SourceText(code, sourceName));
             var value = _interpreter.Execute(program);
-            return new SinewResult(value, captured?.ToString() ?? "", null);
+            return new SinewResult(value, captured?.ToString() ?? "", null) { ShowedHelp = _interpreter.StoppedForHelp };
         }
         catch (SinewException ex)
         {

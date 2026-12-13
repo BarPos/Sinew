@@ -1,0 +1,2 @@
+sales = read csv "../data/sales.csv"
+show sales | group by status | summarize total = amount

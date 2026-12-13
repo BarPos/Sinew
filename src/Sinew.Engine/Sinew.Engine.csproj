@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Apache.Arrow" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Sinew.Types/Sinew.Types.csproj" />
   </ItemGroup>
 

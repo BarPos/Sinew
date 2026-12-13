@@ -12,6 +12,7 @@ public enum TokenKind
 
     // Keywords
     And,
+    Args,
     As,
     By,
     Do,
@@ -57,6 +58,7 @@ public enum TokenKind
     Dot,
     Colon,
     Dollar,
+    Question,
 
     Newline,
     EndOfFile,
@@ -90,6 +92,7 @@ public static class Keywords
     private static readonly Dictionary<string, TokenKind> Map = new(StringComparer.Ordinal)
     {
         ["and"] = TokenKind.And,
+        ["args"] = TokenKind.Args,
         ["as"] = TokenKind.As,
         ["by"] = TokenKind.By,
         ["do"] = TokenKind.Do,

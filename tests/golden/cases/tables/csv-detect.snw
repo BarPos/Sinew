@@ -1,0 +1,11 @@
+# semicolons, a decimal comma and Windows-1250 text are detected
+prices = read csv "../data/prices-1250.csv"
+show prices
+show sum(prices.price)
+
+# every guess can be overridden
+raw = read csv "../data/no-header.csv" with { header: false }
+show raw
+
+piped = read csv "../data/pipes.txt" with { sep: "|", decimal: "." }
+show piped

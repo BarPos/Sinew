@@ -1,0 +1,8 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+3 rows × 4 columns · from sales.csv
+    id  date        region_id  amount
+number  date           number  number
+------  ----------  ---------  ------
+    21  2026-11-16          1  696.05
+    18  2026-11-16          1  663.42
+     2  2026-09-27          1  532.85

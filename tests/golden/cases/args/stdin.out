@@ -1,0 +1,7 @@
+note: stdin: 2 rows, 2 columns; delimiter ';', decimal comma, text from stdin, header row
+data · 2 rows × 2 columns · from stdin
+name  amount
+text  number
+----  ------
+Ben     2.25
+Ada     1.50

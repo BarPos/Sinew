@@ -1,0 +1,3 @@
+# piped data is read with read csv stdin
+data = read csv stdin
+show data | sort amount desc

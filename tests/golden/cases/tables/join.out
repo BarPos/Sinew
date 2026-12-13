@@ -1,0 +1,25 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: regions.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+note: targets.csv: 2 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 3 columns · from sales.csv, regions.csv
+    id  region  amount
+number  text    dec(2)
+------  ------  ------
+     1  South   592.82
+     2  North   532.85
+     3  North   387.99
+regions · 4 rows × 2 columns · from regions.csv, targets.csv
+region   target
+text    number?
+------  -------
+North      1500
+South      1200
+East    missing
+West    missing
+regions · 2 rows × 2 columns · from regions.csv, targets.csv
+region_id  region
+   number  text
+---------  ------
+        3  East
+        4  West
+24

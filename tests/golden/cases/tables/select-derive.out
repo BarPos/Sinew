@@ -1,0 +1,22 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 3 columns · from sales.csv
+customer   total      id
+text      dec(2)  number
+--------  ------  ------
+Ben       592.82       1
+Dev       532.85       2
+Dev       387.99       3
+sales · 3 rows × 4 columns · from sales.csv
+    id   amount     net  big
+number   number  dec(2)  bool
+------  -------  ------  -----
+     1  1185.64  456.47  true
+     2  1065.70  410.29  true
+     3   775.98  298.75  false
+sales · 3 rows × 3 columns · from sales.csv
+    id  size   who
+number  text   text
+------  -----  ----
+     1  large  BEN
+     2  large  DEV
+     3  small  DEV

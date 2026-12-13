@@ -1,0 +1,7 @@
+false
+Monthly sales 10 false South
+error: cannot ask "Start date": there is no terminal to answer and no default
+ --> args/no-terminal.snw:8:10
+  |
+8 | since  = ask("Start date", type: date)
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ give a default, or run the script in a terminal without --no-input

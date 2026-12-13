@@ -1,0 +1,23 @@
+note: prices-1250.csv: 3 rows, 3 columns; delimiter ';', decimal comma, Windows-1250, header row
+prices · 3 rows × 3 columns · from prices-1250.csv
+product       price   stock
+text         number  number
+-----------  ------  ------
+Café latte    12.50       4
+Zoë tea        8.75      10
+Plain water    2.00       0
+23.25
+note: no-header.csv: 2 rows, 3 columns; delimiter ',', decimal point, UTF-8, no header row
+raw · 2 rows × 3 columns · from no-header.csv
+column_1    column_2  column_3
+date        text        number
+----------  --------  --------
+2026-01-01  North           10
+2026-01-02  South           12
+note: pipes.txt: 2 rows, 2 columns; delimiter '|', decimal point, UTF-8, header row
+piped · 2 rows × 2 columns · from pipes.txt
+code   price
+text  number
+----  ------
+007     1.25
+042     3.50
