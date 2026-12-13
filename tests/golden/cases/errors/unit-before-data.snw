@@ -1,0 +1,10 @@
+# The gate of milestone 4: a unit error stops the run before any data is read.
+# Nothing is printed first: not the note about the file, not the first show.
+unit zl = currency "PLN"
+unit kg
+sales = read csv "../data/sales.csv" as { amount: zl dec(2), date: date }
+show sales | head 3
+monthly = sales
+  | group by month(date)
+  | summarize total = sum(amount)
+show monthly | derive per_kg = total + 2 kg

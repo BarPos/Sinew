@@ -1,0 +1,9 @@
+# Currencies never convert by themselves; exchange rates do it when asked.
+unit zl = currency "PLN"
+unit eur = currency "EUR"
+unit usd = currency "USD"
+
+rates = read csv "../data/rates.csv"
+show (10 zl + 5 eur | to zl using rates)
+show round((100 usd | to eur using rates), 2)
+show 5 eur | to zl using { EUR: 4.28, PLN: 1 }

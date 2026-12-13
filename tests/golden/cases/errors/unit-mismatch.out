@@ -1,0 +1,5 @@
+error: cannot add zl and kg: they measure different things
+ --> errors/unit-mismatch.snw:3:12
+  |
+3 | show 12 zl + 3 kg
+  |            ^

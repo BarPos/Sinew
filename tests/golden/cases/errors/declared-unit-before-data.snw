@@ -1,0 +1,5 @@
+# A declared type is checked before the run too: a sum of złoty is not a weight.
+unit zl = currency "PLN"
+unit kg
+sales = read csv "../data/sales.csv" as { amount: zl dec(2) }
+weight: kg = sum(sales.amount)

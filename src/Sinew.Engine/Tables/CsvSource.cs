@@ -65,6 +65,67 @@ public sealed class CsvSource
     public static CsvSource FromFile(string fullPath, string name, CsvOptions options, IReadOnlyList<DeclaredColumn> declared, TextSpan span, TextWriter notes)
         => new(name, File.ReadAllBytes(fullPath), null, options, declared, span, notes);
 
+    /// <summary>When the file was read, for provenance.</summary>
+    public DateTime ReadAt { get; set; }
+
+    /// <summary>The SHA-256 of the file's bytes, in lowercase hex, for provenance.</summary>
+    public string Sha256 => _sha256 ??= System.Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(_bytes ?? Encoding.UTF8.GetBytes(_text ?? ""))).ToLowerInvariant();
+
+    private string? _sha256;
+
+    /// <summary>The line in the file where each row starts, so why can point at rows.</summary>
+    public IReadOnlyList<int> Lines
+    {
+        get
+        {
+            _ = Schema;
+            return _lines;
+        }
+    }
+
+    /// <summary>
+    /// The column names of a CSV file, read from its first lines only, for the type checker. Null when
+    /// the file cannot be read or understood; the run then reports the problem.
+    /// </summary>
+    public static IReadOnlyList<string>? ReadHeader(string fullPath, CsvOptions options)
+    {
+        try
+        {
+            using var stream = File.OpenRead(fullPath);
+            var buffer = new byte[64 * 1024];
+            int length = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (length == buffer.Length)
+            {
+                // cut after the 20th line, or the last whole line, so no record is cut in half
+                int lines = 0;
+                int cut = -1;
+                for (int i = 0; i < length && lines < 20; i++)
+                {
+                    if (buffer[i] == (byte)'\n')
+                    {
+                        lines++;
+                        cut = i + 1;
+                    }
+                }
+
+                if (cut <= 0)
+                {
+                    return null;
+                }
+
+                length = cut;
+            }
+
+            var source = new CsvSource(Path.GetFileName(fullPath), buffer[..length], null, options, [], default, TextWriter.Null);
+            return [.. source.Schema.Names];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SinewException or DecoderFallbackException)
+        {
+            return null;
+        }
+    }
+
     public static CsvSource FromText(string text, string name, CsvOptions options, IReadOnlyList<DeclaredColumn> declared, TextSpan span, TextWriter notes)
         => new(name, null, text, options, declared, span, notes);
 
@@ -201,11 +262,20 @@ public sealed class CsvSource
         {
             if (cells[r] is not { } cell)
             {
+                if (declared is { Type: not OptionalType })
+                {
+                    throw new SinewException(
+                        ErrorKind.Runtime,
+                        $"{Name} line {_lines[r]}: column '{name}' is blank, but it is declared {declared.Type.Name}, which is never missing",
+                        declared.Span,
+                        $"declare it as {declared.Type.Name}? to allow missing values");
+                }
+
                 values[r] = MissingValue.Instance;
                 continue;
             }
 
-            values[r] = TryConvert(cell.Trim(), type, declared?.Type is IntType or OptionalType { Inner: IntType }) ?? throw new SinewException(
+            values[r] = TryConvert(cell.Trim(), type, declared?.Type is IntType or OptionalType { Inner: IntType } or QuantityType { Number: IntType } or OptionalType { Inner: QuantityType { Number: IntType } }) ?? throw new SinewException(
                 ErrorKind.Runtime,
                 $"{Name} line {_lines[r]}: '{cell.Trim()}' in column '{name}' is not {Article(declared?.Type.Name ?? type.Name)}",
                 declared?.Span ?? _span,
@@ -233,7 +303,7 @@ public sealed class CsvSource
                     return null;
                 }
 
-                return new NumberValue(type.Decimal?.Apply(d) ?? d);
+                return new NumberValue(type.Decimal?.Apply(d) ?? d, type.Unit);
             case ColumnKind.Float:
                 string normalized = _decimalComma ? cell.Replace(',', '.') : cell;
                 return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double f) ? new FloatValue(f) : null;

@@ -17,8 +17,11 @@ public enum ColumnKind
     Unknown,
 }
 
-/// <summary>The type of a column. Numbers may carry a fixed number of places (<c>dec(2)</c>); periods carry their kind.</summary>
-public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, PeriodKind Period = PeriodKind.Day)
+/// <summary>
+/// The type of a column. Numbers may carry a fixed number of places (<c>dec(2)</c>) and a unit
+/// (<c>zl</c>); periods carry their kind.
+/// </summary>
+public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, PeriodKind Period = PeriodKind.Day, Unit? Unit = null)
 {
     public static readonly ColumnType Number = new(ColumnKind.Number);
     public static readonly ColumnType Float = new(ColumnKind.Float);
@@ -30,6 +33,8 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
 
     public string Name => Kind switch
     {
+        ColumnKind.Number when Unit is not null && Decimal is { Places: not null } dec => Unit.Name + " " + dec.Name,
+        ColumnKind.Number when Unit is not null => Unit.Name,
         ColumnKind.Number when Decimal is { Places: not null } dec => dec.Name,
         ColumnKind.Number => "number",
         ColumnKind.Float => "float",
@@ -43,7 +48,8 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
 
     public static ColumnType Of(Value value) => value switch
     {
-        NumberValue => Number,
+        NumberValue { Unit: null } => Number,
+        NumberValue n => new ColumnType(ColumnKind.Number, Unit: n.Unit),
         FloatValue => Float,
         TextValue => Text,
         BoolValue => Bool,
@@ -57,6 +63,7 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
     public static ColumnType? FromSinewType(SinewType type) => type switch
     {
         OptionalType optional => FromSinewType(optional.Inner),
+        QuantityType quantity => FromSinewType(quantity.Number) is { } number ? number with { Unit = quantity.Unit } : null,
         DecimalType dec => new ColumnType(ColumnKind.Number, dec.Places is null ? null : dec),
         IntType => new ColumnType(ColumnKind.Number, new DecimalType(0, RoundingMode.Nearest)),
         FloatType => Float,

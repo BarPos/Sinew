@@ -45,6 +45,30 @@ public static class ValueText
         {
             case NumberValue n:
                 sb.Append(FormatNumber(n.Value));
+                if (n.Unit is not null)
+                {
+                    sb.Append(' ').Append(n.Unit.Name);
+                }
+
+                break;
+            case MixedMoneyValue mixed:
+                for (int i = 0; i < mixed.Amounts.Length; i++)
+                {
+                    var amount = mixed.Amounts[i];
+                    if (i > 0)
+                    {
+                        sb.Append(amount.Value < 0 ? " - " : " + ");
+                    }
+
+                    Write(sb, i > 0 && amount.Value < 0 ? amount.With(-amount.Value) : amount);
+                }
+
+                break;
+            case Tables.ExplainValue explain:
+                sb.Append(explain.Text);
+                break;
+            case UnitValue unit:
+                sb.Append(unit.Unit.Name);
                 break;
             case FloatValue f:
                 sb.Append(FormatFloat(f.Value));

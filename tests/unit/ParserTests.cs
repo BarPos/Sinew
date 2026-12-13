@@ -77,8 +77,8 @@ public class ParserTests
     [Fact]
     public void Planned_keywords_name_their_milestone()
     {
-        var ex = Assert.Throws<SinewException>(() => Parser.ParseProgram("unit kg"));
-        Assert.Contains("milestone 4", ex.Hint);
+        var ex = Assert.Throws<SinewException>(() => Parser.ParseProgram("live x = 1"));
+        Assert.Contains("milestone 6", ex.Hint);
     }
 
     [Fact]

@@ -1,0 +1,31 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+warning: 6 of 24 rows of sales break this
+ --> trust/checks.snw:6:6
+  |
+6 | warn sales.date within last 90 days
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sales · 6 rows × 6 columns · from sales.csv
+    id  date        region_id  status  amount  customer
+number  date           number  text    dec(2)  text
+------  ----------  ---------  ------  ------  --------
+     1  2026-09-11          2  paid    592.82  Ben
+     3  2026-09-02          1  paid    387.99  Dev
+     4  2026-09-03          4  paid    747.63  Ben
+     5  2026-09-08          1  paid     63.64  Dev
+     6  2026-09-02          2  paid    388.84  Ben
+     8  2026-09-04          2  paid    105.74  Ben
+still running
+expect failed: 5 of 24 rows of sales break this
+ --> trust/checks.snw:9:8
+  |
+9 | expect sales.amount < 700
+  |        ^^^^^^^^^^^^^^^^^^
+sales · 5 rows × 6 columns · from sales.csv
+    id  date        region_id  status   amount  customer
+number  date           number  text     dec(2)  text
+------  ----------  ---------  -------  ------  --------
+     4  2026-09-03          4  paid     747.63  Ben
+     7  2026-09-19          3  pending  738.19  Cleo
+    11  2026-10-12          3  paid     719.05  Dev
+    17  2026-11-19          4  paid     759.17  Eve
+    24  2026-11-29          2  paid     780.31  Eve

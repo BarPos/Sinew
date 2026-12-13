@@ -1,0 +1,10 @@
+# expect stops the run when data breaks it; warn reports and goes on.
+sales = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+expect sales.id is unique
+expect no missing in sales.customer
+expect count(sales) > 0
+warn sales.date within last 90 days
+warn sales.amount < 900
+print("still running")
+expect sales.amount < 700
+print("not reached")

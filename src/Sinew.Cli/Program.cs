@@ -8,8 +8,7 @@ public static class Program
 {
     private static readonly Dictionary<string, int> PlannedCommands = new(StringComparer.Ordinal)
     {
-        ["test"] = 4,
-        ["build"] = 4,
+        ["build"] = 5,
         ["add"] = 5,
         ["remove"] = 5,
         ["install"] = 5,
@@ -60,6 +59,8 @@ public static class Program
                 return RunCommand(rest);
             case "check":
                 return CheckCommand(rest);
+            case "test":
+                return TestCommand.Run(rest);
             case "new":
                 return NewCommand(rest);
             case "update":
@@ -191,14 +192,14 @@ public static class Program
                 continue;
             }
 
-            if (SinewEngine.Check(File.ReadAllText(file), file) is { } error)
+            if (SinewEngine.Check(File.ReadAllText(file), file, Path.GetDirectoryName(Path.GetFullPath(file))) is { } error)
             {
                 Console.Error.WriteLine(error.Formatted);
                 failures++;
             }
             else
             {
-                Console.WriteLine($"{file}: ok (syntax only; the full type checker arrives in milestone 4)");
+                Console.WriteLine($"{file}: ok");
             }
         }
 
@@ -277,13 +278,14 @@ public static class Program
               sinew repl                    open the REPL
               sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
               sinew run file.snw --help     show the arguments a script takes
-              sinew check <file.snw>...     check syntax without running
+              sinew check <file.snw>...     check syntax, types and units without reading data
+              sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew update [--check]        update sinew to the latest release
               sinew --version               print the version
               sinew --help                  print this help
 
-            Planned: test, build, add, remove, install, task, pack, secrets, watch.
+            Planned: build, add, remove, install, task, pack, secrets, watch.
             Sinew checks for a new release once a day; set SINEW_NO_UPDATE_CHECK=1 to turn that off.
             Docs: https://barpos.github.io/Sinew
             """);

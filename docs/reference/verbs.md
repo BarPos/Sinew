@@ -67,7 +67,7 @@ show sales
   | sort status
 ```
 
-Aggregates: `count()`, `count(x)` (rows where x is not missing), `sum`, `mean`, `median`, `min`, `max`, `quantile(x, p)`, `stdev`, `first`, `last`, and `share(x)`, a group's percentage of the total. Summing a column with missing values is an error until milestone 4 adds `skip na`.
+Aggregates: `count()`, `count(x)` (rows where x is not missing), `sum`, `mean`, `median`, `min`, `max`, `quantile(x, p)`, `stdev`, `first`, `last`, and `share(x)`, a group's percentage of the total. Summing a column with missing values is an error: write `sum(x, skip na)` to leave them out, or `fill` them first (see [missing values](checks.md#missing-values)).
 
 ## sort
 
@@ -129,6 +129,15 @@ by_month = sales | join regions on region_id | group by region, month(date) | su
 wide = by_month | pivot region by month values total
 show wide as table
 show wide | unpivot region by month values total | head 4
+```
+
+## fill
+
+Replaces missing values. `fill amount = 0` fills one column, which is then never missing; `fill 0` fills every column whose values are numbers like 0 (with a unit, every column in that unit). See [missing values](checks.md#missing-values).
+
+```sinew
+notes = read csv "data/notes.csv"
+show notes | fill score = 0 as table
 ```
 
 ## distinct

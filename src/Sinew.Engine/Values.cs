@@ -10,10 +10,37 @@ public abstract record Value
     public abstract string TypeName { get; }
 }
 
-/// <summary>An exact decimal number, the default number type.</summary>
+/// <summary>An exact decimal number, the default number type. With a <see cref="Unit"/> it is a quantity: 12.5 zl.</summary>
 public sealed record NumberValue(decimal Value) : Value
 {
-    public override string TypeName => "number";
+    public NumberValue(decimal value, Unit? unit)
+        : this(value)
+    {
+        Unit = unit;
+    }
+
+    /// <summary>The unit of a quantity, or null for a plain number.</summary>
+    public Unit? Unit { get; init; }
+
+    public override string TypeName => Unit?.Name ?? "number";
+
+    /// <summary>The same unit with another value: round(12.345 zl) keeps zl.</summary>
+    public NumberValue With(decimal value) => new(value, Unit);
+}
+
+/// <summary>
+/// A sum of amounts in different currencies, such as 10 zl + 5 eur. It cannot be used until it is
+/// converted with <c>| to zl using rates</c>; the type checker allows it only there.
+/// </summary>
+public sealed record MixedMoneyValue(ImmutableArray<NumberValue> Amounts) : Value
+{
+    public override string TypeName => "mixed currencies";
+}
+
+/// <summary>A unit used as a value, as in <c>to zl</c>.</summary>
+public sealed record UnitValue(Unit Unit) : Value
+{
+    public override string TypeName => "unit";
 }
 
 /// <summary>A binary floating-point number, used only when asked for.</summary>
@@ -53,12 +80,18 @@ public sealed record ListValue(ImmutableArray<Value> Items) : Value
 
     /// <summary>The column this list was taken from (<c>monthly.total</c>), so show can draw it as a column.</summary>
     public string? Column { get; init; }
+
+    /// <summary>The table the column was taken from, so explain can trace it.</summary>
+    public Tables.TableValue? Table { get; init; }
 }
 
 /// <summary>A record keeps its fields in the order they were written.</summary>
 public sealed record RecordValue(ImmutableArray<KeyValuePair<string, Value>> Fields) : Value
 {
     public override string TypeName => "record";
+
+    /// <summary>For a row taken from a table (<c>monthly[1]</c>): the table and the 0-based row, so why can trace it.</summary>
+    public (Tables.TableValue Table, int Row)? Origin { get; init; }
 
     public bool TryGet(string name, out Value value)
     {
@@ -158,6 +191,12 @@ public sealed record UserFunction(
 public sealed record BuiltinFunction(string FunctionName, IReadOnlyList<string> Parameters, Func<CallContext, Value> Body)
     : FunctionValue(FunctionName)
 {
+    /// <summary>
+    /// True for functions such as fill that handle missing values themselves. Inside table verbs, other
+    /// built-in functions return missing when an argument is missing.
+    /// </summary>
+    public bool AcceptsMissing { get; init; }
+
     public override IReadOnlyList<string> ParameterNames => Parameters;
 }
 

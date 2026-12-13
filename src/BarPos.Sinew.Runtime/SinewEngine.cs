@@ -3,6 +3,7 @@ using Apache.Arrow;
 using Sinew.Engine;
 using Sinew.Engine.Input;
 using Sinew.Engine.Tables;
+using Sinew.Packages;
 using Sinew.Render;
 using Sinew.Syntax;
 
@@ -19,6 +20,12 @@ public sealed class SinewOptions
 
     /// <summary>Lets top-level names be bound again, as in the REPL. Programs bind each name once.</summary>
     public bool AllowRebinding { get; init; }
+
+    /// <summary>
+    /// Type-check each program before it runs (the default), so unit and type errors stop it before any
+    /// data is read. Only the first lines of CSV files are read, for their column names.
+    /// </summary>
+    public bool CheckTypes { get; init; } = true;
 
     /// <summary>The script's command-line arguments, as the words after <c>--</c> in <c>sinew run file -- …</c>.</summary>
     public IReadOnlyList<string>? Arguments { get; init; }
@@ -46,6 +53,9 @@ public sealed class SinewOptions
 
     /// <summary>What <c>read csv stdin</c> reads.</summary>
     internal TextReader? Stdin { get; init; }
+
+    /// <summary>The time today() and now() return, and files are read at. Golden tests fix it.</summary>
+    internal Func<DateTime>? Clock { get; init; }
 }
 
 /// <summary>The formats <see cref="SinewEngine.Render"/> can produce.</summary>
@@ -197,6 +207,37 @@ public sealed class SinewEngine
         _interpreter.Tables.BaseDirectory = options.BaseDirectory ?? Directory.GetCurrentDirectory();
         _interpreter.Tables.Stdin = options.Stdin;
         _interpreter.Tables.OutputDirectory = options.OutputDirectory;
+        if (options.Clock is { } clock)
+        {
+            _interpreter.Clock = clock;
+        }
+
+        UseProjectSettings(options.ProjectPath ?? _interpreter.Tables.BaseDirectory);
+    }
+
+    /// <summary>Settings from the nearest sinew.toml: <c>[currency] base</c> and <c>rates</c>.</summary>
+    private void UseProjectSettings(string directory)
+    {
+        ProjectFile? project;
+        try
+        {
+            project = Directory.Exists(directory) ? ProjectFile.FindNearest(Path.GetFullPath(directory)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return;
+        }
+
+        if (project is null)
+        {
+            return;
+        }
+
+        _interpreter.CurrencyBase = project.Get("currency", "base");
+        if (project.Get("currency", "rates") is { } rates)
+        {
+            _interpreter.CurrencyRatesFile = Path.GetFullPath(Path.Combine(project.Directory, rates));
+        }
     }
 
     /// <summary>Creates an engine with its own set of bindings.</summary>
@@ -227,6 +268,11 @@ public sealed class SinewEngine
         try
         {
             var program = Parser.ParseProgram(new SourceText(code, sourceName));
+            if (_options.CheckTypes)
+            {
+                global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program); // before any data is read
+            }
+
             var value = _interpreter.Execute(program);
             return new SinewResult(value, captured?.ToString() ?? "", null, _pictures) { ShowedHelp = _interpreter.StoppedForHelp };
         }
@@ -295,12 +341,22 @@ public sealed class SinewEngine
         return Task.FromResult(Render(result, format));
     }
 
-    /// <summary>Parses without running, to report syntax errors.</summary>
-    public static SinewError? Check(string code, string sourceName = "<input>")
+    /// <summary>
+    /// Parses and type-checks without running: reports syntax errors and the type and unit errors that
+    /// are certain before any data is read. Relative file names start from <paramref name="baseDirectory"/>.
+    /// </summary>
+    public static SinewError? Check(string code, string sourceName = "<input>", string? baseDirectory = null)
     {
         try
         {
-            Parser.ParseProgram(new SourceText(code, sourceName));
+            var program = Parser.ParseProgram(new SourceText(code, sourceName));
+            var interpreter = new Interpreter(TextWriter.Null);
+            if (baseDirectory is not null)
+            {
+                interpreter.Tables.BaseDirectory = baseDirectory;
+            }
+
+            global::Sinew.Engine.Checking.TypeChecker.Check(interpreter, program);
             return null;
         }
         catch (SinewException ex)

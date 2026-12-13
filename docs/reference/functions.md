@@ -23,6 +23,8 @@ show round(2.675, 2)
 show clamp(120, 0, 100)
 ```
 
+Numbers with a unit keep it through `round`, `floor`, `ceil`, `abs` and `clamp`; `sqrt`, `log`, `exp`, the trigonometry and `float` need a plain number.
+
 ## Text
 
 | Function | Result |
@@ -54,5 +56,7 @@ Adding a number to a date adds days: `today() - 30`.
 | `print(…)` | prints its values, separated by spaces |
 | `type_of(x)` | the name of the type of `x` |
 | `columns(t)` | the column names of a table |
+| `x \| to unit`, `x \| to unit using rates` | `x` converted to another unit, or to another currency with exchange rates; see [units](units.md#converting-with-to) |
+| `fill(x, value)` | `value` when `x` is missing, else `x`; on a list, every missing item; see [missing values](checks.md#missing-values) |
 | `ask`, `confirm`, `choose` | questions for the person running the script; see [Getting started](../getting-started.md#arguments-and-questions) |
 | `save(value, path)` | writes a chart or table to a file; see [charts](charts.md#saving) |

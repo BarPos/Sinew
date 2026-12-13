@@ -1,0 +1,5 @@
+error: cannot add zl and kg: they measure different things
+  --> errors/unit-before-data.snw:10:38
+   |
+10 | show monthly | derive per_kg = total + 2 kg
+   |                                      ^

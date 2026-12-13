@@ -1,0 +1,19 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: regions.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+sales.csv  (sha256 dd9371872532…, read 2026-12-13 11:40, 24 rows)
+  → where status == "paid"                 24 → 20 rows
+  → join regions on region_id (regions.csv)   20 rows
+  → group by month(date), region           9 groups
+  → summarize total = sum(amount), orders = count()
+  → sort month                             9 rows
+  → column total
+3 input rows from sales.csv: lines 2, 7, 9 (of 24)
+1 input row from regions.csv: line 3 (of 4)
+see them with: why monthly[1] | show
+sales.csv · 3 rows × 7 columns · from sales.csv
+  line      id  date        region_id  status  amount  customer
+number  number  date           number  text    dec(2)  text
+------  ------  ----------  ---------  ------  ------  --------
+     2       1  2026-09-11          2  paid    592.82  Ben
+     7       6  2026-09-02          2  paid    388.84  Ben
+     9       8  2026-09-04          2  paid    105.74  Ben

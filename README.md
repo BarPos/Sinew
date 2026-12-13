@@ -52,7 +52,15 @@ Sinew is being built in six milestones. **Milestone 1 (core and skeleton)** is i
 - Charts in the terminal, drawn with Unicode characters.
 - A [reference](https://barpos.github.io/Sinew/reference/) for every verb, mark and function; each example in it runs as a test.
 
-Next: units, missing values and tests (milestone 4).
+**Milestone 4 (trust)** adds:
+
+- Units and currencies: `unit kg`, `unit g = kg / 1000`, `unit zl = currency "PLN"`. Amounts of the same kind convert, different kinds never mix, and `to … using rates` converts currencies with rates from code or `sinew.toml`.
+- Optional columns (`number?`) and a missing-value policy: aggregates need `skip na` or `fill` when values are missing.
+- A type checker that runs before any data is read, so a unit error or a misspelt column stops the run before a file is loaded.
+- `expect` and `warn` checks on data, `explain` (where a value came from) and `why` (which input rows made a row).
+- `sinew test`, for golden tests and `expect` checks, and a `sinew check` that type-checks.
+
+Next: projects and packages (milestone 5).
 
 ## Installing
 
@@ -97,8 +105,8 @@ Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output 
 | Folder | What it holds |
 | --- | --- |
 | `src/Sinew.Syntax` | lexer, parser, syntax tree, error formatting |
-| `src/Sinew.Types` | types, decimals and rounding (units and nullability from milestone 4) |
-| `src/Sinew.Engine` | interpreter, built-in functions, tables (plans, optimizer, Arrow executor, CSV reader), arguments and questions |
+| `src/Sinew.Types` | types, units, decimals and rounding |
+| `src/Sinew.Engine` | interpreter, type checker, built-in functions, units, checks and lineage, tables (plans, optimizer, Arrow executor, CSV reader), arguments and questions |
 | `src/Sinew.Render` | how values are shown: show rules, charts, SVG, PNG and terminal output |
 | `src/Sinew.Packages` | `sinew.toml`, `sinew new` (lockfile and registry from milestone 5) |
 | `src/BarPos.Sinew.Sdk` | public plugin interfaces (NuGet) |

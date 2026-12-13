@@ -1,0 +1,13 @@
+# A column declared in zl keeps its unit through verbs, aggregates and checks.
+unit zl = currency "PLN"
+sales = read csv "../data/sales.csv" as { amount: zl dec(2) }
+
+by_status =
+  sales
+  | group by status
+  | summarize total = sum(amount), biggest = max(amount), orders = count()
+  | sort status
+show by_status as table
+show by_status.total
+expect sales.amount > 0 zl
+show sum(sales.amount) > 10000 zl

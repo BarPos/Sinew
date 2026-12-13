@@ -3,7 +3,7 @@ using Sinew.Syntax;
 
 namespace Sinew.Types;
 
-/// <summary>A Sinew type as written in an annotation. The full type checker arrives in milestone 4.</summary>
+/// <summary>A Sinew type as written in an annotation, such as <c>text?</c>, <c>dec(2)</c> or <c>zl dec(2)</c>.</summary>
 public abstract record SinewType
 {
     public abstract string Name { get; }
@@ -69,6 +69,15 @@ public sealed record ColumnParameterType : SinewType
     public override string Name => "column";
 }
 
+/// <summary>
+/// A number with a unit: <c>zl</c>, <c>kg dec(3)</c>. <see cref="Number"/> is the number part,
+/// <see cref="DecimalType.Unscaled"/> when no places are given.
+/// </summary>
+public sealed record QuantityType(Unit Unit, SinewType Number) : SinewType
+{
+    public override string Name => Number is DecimalType { Places: null } ? Unit.Name : Unit.Name + " " + Number.Name;
+}
+
 /// <summary><c>T?</c>: a value that may be missing.</summary>
 public sealed record OptionalType(SinewType Inner) : SinewType
 {
@@ -81,9 +90,24 @@ public static class TypeResolver
     private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "list", "record", "function"];
     private static readonly string[] AllNames = ["any", "number", "decimal", "dec", "float", "int", "path", "column", .. SimpleNames];
 
-    public static SinewType Resolve(TypeExpr type)
+    /// <summary>Resolves a type with no units in scope.</summary>
+    public static SinewType Resolve(TypeExpr type) => Resolve(type, null);
+
+    /// <summary>Resolves a type; unit names such as zl in <c>zl dec(2)</c> are looked up in <paramref name="units"/>.</summary>
+    public static SinewType Resolve(TypeExpr type, UnitScope? units)
     {
         var resolved = ResolveRequired(type);
+        if (type.Unit is { } unitSyntax)
+        {
+            if (resolved is not (DecimalType or IntType))
+            {
+                throw Error($"a unit goes with a number type, not with {resolved.Name}", type.Span, $"write: {unitSyntax} dec(2)");
+            }
+
+            resolved = new QuantityType(ResolveUnit(unitSyntax, units), resolved);
+        }
+
+        if (type.Optional)
         if (type.Optional)
         {
             if (resolved is ColumnParameterType or AnyType)
@@ -95,6 +119,33 @@ public static class TypeResolver
         }
 
         return resolved;
+    }
+
+    /// <summary>The type names that are not units.</summary>
+    public static IReadOnlyList<string> TypeNames => AllNames;
+
+    /// <summary>Resolves <c>zl</c> or <c>zl/kg</c> against the declared units.</summary>
+    public static Unit ResolveUnit(UnitSyntax syntax, UnitScope? units, bool inType = true)
+    {
+        var parts = new List<(UnitDefinition, int)>();
+        foreach (var factor in syntax.Factors)
+        {
+            if (units is null || !units.TryGet(factor.Name, out var unit))
+            {
+                var known = (units?.Names ?? []).ToList();
+                string? hint = Suggestions.DidYouMean(factor.Name, inType ? known.Concat(AllNames) : known);
+                throw Error(
+                    inType ? $"unknown unit or type '{factor.Name}'" : $"unknown unit '{factor.Name}'",
+                    factor.Span,
+                    hint ?? (known.Count == 0
+                        ? $"declare the unit first: unit {factor.Name}, or unit {factor.Name} = currency \"PLN\""
+                        : "units: " + string.Join(", ", known)));
+            }
+
+            parts.Add((unit, factor.Power));
+        }
+
+        return Unit.From(parts) ?? throw Error("these units cancel out", syntax.Span, "leave the unit out for a plain number");
     }
 
     private static SinewType ResolveRequired(TypeExpr type)

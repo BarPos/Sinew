@@ -21,7 +21,7 @@ public sealed class ScriptArgumentParser
         _block = block;
         foreach (var decl in block.Arguments)
         {
-            var type = TypeResolver.Resolve(decl.Type);
+            var type = _interpreter.ResolveType(decl.Type);
             var inner = type is OptionalType o ? o.Inner : type;
             if (inner is ColumnParameterType or AnyType or SimpleType { TypeName: "list" or "record" or "function" })
             {

@@ -9,7 +9,8 @@ title: Command line
 | `sinew` or `sinew repl` | opens the REPL |
 | `sinew run [file.snw] [-- arguments]` | runs a file, or the entry of the project in this folder |
 | `sinew run file.snw --help` | shows the arguments a script takes |
-| `sinew check <file.snw>...` | checks syntax without running |
+| `sinew check <file.snw>...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names |
+| `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin |
 | `sinew update [--check]` | updates sinew to the latest release |
 | `sinew --version` | prints the version |
@@ -33,5 +34,5 @@ Values from `show` go to standard output. Notes, such as what `read csv` detecte
 | Code | Meaning |
 | --- | --- |
 | 0 | the script finished |
-| 1 | the script stopped with an error |
+| 1 | the script stopped with an error, a check failed, or a test failed |
 | 2 | the command line was wrong |

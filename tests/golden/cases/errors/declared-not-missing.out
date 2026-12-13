@@ -1,0 +1,6 @@
+note: notes.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+error: notes.csv line 3: column 'score' is blank, but it is declared number, which is never missing
+ --> errors/declared-not-missing.snw:1:43
+  |
+1 | notes = read csv "../data/notes.csv" as { score: number }
+  |                                           ^^^^^^^^^^^^^ declare it as number? to allow missing values

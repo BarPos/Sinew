@@ -40,6 +40,15 @@ public abstract class PlanNode
     /// <summary>Set once the node has run, so a table shown twice is computed once.</summary>
     public TableData? Result { get; set; }
 
+    /// <summary>The verb as written (<c>where status == "paid"</c>), for explain. Null for inner steps of a verb.</summary>
+    public string? Label { get; set; }
+
+    /// <summary>The node the verb started from, when one verb made several steps.</summary>
+    public PlanNode? VerbInput { get; set; }
+
+    /// <summary>For summarize, window and top after group by: the group by as written.</summary>
+    public string? GroupLabel { get; set; }
+
     protected abstract Schema ComputeSchema();
 
     /// <summary>The same step over new inputs, used by the optimizer.</summary>
@@ -101,6 +110,9 @@ public sealed class DataNode : PlanNode
         Result = data;
     }
 
+    /// <summary>The reader the rows came from, such as stdin, when there is one.</summary>
+    public CsvSource? Source { get; init; }
+
     protected override Schema ComputeSchema() => Result!.Schema;
 
     public override PlanNode WithInputs(IReadOnlyList<PlanNode> inputs) => this;
@@ -126,7 +138,10 @@ public sealed class ComputeNode(TextSpan span, PlanNode input, IReadOnlyList<Out
     public IReadOnlyList<OutputColumn> Outputs { get; } = outputs;
 
     protected override Schema ComputeSchema()
-        => new(Outputs.Select(o => new ColumnInfo(o.Name, TypeOf(Inputs[0].Schema, o))));
+        => new(Outputs.Select(o => new ColumnInfo(
+            o.Name,
+            TypeOf(Inputs[0].Schema, o),
+            o.Type is null && o.Expr is BColumn c && Inputs[0].Schema.Has(c.Name) && Inputs[0].Schema[c.Name].Nullable)));
 
     internal static ColumnType TypeOf(Schema input, OutputColumn output)
     {
