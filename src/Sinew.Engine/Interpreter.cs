@@ -82,8 +82,23 @@ public sealed class Interpreter
     /// <summary>The exchange rates from sinew.toml, read the first time they are needed.</summary>
     public Rates? ProjectRates { get; set; }
 
+    /// <summary>Looks up secrets for secret("NAME"): .env files and environment variables. Null when not set.</summary>
+    public Func<string, string?> Secrets { get; set; } = System.Environment.GetEnvironmentVariable;
+
+    /// <summary>Finds the packages named in <c>use</c>. Without one, <c>use</c> reports that no packages are installed.</summary>
+    public IModuleResolver? Modules { get; set; }
+
+    /// <summary>Readers that plugins add: <c>read pdf "a.pdf"</c>. They receive the full path (or the text as written) and options.</summary>
+    public Dictionary<string, Func<string, RecordValue?, TextSpan, TableData>> Readers { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Output formats that plugins add for save, by file extension without the dot.</summary>
+    public Dictionary<string, Action<Value, string, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The rounding mode of dec(n) without round:, from <c>[numbers] round</c> in sinew.toml.</summary>
+    public RoundingMode DefaultRounding { get; set; } = RoundingMode.Nearest;
+
     /// <summary>Resolves a written type, with the units declared so far.</summary>
-    public SinewType ResolveType(TypeExpr type) => TypeResolver.Resolve(type, Units);
+    public SinewType ResolveType(TypeExpr type) => TypeResolver.Resolve(type, Units, DefaultRounding);
 
     /// <summary>Runs a program and returns the value of its last expression statement.</summary>
     public Value Execute(ProgramSyntax program)
@@ -126,6 +141,22 @@ public sealed class Interpreter
 
         return ExecuteStatements(statements, Globals);
     }
+
+    /// <summary>Runs a package's file in <paramref name="scope"/>; its top-level names become the package's.</summary>
+    public void ExecuteModule(ProgramSyntax program, Environment scope)
+    {
+        if (program.Statements.FirstOrDefault(s => s is ArgsStatement) is { } args)
+        {
+            throw SinewException.Syntax("a package cannot have an args block; only programs take arguments", args.Span with { Length = 4 });
+        }
+
+        ExecuteStatements(program.Statements, scope);
+    }
+
+    private readonly ModuleCache _modules = new();
+
+    /// <summary>Loads the package <paramref name="name"/> once; later calls return the same names.</summary>
+    public ModuleValue LoadModule(string name, TextSpan span) => _modules.Load(this, name, span);
 
     private Value ExecuteStatements(IReadOnlyList<Statement> statements, Environment env)
     {
@@ -182,6 +213,24 @@ public sealed class Interpreter
 
             case ArgsStatement args:
                 throw SinewException.Syntax("the args block must come first", args.Span with { Length = 4 });
+
+            case UseStatement use:
+            {
+                var module = LoadModule(use.Module, use.ModuleSpan);
+                if (use.Imports is null)
+                {
+                    Bind(env, use.Alias ?? use.Module, use.ModuleSpan, module);
+                }
+                else
+                {
+                    foreach (var import in use.Imports)
+                    {
+                        Bind(env, import.BoundName, import.Span, ModuleMembers.Get(module, import.Name, import.Span));
+                    }
+                }
+
+                return NothingValue.Instance;
+            }
 
             case ExpressionStatement expression:
                 return Evaluate(expression.Expr, env);
@@ -374,6 +423,21 @@ public sealed class Interpreter
         }
     }
 
+    /// <summary>A name after |, which may be a package's function: sales | charts_extra.waterfall.</summary>
+    private static Value LookupFunction(string name, TextSpan span, Environment env)
+    {
+        int dot = name.IndexOf('.', StringComparison.Ordinal);
+        if (dot < 0)
+        {
+            return Lookup(name, span, env);
+        }
+
+        var target = Lookup(name[..dot], span with { Length = dot }, env);
+        return target is ModuleValue module
+            ? ModuleMembers.Get(module, name[(dot + 1)..], span)
+            : throw SinewException.Runtime($"'{name[..dot]}' is a {target.TypeName}, not a package", span with { Length = dot });
+    }
+
     private static Value Lookup(string name, TextSpan span, Environment env)
     {
         if (env.TryGet(name, out var value))
@@ -386,6 +450,33 @@ public sealed class Interpreter
 
     private Value Read(ReadExpr read, Environment env)
     {
+        if (read.Format != "csv" && Readers.TryGetValue(read.Format, out var reader))
+        {
+            if (read.Source is null)
+            {
+                throw SinewException.Runtime($"read {read.Format} needs a source after the format", read.Span);
+            }
+
+            var sourceValue = Evaluate(read.Source, env);
+            string pluginSource = sourceValue switch
+            {
+                TextValue t when !t.Value.Contains("://", StringComparison.Ordinal) && !Path.IsPathRooted(t.Value) &&
+                                 File.Exists(Path.Combine(Tables.BaseDirectory, t.Value)) =>
+                    Path.GetFullPath(Path.Combine(Tables.BaseDirectory, t.Value)),
+                TextValue t => t.Value,
+                SecretValue secret => secret.Secret,
+                _ => throw SinewException.Runtime($"read {read.Format} needs text after the format, got a {sourceValue.TypeName}", read.Source.Span),
+            };
+            var optionValue = read.Options is null ? null : Evaluate(read.Options, env);
+            if (optionValue is not (null or RecordValue))
+            {
+                throw SinewException.Runtime("options after the source must be a record, such as {pages: 2}", read.Options!.Span);
+            }
+
+            var data = reader(pluginSource, optionValue as RecordValue, read.Span);
+            return new TableValue(new DataNode(read.Span, data), Tables);
+        }
+
         if (read.Format != "csv")
         {
             string when = read.Format switch
@@ -393,7 +484,9 @@ public sealed class Interpreter
                 "xlsx" or "sql" => "arrives in milestone 6",
                 "parquet" => "arrives in version 2",
                 "json" => "is planned for a later milestone",
-                _ => "is not a format Sinew knows",
+                _ => Readers.Count == 0
+                    ? "is not a format Sinew knows"
+                    : "is not a format Sinew or its plugins know (plugins read: " + string.Join(", ", Readers.Keys) + ")",
             };
             throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "milestone 2 reads CSV files: read csv \"file.csv\"");
         }
@@ -563,6 +656,11 @@ public sealed class Interpreter
             return new ListValue([.. table.Data.Column(member.Name)]) { Column = member.Name, Table = table };
         }
 
+        if (target is ModuleValue module)
+        {
+            return ModuleMembers.Get(module, member.Name, member.NameSpan);
+        }
+
         if (target is RecordValue record)
         {
             if (record.TryGet(member.Name, out var value))
@@ -642,7 +740,7 @@ public sealed class Interpreter
     private Value EvaluatePipe(PipeExpr pipe, Environment env)
     {
         var input = Evaluate(pipe.Input, env);
-        var callee = Lookup(pipe.Function.Name, pipe.Function.Span, env);
+        var callee = LookupFunction(pipe.Function.Name, pipe.Function.Span, env);
         if (callee is not FunctionValue && Root.TryGet(pipe.Function.Name, out var builtin) && builtin is FunctionValue)
         {
             // An argument named top or sort does not hide the verb: after | a name is a function.

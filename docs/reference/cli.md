@@ -11,11 +11,22 @@ nav_order: 8
 | `sinew` or `sinew repl` | opens the REPL |
 | `sinew run [file.snw] [-- arguments]` | runs a file, or the entry of the project in this folder |
 | `sinew run file.snw --help` | shows the arguments a script takes |
-| `sinew check <file.snw>...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names |
+| `sinew run --env prod` | also reads secrets from `.env.prod` ([more](projects.md#secrets)) |
+| `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
-| `sinew new <kind> <name>` | creates a solution, project, package or plugin |
-| `sinew update [--check]` | updates sinew to the latest release |
+| `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |
+| `sinew task [name]` | runs a task from `[tasks]`, or lists them ([more](projects.md#tasks)) |
+| `sinew build` | checks every file of the project and records them in `.sinew/build` |
+| `sinew add <package>[@range]` | adds a dependency; `--path <folder>` for a project next to this one ([more](packages.md)) |
+| `sinew remove <package>` | removes a dependency |
+| `sinew install [--locked]` | installs exactly what `sinew.lock` lists |
+| `sinew upgrade [package]...` | moves packages to the newest versions their ranges allow |
+| `sinew pack [--registry folder] [--url address]` | builds a package archive and its registry entry ([more](packages.md#publishing)) |
+| `sinew secrets check [--env name]` | lists the secrets the code uses and which are missing |
+| `sinew update [--check]` | updates sinew itself to the latest release |
 | `sinew --version` | prints the version |
+
+`add`, `install` and `upgrade` take `--yes` to allow plugins without asking, for CI.
 
 `sinew run --no-input` never asks questions: `ask` and `choose` use their defaults, and a question without one stops the run.
 
@@ -30,6 +41,7 @@ Values from `show` go to standard output. Notes, such as what `read csv` detecte
 | `NO_COLOR` | no colour in terminal charts |
 | `SINEW_NO_UPDATE_CHECK=1` | no daily check for a newer release |
 | `CI` | no update notice |
+| `SINEW_REGISTRY` | another package registry: an address, or a local folder |
 
 ## Exit codes
 

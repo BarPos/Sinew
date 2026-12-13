@@ -32,7 +32,9 @@ public abstract record CType
             [.. table.Schema.Columns.Select(c => new ColumnT(c.Name, Of(c.Type), c.Nullable))],
             table.IsGrouped ? table.GroupKeys : []),
         ColumnRefValue column => new ColumnRefT(column.Column),
+        UserFunction user => new FunctionT(null, user.Declaration),
         FunctionValue function => new FunctionT(function, null),
+        ModuleValue module => new ModuleT(module),
         _ => UnknownT.Instance,
     };
 
@@ -103,6 +105,12 @@ public abstract record CType
 
         return result ?? UnknownT.Instance;
     }
+}
+
+/// <summary>A package brought in with use; its members have the types of their values.</summary>
+public sealed record ModuleT(ModuleValue Module) : CType
+{
+    public override string Name => "package";
 }
 
 public sealed record UnknownT : CType

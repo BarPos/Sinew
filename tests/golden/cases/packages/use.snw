@@ -1,0 +1,9 @@
+# a package's names are qualified with its name
+use shapes
+print(shapes.square(3))
+print(shapes.circle(1))
+print(shapes.square(2 m))
+
+# a short name with as
+use shapes as sh
+print(sh.square(4))

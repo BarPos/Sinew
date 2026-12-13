@@ -8,13 +8,6 @@ public static class Program
 {
     private static readonly Dictionary<string, int> PlannedCommands = new(StringComparer.Ordinal)
     {
-        ["build"] = 5,
-        ["add"] = 5,
-        ["remove"] = 5,
-        ["install"] = 5,
-        ["task"] = 5,
-        ["pack"] = 5,
-        ["secrets"] = 5,
         ["watch"] = 6,
     };
 
@@ -32,9 +25,13 @@ public static class Program
         {
             return Fail(ex.Message);
         }
+        catch (ArgumentException ex)
+        {
+            return Fail(ex.Message, 2);
+        }
     }
 
-    private static int Run(string[] args)
+    internal static int Run(string[] args)
     {
         if (args.Length == 0)
         {
@@ -65,6 +62,22 @@ public static class Program
                 return NewCommand(rest);
             case "update":
                 return SelfUpdater.Run(rest);
+            case "add":
+                return ProjectCommands.Add(rest);
+            case "remove":
+                return ProjectCommands.Remove(rest);
+            case "install":
+                return ProjectCommands.Install(rest);
+            case "upgrade":
+                return ProjectCommands.Upgrade(rest);
+            case "pack":
+                return ProjectCommands.Pack(rest);
+            case "task":
+                return ProjectCommands.Task(rest, Run);
+            case "secrets":
+                return ProjectCommands.Secrets(rest);
+            case "build":
+                return ProjectCommands.Build(rest);
         }
 
         if (PlannedCommands.TryGetValue(command, out int milestone))
@@ -100,22 +113,33 @@ public static class Program
         var scriptArguments = new List<string>(separator < 0 ? [] : args[(separator + 1)..]);
 
         string? file = null;
+        string? environment = null;
         bool noInput = false;
-        foreach (string arg in own)
+        for (int i = 0; i < own.Length; i++)
         {
+            string arg = own[i];
             switch (arg)
             {
                 case "--no-input":
                     noInput = true;
+                    break;
+                case "--env":
+                    if (i + 1 >= own.Length)
+                    {
+                        return Fail("--env needs a name, such as --env prod (reads .env.prod)", 2);
+                    }
+
+                    environment = own[++i];
                     break;
                 case "--help" or "-h" when file is not null:
                     scriptArguments.Insert(0, "--help");
                     break;
                 case "--help" or "-h":
                     Console.WriteLine("""
-                        Usage: sinew run [--no-input] [file.snw] [--help] [-- arguments for the script]
+                        Usage: sinew run [--no-input] [--env name] [file.snw] [--help] [-- arguments for the script]
 
                           --no-input   never ask questions; ask and choose use their defaults
+                          --env name   also read secrets from .env.<name>, such as .env.prod
                           --help       after a file: show the arguments the script takes
                         """);
                     return 0;
@@ -137,11 +161,22 @@ public static class Program
 
         if (file is null)
         {
-            var project = ProjectFile.FindNearest(Directory.GetCurrentDirectory());
-            string? entry = project?.Get("project", "entry");
-            if (project is null || entry is null)
+            Workspace? workspace;
+            try
             {
-                return Fail("no file given and no sinew.toml with a [project] entry found here", 2);
+                workspace = Workspace.Find(Directory.GetCurrentDirectory());
+            }
+            catch (FormatException ex)
+            {
+                return Fail(ex.Message);
+            }
+
+            string? entry = workspace?.Project?.Get("project", "entry");
+            if (workspace?.Project is not { } project || entry is null)
+            {
+                return Fail(workspace?.Solution is { } solution && workspace.Project is null
+                    ? $"this is the solution {solution.Name}; cd into one of its projects ({string.Join(", ", solution.Members)}) or give a file"
+                    : "no file given and no sinew.toml with a [project] entry found here", 2);
             }
 
             file = Path.Combine(project.Directory, entry);
@@ -154,8 +189,9 @@ public static class Program
 
         bool stdinPiped = Console.IsInputRedirected;
         bool interactive = !noInput && !stdinPiped;
-        var engine = SinewEngine.Create(new SinewOptions
+        using var engine = SinewEngine.Create(new SinewOptions
         {
+            Environment = environment,
             Output = Console.Out,
             Notes = Console.Error,
             TerminalWidth = TerminalWidth,
@@ -164,6 +200,11 @@ public static class Program
             Input = interactive ? new ConsoleInput() : null,
             Stdin = stdinPiped ? Console.In : null,
         });
+        foreach (string warning in engine.Settings.Warnings)
+        {
+            Console.Error.WriteLine("warning: " + warning);
+        }
+
         var result = engine.RunFile(file, Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/'));
         if (result.Error is { } error)
         {
@@ -179,7 +220,21 @@ public static class Program
     {
         if (args.Length == 0)
         {
-            return Fail("usage: sinew check <file.snw>", 2);
+            var workspace = Workspace.Find(Directory.GetCurrentDirectory());
+            if (workspace is null)
+            {
+                return Fail("usage: sinew check <file.snw>..., or run it in a project to check all of its src/ files", 2);
+            }
+
+            args = [.. workspace.Projects
+                .Select(p => Path.Combine(p.Directory, "src"))
+                .Where(Directory.Exists)
+                .SelectMany(src => Directory.EnumerateFiles(src, "*.snw", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                .Select(f => Path.GetRelativePath(Directory.GetCurrentDirectory(), f))];
+            if (args.Length == 0)
+            {
+                return Fail("no .snw files under src/ in this project", 2);
+            }
         }
 
         int failures = 0;
@@ -278,14 +333,25 @@ public static class Program
               sinew repl                    open the REPL
               sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
               sinew run file.snw --help     show the arguments a script takes
-              sinew check <file.snw>...     check syntax, types and units without reading data
+              sinew check [file.snw]...     check syntax, types and units without reading data
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
-              sinew update [--check]        update sinew to the latest release
+              sinew task [name]             run a task from [tasks], or list them
+              sinew build                   check every file of the project into .sinew/build
+
+            Packages:
+              sinew add <package>[@range]   add a dependency (sinew add common --path ../common for a local one)
+              sinew remove <package>        remove a dependency
+              sinew install [--locked]      install exactly what sinew.lock lists
+              sinew upgrade [package]...    move to the newest versions the ranges allow
+              sinew pack [--registry dir]   build a package archive and its registry entry
+              sinew secrets check           list the secrets the code uses and which are missing
+
+              sinew update [--check]        update sinew itself to the latest release
               sinew --version               print the version
               sinew --help                  print this help
 
-            Planned: build, add, remove, install, task, pack, secrets, watch.
+            Planned: watch (milestone 6).
             Sinew checks for a new release once a day; set SINEW_NO_UPDATE_CHECK=1 to turn that off.
             Docs: https://barpos.github.io/Sinew
             """);

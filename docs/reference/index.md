@@ -14,3 +14,6 @@ has_children: true
 - [Types, missing values and checks](checks.md): the type checker, `T?` and `skip na`, `fill`, `expect`, `warn`, `explain`, `why` and `sinew test`.
 - [Functions](functions.md): numbers, text and dates.
 - [Command line](cli.md): `sinew run`, `check`, `test`, `new`, `update`, output and exit codes.
+- [Projects and settings](projects.md): `sinew.toml`, solutions, settings, tasks and secrets.
+- [Packages and plugins](packages.md): `use`, `sinew add`, `install`, `upgrade`, the lockfile, plugins and publishing.
+- [Embedding in C#](embedding.md): running Sinew from a .NET program with `BarPos.Sinew.Runtime`.

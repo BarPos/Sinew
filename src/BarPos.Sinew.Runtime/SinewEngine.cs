@@ -12,8 +12,23 @@ namespace BarPos.Sinew.Runtime;
 /// <summary>Options for <see cref="SinewEngine.Create"/>.</summary>
 public sealed class SinewOptions
 {
-    /// <summary>The folder of a Sinew project whose settings and packages to use (from milestone 5).</summary>
+    /// <summary>
+    /// The folder of a Sinew project (or any folder inside one) whose settings, packages and secrets to use.
+    /// Defaults to <see cref="BaseDirectory"/>; the nearest sinew.toml above it is used.
+    /// </summary>
     public string? ProjectPath { get; init; }
+
+    /// <summary>The environment whose .env.&lt;name&gt; file is read after .env and .env.local, such as "prod".</summary>
+    public string? Environment { get; init; }
+
+    /// <summary>Secrets for secret("NAME"). They win over environment variables and .env files.</summary>
+    public IReadOnlyDictionary<string, string>? Secrets { get; init; }
+
+    /// <summary>
+    /// Answers questions asked with ask, confirm, choose and ask secret. Without one, the engine behaves as if
+    /// there is no terminal: questions take their defaults.
+    /// </summary>
+    public IUserInput? UserInput { get; init; }
 
     /// <summary>Where print and show write. When null, output is captured into <see cref="SinewResult.Output"/>.</summary>
     public TextWriter? Output { get; init; }
@@ -42,7 +57,7 @@ public sealed class SinewOptions
     /// <summary>Colour terminal charts with ANSI escape codes.</summary>
     public bool TerminalColor { get; init; }
 
-    /// <summary>Answers to questions. Without one, the engine behaves as if there is no terminal (public in milestone 5).</summary>
+    /// <summary>Answers to questions from the sinew command; embedding programs use <see cref="UserInput"/>.</summary>
     internal UserInput? Input { get; init; }
 
     /// <summary>Scripted answers to questions, echoed to the output with their prompts. Used by golden tests.</summary>
@@ -94,8 +109,12 @@ public sealed class SinewError
         {
             (Line, Column) = span.Source.GetPosition(span.Start);
             SourceName = span.Source.Name;
+            Offset = span.Start;
         }
     }
+
+    /// <summary>Where the error points, counted in characters from the start of the source.</summary>
+    internal int? Offset { get; }
 
     /// <summary>"syntax", "type" or "runtime".</summary>
     public string Kind { get; }
@@ -184,11 +203,13 @@ public sealed class SinewResult
 /// <summary>
 /// Runs Sinew code from a .NET program. One engine keeps its bindings between runs, like a REPL session.
 /// </summary>
-public sealed class SinewEngine
+public sealed class SinewEngine : IDisposable
 {
     private readonly Interpreter _interpreter;
     private readonly SinewOptions _options;
     private readonly Pictures _pictures;
+    private readonly List<PluginProcess> _plugins = [];
+    private string? _projectError;
 
     private SinewEngine(SinewOptions options)
     {
@@ -198,9 +219,9 @@ public sealed class SinewEngine
             AllowRebinding = options.AllowRebinding,
             Preview = ShowRenderer.Render,
             Arguments = options.Arguments ?? [],
-            Input = options.Input ?? (options.Answers is { } answers && options.Output is { } echo
-                ? new ScriptedInput(answers, echo)
-                : UserInput.None),
+            Input = options.Input ?? (options.UserInput is { } userInput ? new UserInputAdapter(userInput)
+                : options.Answers is { } answers && options.Output is { } echo ? new ScriptedInput(answers, echo)
+                : global::Sinew.Engine.Input.UserInput.None),
         };
         _pictures = new Pictures(_interpreter) { Width = options.TerminalWidth, Color = options.TerminalColor };
         _interpreter.Pictures = _pictures;
@@ -212,32 +233,108 @@ public sealed class SinewEngine
             _interpreter.Clock = clock;
         }
 
-        UseProjectSettings(options.ProjectPath ?? _interpreter.Tables.BaseDirectory);
+        UseProject(options.ProjectPath ?? _interpreter.Tables.BaseDirectory);
     }
 
-    /// <summary>Settings from the nearest sinew.toml: <c>[currency] base</c> and <c>rates</c>.</summary>
-    private void UseProjectSettings(string directory)
+    /// <summary>The project around the engine's folder: its settings, secrets and packages.</summary>
+    internal Workspace? Workspace { get; private set; }
+
+    /// <summary>Settings from sinew.toml, or Sinew's defaults outside a project.</summary>
+    internal Settings Settings { get; private set; } = new();
+
+    /// <summary>
+    /// Applies the nearest project: [currency], [numbers] round, [settings] timezone and [rules]; reads the
+    /// .env files; and makes the packages in sinew.lock and path dependencies available to use.
+    /// </summary>
+    private void UseProject(string directory)
     {
-        ProjectFile? project;
+        Workspace? workspace = null;
         try
         {
-            project = Directory.Exists(directory) ? ProjectFile.FindNearest(Path.GetFullPath(directory)) : null;
+            workspace = Directory.Exists(directory) ? Workspace.Find(Path.GetFullPath(directory)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            return;
+            _projectError = ex.Message;
         }
 
-        if (project is null)
+        Secrets store;
+        try
+        {
+            store = global::Sinew.Packages.Secrets.Load(workspace?.SecretDirectories ?? [], _options.Environment);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            _projectError ??= ex.Message;
+            store = new Secrets();
+        }
+
+        var given = _options.Secrets;
+        _interpreter.Secrets = name => given is not null && given.TryGetValue(name, out string? value) ? value : store.Get(name);
+        if (workspace is null)
         {
             return;
         }
 
-        _interpreter.CurrencyBase = project.Get("currency", "base");
-        if (project.Get("currency", "rates") is { } rates)
+        Workspace = workspace;
+        Settings = workspace.Settings;
+        _interpreter.CurrencyBase = Settings.CurrencyBase;
+        _interpreter.CurrencyRatesFile = Settings.CurrencyRates;
+        if (global::Sinew.Types.Rounding.TryParseMode(Settings.Round, out var mode))
         {
-            _interpreter.CurrencyRatesFile = Path.GetFullPath(Path.Combine(project.Directory, rates));
+            _interpreter.DefaultRounding = mode;
         }
+
+        if (_options.Clock is null && Settings.Timezone is not ("local" or ""))
+        {
+            try
+            {
+                var zone = TimeZoneInfo.FindSystemTimeZoneById(Settings.Timezone);
+                _interpreter.Clock = () => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                Settings.Warnings.Add($"[settings] timezone = \"{Settings.Timezone}\" is not a time zone this computer knows; using local time");
+            }
+        }
+
+        try
+        {
+            var available = new PackageManager(workspace, new Registry(Registry.DefaultLocation), TextWriter.Null).Available();
+            _interpreter.Modules = new PackageModules(available, _plugins);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or PackageException)
+        {
+            _projectError ??= ex.Message;
+        }
+    }
+
+    /// <summary>Loads and type-checks an installed package with the given packages available to it.</summary>
+    internal SinewError? VerifyPackage(InstalledPackage package, IReadOnlyList<InstalledPackage> available)
+    {
+        _interpreter.Modules = new PackageModules(available, _plugins);
+        string code = "use " + package.ModuleName;
+        var source = new SourceText(code, "<install>");
+        try
+        {
+            _interpreter.LoadModule(package.ModuleName, new TextSpan(source, 4, code.Length - 4));
+            return null;
+        }
+        catch (SinewException ex)
+        {
+            return new SinewError(ex);
+        }
+    }
+
+    /// <summary>Stops the plugin programs this engine started.</summary>
+    public void Dispose()
+    {
+        foreach (var plugin in _plugins)
+        {
+            plugin.Dispose();
+        }
+
+        _plugins.Clear();
     }
 
     /// <summary>Creates an engine with its own set of bindings.</summary>
@@ -267,10 +364,28 @@ public sealed class SinewEngine
 
         try
         {
+            if (_projectError is not null)
+            {
+                throw SinewException.Runtime(_projectError, null, "fix the project file, or run sinew install");
+            }
+
             var program = Parser.ParseProgram(new SourceText(code, sourceName));
+            if (Settings.RequireExpect)
+            {
+                RequireExpect(program);
+            }
+
             if (_options.CheckTypes)
             {
-                global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program); // before any data is read
+                try
+                {
+                    global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program); // before any data is read
+                }
+                catch (SinewException ex) when (!Settings.Strict && ex.Kind != ErrorKind.Syntax)
+                {
+                    // [rules] strict = false: report the problem and run anyway
+                    (_options.Notes ?? _interpreter.Output).WriteLine("warning: " + DiagnosticFormatter.Format(ex));
+                }
             }
 
             var value = _interpreter.Execute(program);
@@ -279,6 +394,70 @@ public sealed class SinewEngine
         catch (SinewException ex)
         {
             return new SinewResult(null, captured?.ToString() ?? "", new SinewError(ex));
+        }
+    }
+
+    /// <summary>
+    /// [rules] repl_partial: when a pipeline fails at a later step, runs it up to the step before and returns
+    /// that result with the text of the failing step, or null when there is nothing earlier to show.
+    /// </summary>
+    internal (SinewResult Result, string FailingStep)? RunUpToFailure(string code, SinewError error, string sourceName)
+    {
+        if (!Settings.ReplPartial || error.Offset is not int offset || error.Kind == "syntax")
+        {
+            return null;
+        }
+
+        ProgramSyntax program;
+        try
+        {
+            program = Parser.ParseProgram(new SourceText(code, sourceName));
+        }
+        catch (SinewException)
+        {
+            return null;
+        }
+
+        var expr = program.Statements switch
+        {
+            [ExpressionStatement e] => e.Expr,
+            [BindingStatement b] => b.Value,
+            [ShowStatement show] => show.Value,
+            _ => null,
+        };
+        PipeExpr? failing = null;
+        for (var current = expr as PipeExpr; current is not null; current = current.Input as PipeExpr)
+        {
+            if (current.Function.Span.Start <= offset && offset < current.Span.End)
+            {
+                failing = current;
+                break;
+            }
+        }
+
+        if (failing?.Input is not PipeExpr prefix)
+        {
+            return null;
+        }
+
+        var partial = Run(code.Substring(prefix.Span.Start, prefix.Span.Length), sourceName);
+        return partial.Success
+            ? (partial, code.Substring(failing.Function.Span.Start, failing.Span.End - failing.Function.Span.Start))
+            : null;
+    }
+
+    /// <summary>[rules] require_expect: a program that saves a file needs at least one expect.</summary>
+    private static void RequireExpect(ProgramSyntax program)
+    {
+        var all = AstWalker.AllExpressions(program.Statements).ToList();
+        var save = all.FirstOrDefault(e => e is PipeExpr { Function.Name: "save" } or CallExpr { Callee: NameExpr { Name: "save" } });
+        bool hasExpect = program.Statements.Any(s => s is CheckStatement { IsWarning: false });
+        if (save is not null && !hasExpect)
+        {
+            throw SinewException.Runtime(
+                "this program saves a file but has no expect",
+                save.Span,
+                "[rules] require_expect = true in sinew.toml: add a check such as expect sales.amount >= 0");
         }
     }
 
@@ -347,16 +526,27 @@ public sealed class SinewEngine
     /// </summary>
     public static SinewError? Check(string code, string sourceName = "<input>", string? baseDirectory = null)
     {
+        using var engine = Create(new SinewOptions { BaseDirectory = baseDirectory, Output = TextWriter.Null, Notes = TextWriter.Null });
+        return engine.CheckCode(code, sourceName);
+    }
+
+    /// <summary>Parses and type-checks <paramref name="code"/> with this engine's project, packages and bindings, without running it.</summary>
+    public SinewError? CheckCode(string code, string sourceName = "<input>")
+    {
         try
         {
-            var program = Parser.ParseProgram(new SourceText(code, sourceName));
-            var interpreter = new Interpreter(TextWriter.Null);
-            if (baseDirectory is not null)
+            if (_projectError is not null)
             {
-                interpreter.Tables.BaseDirectory = baseDirectory;
+                throw SinewException.Runtime(_projectError, null, "fix the project file, or run sinew install");
             }
 
-            global::Sinew.Engine.Checking.TypeChecker.Check(interpreter, program);
+            var program = Parser.ParseProgram(new SourceText(code, sourceName));
+            if (Settings.RequireExpect)
+            {
+                RequireExpect(program);
+            }
+
+            global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program);
             return null;
         }
         catch (SinewException ex)

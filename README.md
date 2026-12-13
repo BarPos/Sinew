@@ -60,7 +60,15 @@ Sinew is being built in six milestones. **Milestone 1 (core and skeleton)** is i
 - `expect` and `warn` checks on data, `explain` (where a value came from) and `why` (which input rows made a row).
 - `sinew test`, for golden tests and `expect` checks, and a `sinew check` that type-checks.
 
-Next: projects and packages (milestone 5).
+**Milestone 5 (projects and packages)** adds:
+
+- Solutions and projects in `sinew.toml` (read with Tomlyn), settings resolved from code, project, solution and defaults, and named `[tasks]`.
+- Secrets in `.env` files, the `secret` type that never shows its value, `ask secret`, and `sinew secrets check`.
+- Packages from the [SinewPackages](https://github.com/BarPos/SinewPackages) registry: `sinew add`, `remove`, `install`, `upgrade`, and `sinew.lock` with SHA-256 checks. `use money_tools` brings a package in.
+- C# plugins built with `BarPos.Sinew.Sdk`, which run as separate programs so `sinew` stays a single file, and `sinew pack` for publishing.
+- A public `IUserInput` and arguments in the embedding API.
+
+Next: live data (milestone 6).
 
 ## Installing
 
@@ -108,7 +116,7 @@ Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output 
 | `src/Sinew.Types` | types, units, decimals and rounding |
 | `src/Sinew.Engine` | interpreter, type checker, built-in functions, units, checks and lineage, tables (plans, optimizer, Arrow executor, CSV reader), arguments and questions |
 | `src/Sinew.Render` | how values are shown: show rules, charts, SVG, PNG and terminal output |
-| `src/Sinew.Packages` | `sinew.toml`, `sinew new` (lockfile and registry from milestone 5) |
+| `src/Sinew.Packages` | `sinew.toml`, settings, `.env` secrets, lockfile, registry client, `sinew new` and `sinew pack` |
 | `src/BarPos.Sinew.Sdk` | public plugin interfaces (NuGet) |
 | `src/BarPos.Sinew.Runtime` | embedding API for C# programs (NuGet) |
 | `src/Sinew.Cli` | the `sinew` command |

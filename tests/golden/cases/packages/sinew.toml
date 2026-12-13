@@ -1,0 +1,9 @@
+[project]
+name    = "golden-packages"
+version = "0.1.0"
+
+[dependencies]
+shapes = { path = "../../libs/shapes" }
+
+[numbers]
+round = "up"

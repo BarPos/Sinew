@@ -162,6 +162,40 @@ public sealed record TypeValue(SinewType Type) : Value
     public override string TypeName => "type";
 }
 
+/// <summary>
+/// A secret from .env, the environment or <c>ask secret</c>. It can be passed to readers but is never shown,
+/// printed, joined into text or saved: anywhere it would appear, Sinew writes ****.
+/// </summary>
+public sealed record SecretValue(string Name, string Secret) : Value
+{
+    public const string Mask = "****";
+
+    public override string TypeName => "secret";
+
+    public override string ToString() => Mask;
+}
+
+/// <summary>A package brought in with <c>use</c>: its public top-level names.</summary>
+public sealed record ModuleValue(string Name, ImmutableArray<KeyValuePair<string, Value>> Members) : Value
+{
+    public override string TypeName => "package";
+
+    public bool TryGet(string name, out Value value)
+    {
+        foreach (var member in Members)
+        {
+            if (member.Key == name)
+            {
+                value = member.Value;
+                return true;
+            }
+        }
+
+        value = NothingValue.Instance;
+        return false;
+    }
+}
+
 /// <summary>The value of statements that produce nothing, such as print().</summary>
 public sealed record NothingValue : Value
 {

@@ -110,19 +110,24 @@ public static partial class Scaffolder
                 string pascal = ToPascalCase(name);
                 Write(ProjectFile.FileName, $"""
                     [plugin]
-                    name     = "{name}"
-                    version  = "0.1.0"
-                    assembly = "{pascal}.dll"
-                    licence  = "MIT"
+                    name        = "{name}"
+                    version     = "0.1.0"
+                    program     = "{name}"
+                    description = ""
+                    licence     = "MIT"
 
                     """);
-                Write($"{pascal}.csproj", """
+                Write($"{pascal}.csproj", $"""
                     <Project Sdk="Microsoft.NET.Sdk">
 
                       <PropertyGroup>
+                        <OutputType>Exe</OutputType>
                         <TargetFramework>net10.0</TargetFramework>
                         <Nullable>enable</Nullable>
                         <ImplicitUsings>enable</ImplicitUsings>
+                        <AssemblyName>{name}</AssemblyName>
+                        <PublishAot>true</PublishAot>
+                        <InvariantGlobalization>true</InvariantGlobalization>
                       </PropertyGroup>
 
                       <ItemGroup>
@@ -130,6 +135,14 @@ public static partial class Scaffolder
                       </ItemGroup>
 
                     </Project>
+
+                    """);
+                Write("Program.cs", $"""
+                    using BarPos.Sinew.Sdk;
+
+                    // sinew starts this program and talks to it over standard input and output.
+                    // Write messages with Console.Error; standard output belongs to sinew.
+                    return PluginHost.Run(new {pascal}.Plugin(), args);
 
                     """);
                 Write("Plugin.cs", $$"""
@@ -143,11 +156,29 @@ public static partial class Scaffolder
 
                         public void Register(IPluginRegistry registry)
                         {
-                            // registry.AddFunction(...);
+                            // In Sinew: use {{identifier}}, then {{identifier}}.hello("Ada")
+                            registry.AddFunction(new PluginFunction("hello", ["name"], args => $"Hello, {args[0]}!"));
                         }
                     }
 
                     """);
+                Write("README.md", $"""
+                    # {name}
+
+                    A Sinew plugin. Build it for each platform it should run on; sinew pack puts every build in bin/ into the archive:
+
+                    ```sh
+                    dotnet publish -c Release -r osx-arm64 -o bin/osx-arm64
+                    dotnet publish -c Release -r linux-x64 -o bin/linux-x64
+                    dotnet publish -c Release -r win-x64   -o bin/win-x64
+                    sinew pack
+                    ```
+
+                    Native AOT builds a platform on that platform, so build each one on its own system (or in CI).
+                    Try it in a project with `sinew add {name} --path ../{name}`.
+
+                    """);
+                Write(".gitignore", "bin/\nobj/\n");
                 break;
         }
 

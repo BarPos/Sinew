@@ -18,6 +18,9 @@ public abstract class UserInput
     /// <summary>Shows the prompt and returns the answer, or null when input has ended.</summary>
     public abstract string? Ask(string prompt);
 
+    /// <summary>Shows the prompt and returns the answer without showing what is typed (for ask secret).</summary>
+    public virtual string? AskHidden(string prompt) => Ask(prompt);
+
     /// <summary>Shows a line such as a list of choices or why an answer was not accepted.</summary>
     public abstract void Tell(string message);
 
@@ -52,6 +55,19 @@ public sealed class ScriptedInput(IEnumerable<string> answers, TextWriter echo) 
         string answer = _answers.Dequeue();
         echo.WriteLine(answer);
         return answer;
+    }
+
+    public override string? AskHidden(string prompt)
+    {
+        echo.Write(prompt);
+        if (_answers.Count == 0)
+        {
+            echo.WriteLine();
+            return null;
+        }
+
+        echo.WriteLine(SecretValue.Mask);
+        return _answers.Dequeue();
     }
 
     public override void Tell(string message) => echo.WriteLine(message);
@@ -93,6 +109,8 @@ public static class TextConversion
                 return null;
             }
 
+            case SimpleType { TypeName: "secret" }:
+                return new SecretValue("answer", text);
             case AnyType or PathType or SimpleType { TypeName: "text" }:
                 return new TextValue(text);
             case IntType:

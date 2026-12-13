@@ -83,6 +83,12 @@ public static class Questions
             DateTimeValue => new SimpleType("datetime"),
             _ => new SimpleType("text"),
         };
+        bool hidden = type is SimpleType { TypeName: "secret" };
+        if (hidden && fallback is TextValue text)
+        {
+            fallback = new SecretValue(question, text.Value);
+        }
+
         if (fallback is not null)
         {
             fallback = Interpreter.Coerce(fallback, type, span, "the default");
@@ -100,7 +106,8 @@ public static class Questions
         string prompt = fallback is null ? $"{question}: " : $"{question} [{ValueText.ToText(fallback)}]: ";
         while (true)
         {
-            string? answer = input.Ask(prompt) ?? throw SinewException.Runtime($"no answer to \"{question}\": input ended", span);
+            string? answer = (hidden ? input.AskHidden(prompt) : input.Ask(prompt))
+                ?? throw SinewException.Runtime($"no answer to \"{question}\": input ended", span);
             if (answer.Trim().Length == 0)
             {
                 if (fallback is not null)
@@ -115,7 +122,7 @@ public static class Questions
             var value = TextConversion.Convert(answer, type, out string? problem);
             if (value is not null)
             {
-                return value;
+                return value is SecretValue secret ? secret with { Name = question } : value;
             }
 
             input.Tell($"  {problem}; please try again");

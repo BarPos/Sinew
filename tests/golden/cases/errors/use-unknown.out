@@ -1,0 +1,5 @@
+error: there is no package named 'charts_extra' here
+ --> errors/use-unknown.snw:1:5
+  |
+1 | use charts_extra
+  |     ^^^^^^^^^^^^ packages belong to a project: run sinew new project, then sinew add <package>
