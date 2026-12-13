@@ -33,6 +33,9 @@ public sealed class TableEngine
     /// <summary>Relative file paths are read from here.</summary>
     public string BaseDirectory { get; set; } = Directory.GetCurrentDirectory();
 
+    /// <summary>The folder relative paths in save start from. Defaults to <see cref="BaseDirectory"/>.</summary>
+    public string? OutputDirectory { get; set; }
+
     /// <summary>Where readers say what they detected (delimiter, encoding, …).</summary>
     public TextWriter Notes { get; set; } = TextWriter.Null;
 

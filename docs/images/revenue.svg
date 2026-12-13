@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Paid revenue by region</title>
+  <rect width="640" height="400" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">Paid revenue by region</text>
+  <line x1="20" y1="50" x2="32" y2="50" stroke="#257de0" stroke-width="2"/>
+  <text x="38" y="54" font-size="11.5" fill="#666666">South</text>
+  <line x1="87.42" y1="50" x2="99.42" y2="50" stroke="#f47230" stroke-width="2"/>
+  <text x="105.42" y="54" font-size="11.5" fill="#666666">North</text>
+  <line x1="153.59" y1="50" x2="165.59" y2="50" stroke="#00b894" stroke-width="2"/>
+  <text x="171.59" y="54" font-size="11.5" fill="#666666">West</text>
+  <line x1="216.53" y1="50" x2="228.53" y2="50" stroke="#f2a600" stroke-width="2"/>
+  <text x="234.53" y="54" font-size="11.5" fill="#666666">East</text>
+  <text x="20" y="78" font-size="11" fill="#666666">total</text>
+  <text x="620" y="380" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.49" y1="344.5" x2="614" y2="344.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="302.5" x2="614" y2="302.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="260.5" x2="614" y2="260.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="218.5" x2="614" y2="218.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="176.5" x2="614" y2="176.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="134.5" x2="614" y2="134.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="92.5" x2="614" y2="92.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="344.5" x2="614" y2="344.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="348" font-size="11" fill="#666666" text-anchor="end">400</text>
+  <text x="51.49" y="306" font-size="11" fill="#666666" text-anchor="end">600</text>
+  <text x="51.49" y="264" font-size="11" fill="#666666" text-anchor="end">800</text>
+  <text x="51.49" y="222" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="51.49" y="180" font-size="11" fill="#666666" text-anchor="end">1,200</text>
+  <text x="51.49" y="138" font-size="11" fill="#666666" text-anchor="end">1,400</text>
+  <text x="51.49" y="96" font-size="11" fill="#666666" text-anchor="end">1,600</text>
+  <text x="59.49" y="361" font-size="11" fill="#666666">2026-09</text>
+  <text x="332.2" y="361" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="614" y="361" font-size="11" fill="#666666" text-anchor="end">2026-11</text>
+  <polyline points="59.49,199.65 614,187.69" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>South</title></polyline>
+  <circle cx="59.49" cy="199.65" r="6" fill="transparent"><title>month: 2026-09
+total: 1,087.40
+region: South</title></circle>
+  <circle cx="614" cy="187.69" r="6" fill="transparent"><title>month: 2026-11
+total: 1,144.35
+region: South</title></circle>
+  <polyline points="59.49,221.26 332.2,332.06 614,142.51" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>North</title></polyline>
+  <circle cx="59.49" cy="221.26" r="6" fill="transparent"><title>month: 2026-09
+total: 984.48
+region: North</title></circle>
+  <circle cx="332.2" cy="332.06" r="6" fill="transparent"><title>month: 2026-10
+total: 456.84
+region: North</title></circle>
+  <circle cx="614" cy="142.51" r="6" fill="transparent"><title>month: 2026-11
+total: 1,359.47
+region: North</title></circle>
+  <polyline points="59.49,271 332.2,155.7 614,96.69" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>West</title></polyline>
+  <circle cx="59.49" cy="271" r="6" fill="transparent"><title>month: 2026-09
+total: 747.63
+region: West</title></circle>
+  <circle cx="332.2" cy="155.7" r="6" fill="transparent"><title>month: 2026-10
+total: 1,296.66
+region: West</title></circle>
+  <circle cx="614" cy="96.69" r="6" fill="transparent"><title>month: 2026-11
+total: 1,577.68
+region: West</title></circle>
+  <circle cx="332.2" cy="144.31" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 1,350.91
+region: East</title></circle>
+  <circle cx="59.49" cy="199.65" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-09
+total: 1,087.40
+region: South</title></circle>
+  <circle cx="59.49" cy="221.26" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>month: 2026-09
+total: 984.48
+region: North</title></circle>
+  <circle cx="59.49" cy="271" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>month: 2026-09
+total: 747.63
+region: West</title></circle>
+  <circle cx="332.2" cy="332.06" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 456.84
+region: North</title></circle>
+  <circle cx="332.2" cy="144.31" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 1,350.91
+region: East</title></circle>
+  <circle cx="332.2" cy="155.7" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>month: 2026-10
+total: 1,296.66
+region: West</title></circle>
+  <circle cx="614" cy="96.69" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>month: 2026-11
+total: 1,577.68
+region: West</title></circle>
+  <circle cx="614" cy="142.51" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>month: 2026-11
+total: 1,359.47
+region: North</title></circle>
+  <circle cx="614" cy="187.69" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>month: 2026-11
+total: 1,144.35
+region: South</title></circle>
+</svg>

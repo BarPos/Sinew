@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>bars</title>
+  <rect width="480" height="300" fill="#ffffff"/>
+  <text x="20" y="33" font-size="16" fill="#191919" font-weight="bold">bars</text>
+  <rect x="21" y="45" width="10" height="10" rx="2" fill="#257de0"/>
+  <text x="38" y="54" font-size="11.5" fill="#666666">South</text>
+  <rect x="88.42" y="45" width="10" height="10" rx="2" fill="#f47230"/>
+  <text x="105.42" y="54" font-size="11.5" fill="#666666">North</text>
+  <rect x="154.59" y="45" width="10" height="10" rx="2" fill="#00b894"/>
+  <text x="171.59" y="54" font-size="11.5" fill="#666666">West</text>
+  <rect x="217.53" y="45" width="10" height="10" rx="2" fill="#f2a600"/>
+  <text x="234.53" y="54" font-size="11.5" fill="#666666">East</text>
+  <text x="20" y="78" font-size="11" fill="#666666">total</text>
+  <text x="460" y="280" font-size="11" fill="#666666" text-anchor="end">month</text>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="213.5" x2="454" y2="213.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="183.5" x2="454" y2="183.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="152.5" x2="454" y2="152.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="122.5" x2="454" y2="122.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="92.5" x2="454" y2="92.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="244.5" x2="454" y2="244.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="248" font-size="11" fill="#666666" text-anchor="end">0</text>
+  <text x="51.49" y="217.6" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="51.49" y="187.2" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+  <text x="51.49" y="156.8" font-size="11" fill="#666666" text-anchor="end">3,000</text>
+  <text x="51.49" y="126.4" font-size="11" fill="#666666" text-anchor="end">4,000</text>
+  <text x="51.49" y="96" font-size="11" fill="#666666" text-anchor="end">5,000</text>
+  <text x="125.24" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-09</text>
+  <text x="256.75" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-10</text>
+  <text x="388.25" y="261" font-size="11" fill="#666666" text-anchor="middle">2026-11</text>
+  <rect x="113.24" y="211.94" width="24" height="32.06" rx="4" fill="#257de0"><title>month: 2026-09
+total: 1,087.40
+region: South</title></rect>
+  <rect x="113.24" y="182.01" width="24" height="27.93" rx="4" fill="#f47230"><title>month: 2026-09
+total: 984.48
+region: North</title></rect>
+  <path d="M113.24,180.01V162.29a4,4 0 0 1 4,-4H133.24a4,4 0 0 1 4,4V180.01Z" fill="#00b894"><title>month: 2026-09
+total: 747.63
+region: West</title></path>
+  <rect x="244.75" y="231.11" width="24" height="12.89" rx="4" fill="#f47230"><title>month: 2026-10
+total: 456.84
+region: North</title></rect>
+  <path d="M244.75,189.69V153.63a4,4 0 0 1 4,-4H264.75a4,4 0 0 1 4,4V189.69Z" fill="#f2a600"><title>month: 2026-10
+total: 1,350.91
+region: East</title></path>
+  <rect x="244.75" y="191.69" width="24" height="37.42" rx="4" fill="#00b894"><title>month: 2026-10
+total: 1,296.66
+region: West</title></rect>
+  <path d="M376.25,166.88V123.92a4,4 0 0 1 4,-4H396.25a4,4 0 0 1 4,4V166.88Z" fill="#00b894"><title>month: 2026-11
+total: 1,577.68
+region: West</title></path>
+  <rect x="376.25" y="168.88" width="24" height="39.33" rx="4" fill="#f47230"><title>month: 2026-11
+total: 1,359.47
+region: North</title></rect>
+  <rect x="376.25" y="210.21" width="24" height="33.79" rx="4" fill="#257de0"><title>month: 2026-11
+total: 1,144.35
+region: South</title></rect>
+</svg>

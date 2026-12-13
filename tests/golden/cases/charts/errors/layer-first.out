@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: a layer is added to a chart, not the other way round
+ --> charts/errors/layer-first.snw:2:1
+  |
+2 | line() + chart(sales, x: id, y: amount)
+  | ^^^^^^ start from the chart: chart(t, x: …, y: …) + line()

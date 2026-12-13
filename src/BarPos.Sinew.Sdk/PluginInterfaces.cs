@@ -1,8 +1,7 @@
 namespace BarPos.Sinew.Sdk;
 
-// These interfaces mark the plugin surface planned for milestone 5. Their members will grow
-// when tables (milestone 2) and renderers (milestone 3) exist; plugins should not ship against
-// them before the first public release.
+// These interfaces mark the plugin surface planned for milestone 5. Their members will change
+// when plugins arrive; plugins should not ship against them before then.
 
 /// <summary>A Sinew plugin: a .NET assembly that registers readers, functions and renderers.</summary>
 public interface ISinewPlugin

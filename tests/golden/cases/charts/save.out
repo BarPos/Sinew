@@ -1,0 +1,30 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: regions.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+note: saved out/line.svg (640 × 400)
+note: saved out/stacked.svg (640 × 400)
+note: saved out/grouped.svg (640 × 400)
+note: saved out/area.svg (640 × 400)
+note: saved out/facets.svg (800 × 500)
+note: saved out/heat.svg (640 × 400)
+note: saved out/scatter.svg (640 × 400)
+note: saved out/errorbar.svg (640 × 400)
+note: saved out/by-region.svg (640 × 400)
+note: saved out/by-region.csv (4 rows)
+note: saved out/by-region.md (4 rows)
+note: saved out/by-region.html (640 × 400)
+note: saved out/line.html (640 × 400)
+note: saved out/line.png (640 × 400)
+[saved out/area.svg]
+[saved out/by-region.csv]
+[saved out/by-region.html]
+[saved out/by-region.md]
+[saved out/by-region.svg]
+[saved out/errorbar.svg]
+[saved out/facets.svg]
+[saved out/grouped.svg]
+[saved out/heat.svg]
+[saved out/line.html]
+[saved out/line.png: PNG 1280 × 800]
+[saved out/line.svg]
+[saved out/scatter.svg]
+[saved out/stacked.svg]

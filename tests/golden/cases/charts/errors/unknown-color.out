@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: unknown color "purpel"
+ --> charts/errors/unknown-color.snw:2:39
+  |
+2 | show chart(sales, x: id, y: amount) + points(color: "purpel")
+  |                                       ^^^^^^^^^^^^^^^^^^^^^^^ give a column, a colour name (blue, orange, aqua, yellow, magenta, green, violet, red, gray) or "#rrggbb"

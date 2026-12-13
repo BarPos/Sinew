@@ -123,6 +123,12 @@ public static class ValueText
             case TypeValue type:
                 sb.Append(type.Type.Name);
                 break;
+            case Charts.ChartValue chart:
+                sb.Append("chart (").Append(string.Join(" + ", chart.Layers.Select(l => l.MarkName))).Append(')');
+                break;
+            case Charts.LayerValue layer:
+                sb.Append("layer ").Append(layer.MarkName);
+                break;
             case Tables.TableValue table:
                 sb.Append("table (").Append(string.Join(", ", table.Schema.Names)).Append(')');
                 break;

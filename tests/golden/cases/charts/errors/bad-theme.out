@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: unknown theme "drak"
+ --> charts/errors/bad-theme.snw:2:51
+  |
+2 | chart(sales, x: id, y: amount) + points() | theme "drak"
+  |                                                   ^^^^^^ did you mean 'dark'?

@@ -15,7 +15,15 @@ monthly =
   | sort month
 
 show monthly | top 5 by total
+
+chart(monthly, x: month, y: total)
+  + line(color: region)
+  + points()
+  | title "Paid revenue by region"
+  | save "out/revenue.svg"
 ```
+
+![A line chart of paid revenue by region](docs/images/revenue.svg)
 
 ## Status
 
@@ -36,7 +44,15 @@ Sinew is being built in six milestones. **Milestone 1 (core and skeleton)** is i
 - Tables held as Apache Arrow record batches, with lazy plans that push filters and column selection down to the reader.
 - Launch arguments in an `args do … end` block with a generated `--help`, the questions `ask`, `confirm` and `choose`, `--no-input`, and `read csv stdin`.
 
-Next: pictures and the first public release (milestone 3).
+**Milestone 3 (pictures)** adds:
+
+- `show` rules that pick a picture from the shape of the data (sparkline, line, sorted bars, scatter or table), and `show … as` to pick one by name.
+- Charts as values: `chart(table, x:, y:, color:)` plus layers (`line`, `points`, `area`, `bars`, `rule`, `text`, `errorbar`, `heat`), changed with `title`, `size`, `theme`, `labels`, `scale` and `facet`.
+- `save` to SVG, PNG, an HTML page with the data, CSV or Markdown. PNG is drawn by Sinew's own renderer with an embedded font, so `sinew` stays a single file.
+- Charts in the terminal, drawn with Unicode characters.
+- A [reference](https://barpos.github.io/Sinew/reference/) for every verb, mark and function; each example in it runs as a test.
+
+Next: units, missing values and tests (milestone 4).
 
 ## Installing
 
@@ -83,13 +99,13 @@ Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output 
 | `src/Sinew.Syntax` | lexer, parser, syntax tree, error formatting |
 | `src/Sinew.Types` | types, decimals and rounding (units and nullability from milestone 4) |
 | `src/Sinew.Engine` | interpreter, built-in functions, tables (plans, optimizer, Arrow executor, CSV reader), arguments and questions |
-| `src/Sinew.Render` | how values are shown: table previews now, charts from milestone 3 |
+| `src/Sinew.Render` | how values are shown: show rules, charts, SVG, PNG and terminal output |
 | `src/Sinew.Packages` | `sinew.toml`, `sinew new` (lockfile and registry from milestone 5) |
 | `src/BarPos.Sinew.Sdk` | public plugin interfaces (NuGet) |
 | `src/BarPos.Sinew.Runtime` | embedding API for C# programs (NuGet) |
 | `src/Sinew.Cli` | the `sinew` command |
 | `tests/unit`, `tests/golden` | unit tests and golden tests |
-| `docs/` | documentation site source, published to [barpos.github.io/Sinew](https://barpos.github.io/Sinew) |
+| `docs/` | documentation site source (`docs/images/make.snw` draws its pictures), published to [barpos.github.io/Sinew](https://barpos.github.io/Sinew) |
 
 ## Licence
 

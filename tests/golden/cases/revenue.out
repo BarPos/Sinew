@@ -1,5 +1,6 @@
 note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
 note: regions.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+note: saved out/revenue.svg (640 × 400)
 monthly · 5 rows × 4 columns · from sales.csv, regions.csv
 month    region    total  orders
 month    text     number  number
@@ -9,3 +10,4 @@ month    text     number  number
 2026-10  East    1350.91       2
 2026-10  West    1296.66       3
 2026-11  South   1144.35       2
+[saved out/revenue.svg]

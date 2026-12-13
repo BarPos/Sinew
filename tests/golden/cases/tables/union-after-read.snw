@@ -1,0 +1,5 @@
+# union works when one table was already read in full by an earlier pipeline
+sales   = read csv "../data/sales.csv" as { amount: dec(2) }
+archive = read csv "../data/archive.csv" as { amount: dec(2) }
+print(count(sales))
+show sales | union archive | summarize rows = count() as table
