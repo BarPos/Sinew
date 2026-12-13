@@ -37,7 +37,13 @@ public static class Packer
         {
             if (dependency.IsPath)
             {
-                throw new PackageException($"{name} depends on {dependency.Name} by path; a published package can only depend on registry packages");
+                throw new PackageException($"{name} depends on {dependency.Name} by path; a published package can only depend on registry or GitHub packages");
+            }
+
+            if (dependency.IsGitHub && registryFolder is not null)
+            {
+                throw new PackageException(
+                    $"{name} depends on {dependency.Name} from github.com/{dependency.GitHub}; packages in the registry can only depend on registry packages");
             }
         }
 

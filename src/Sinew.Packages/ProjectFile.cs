@@ -6,13 +6,18 @@ using Tomlyn.Serialization;
 
 namespace Sinew.Packages;
 
-/// <summary>A dependency from <c>[dependencies]</c>: a version range from the registry, or a local path.</summary>
-public sealed record DependencySpec(string Name, string? Range, string? Path)
+/// <summary>
+/// A dependency from <c>[dependencies]</c>: a version range from the registry, a version range from the
+/// releases of a GitHub repository (<paramref name="GitHub"/> is owner/repo), or a local path.
+/// </summary>
+public sealed record DependencySpec(string Name, string? Range, string? Path, string? GitHub = null)
 {
     /// <summary>The name Sinew code uses after <c>use</c>: <c>charts-extra</c> becomes <c>charts_extra</c>.</summary>
     public string ModuleName => Packages.ModuleName.Of(Name);
 
     public bool IsPath => Path is not null;
+
+    public bool IsGitHub => GitHub is not null;
 }
 
 /// <summary>Turns package names into the names Sinew code uses for them.</summary>
@@ -84,14 +89,26 @@ public sealed partial class ProjectFile
                 {
                     string range => new DependencySpec(name, range, null),
                     TomlTable { } inline when inline.TryGetValue("path", out var p) && p is string path => new DependencySpec(name, null, path),
+                    TomlTable { } inline when inline.TryGetValue("github", out var g) && g is string repository => GitHubSpec(name, repository, inline),
                     TomlTable { } inline when inline.TryGetValue("version", out var v) && v is string range => new DependencySpec(name, range, null),
                     _ => throw new FormatException(
-                        $"{Path}: dependency '{name}' must be a version range such as \"^1.2\", or {{ path = \"../folder\" }}"),
+                        $"{Path}: dependency '{name}' must be a version range such as \"^1.2\", {{ github = \"owner/repo\", version = \"^1.2\" }}, or {{ path = \"../folder\" }}"),
                 });
             }
 
             return list;
         }
+    }
+
+    private DependencySpec GitHubSpec(string name, string repository, TomlTable inline)
+    {
+        if (!GitHubRepository.IsValidName(repository))
+        {
+            throw new FormatException($"{Path}: dependency '{name}': github must be owner/repo, such as \"someone/their-package\"");
+        }
+
+        string range = inline.TryGetValue("version", out var v) && v is string text ? text : "*";
+        return new DependencySpec(name, range, null, repository);
     }
 
     /// <summary>The named tasks from <c>[tasks]</c>.</summary>

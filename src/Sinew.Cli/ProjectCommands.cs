@@ -14,7 +14,7 @@ internal static class ProjectCommands
         bool yes = Flag(ref args, "--yes");
         if (args.Length != 1 || args[0].StartsWith('-'))
         {
-            return Usage("sinew add <package>[@range] [--yes], or sinew add <name> --path <folder>");
+            return Usage("sinew add <package>[@range] [--yes], sinew add <owner/repo>[@range] [--yes], or sinew add <name> --path <folder>");
         }
 
         string name = args[0];
@@ -24,6 +24,17 @@ internal static class ProjectCommands
         {
             range = name[(at + 1)..];
             name = name[..at];
+        }
+
+        if (path is null && name.Contains('/', StringComparison.Ordinal))
+        {
+            string repository = name;
+            return WithManager(yes, manager =>
+            {
+                Console.Error.WriteLine($"Adding github.com/{repository}{(range is null ? "" : " " + range)}");
+                var (added, _) = manager.AddFromGitHub(repository, range);
+                Console.Error.WriteLine($"Use it with: use {ModuleName.Of(added)}");
+            });
         }
 
         if (!Scaffolder.IsValidName(name))
@@ -395,6 +406,7 @@ internal static class ProjectCommands
     private static bool ConfirmPlugin(IndexEntry entry, IndexVersion version, bool yes)
     {
         Console.Error.WriteLine($"{entry.Name} {version.Version} is a plugin: it runs its own program on this computer.");
+        Console.Error.WriteLine($"  from {version.Url}");
         if (entry.Description.Length > 0)
         {
             Console.Error.WriteLine($"  {entry.Description}");

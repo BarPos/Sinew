@@ -29,6 +29,15 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
 
     public Workspace Workspace => workspace;
 
+    /// <summary>Opens owner/repo for packages that come from GitHub releases instead of the registry.</summary>
+    public Func<string, IGitHubRepository> OpenGitHub { get; set; } = repository => new GitHubRepository(repository);
+
+    // packages that come from GitHub: their name, and the repository they are read from
+    private readonly Dictionary<string, IGitHubRepository> _gitHub = new(StringComparer.Ordinal);
+
+    // archives downloaded to work out a SHA-256 the source did not publish, kept for unpacking
+    private readonly Dictionary<string, byte[]> _downloads = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Makes .sinew/packages match the lockfile. When a manifest asks for something the lockfile does not
     /// cover, the missing parts are resolved and the lockfile is updated, unless <paramref name="locked"/>.
@@ -65,20 +74,32 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
         else
         {
             var entry = registry.Find(name) ?? throw NotFound(name);
-            if (range is null)
-            {
-                var newest = entry.Versions.Where(v => !v.Yanked && !v.Version.IsPreRelease).Select(v => v.Version).Max()
-                    ?? throw new PackageException($"{name} has no released version yet");
-                range = "^" + newest;
-            }
-            else if (!VersionRange.TryParse(range, out _, out string? problem))
-            {
-                throw new PackageException(problem!);
-            }
-
-            value = LockFile.Quote(range);
+            value = LockFile.Quote(CheckRange(entry, range));
         }
 
+        return WriteDependency(manifest, name, value);
+    }
+
+    /// <summary>The range to write: the one given, or ^ the newest release.</summary>
+    private static string CheckRange(IndexEntry entry, string? range)
+    {
+        if (range is null)
+        {
+            var newest = entry.Versions.Where(v => !v.Yanked && !v.Version.IsPreRelease).Select(v => v.Version).Max()
+                ?? throw new PackageException($"{entry.Name} has no released version yet");
+            return "^" + newest;
+        }
+
+        if (!VersionRange.TryParse(range, out _, out string? problem))
+        {
+            throw new PackageException(problem!);
+        }
+
+        return range;
+    }
+
+    private LockFile WriteDependency(ProjectFile manifest, string name, string value)
+    {
         string updated = ManifestEditor.SetDependency(manifest.Text, name, value);
         ProjectFile.Parse(updated, manifest.Path); // never write a file sinew cannot read back
         var previous = manifest.Text;
@@ -92,6 +113,32 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             File.WriteAllText(manifest.Path, previous);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Adds a package published as releases of a GitHub repository (owner/repo) to the project's sinew.toml,
+    /// then installs. Returns the package's name, which its sinew.toml chooses.
+    /// </summary>
+    public (string Name, LockFile LockFile) AddFromGitHub(string repository, string? range)
+    {
+        if (!GitHubRepository.IsValidName(repository))
+        {
+            throw new PackageException($"'{repository}' is not a GitHub repository; write it as owner/repo");
+        }
+
+        var manifest = RequireManifest();
+        var source = Open(repository);
+        var entry = source.Load();
+        if (manifest.Dependencies.FirstOrDefault(d => d.Name == entry.Name) is { } existing && existing.GitHub != repository)
+        {
+            throw new PackageException(existing.IsGitHub
+                ? $"this project already has a dependency named {entry.Name}, from github.com/{existing.GitHub}"
+                : $"this project already has a dependency named {entry.Name}; sinew remove {entry.Name} first");
+        }
+
+        range = CheckRange(entry, range);
+        string value = $"{{ github = {LockFile.Quote(repository)}, version = {LockFile.Quote(range)} }}";
+        return (entry.Name, WriteDependency(manifest, entry.Name, value));
     }
 
     /// <summary>Removes a dependency from the project's sinew.toml and from the lockfile.</summary>
@@ -135,6 +182,13 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             }
         }
 
+        // a package's own tests and examples can use it by name
+        if (workspace.Project is { Kind: "package", Name: { } own } project && list.All(p => p.Name != own))
+        {
+            SemanticVersion.TryParse(project.Version, out var version);
+            list.Add(new InstalledPackage(own, PackageKinds.Sinew, project.Directory, version));
+        }
+
         foreach (var package in lockFile?.Packages ?? [])
         {
             list.Add(new InstalledPackage(package.Name, package.Kind, PackageDirectory(package.Name, package.Version), package.Version));
@@ -162,6 +216,7 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             var constraints = new Dictionary<string, List<(VersionRange Range, string From)>>(StringComparer.Ordinal);
             void Need(DependencySpec spec, string from)
             {
+                Route(spec, from);
                 if (!VersionRange.TryParse(spec.Range!, out var range, out string? problem))
                 {
                     throw new PackageException($"{from}: {spec.Name}: {problem}");
@@ -191,7 +246,7 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             var next = new Dictionary<string, IndexVersion>(StringComparer.Ordinal);
             foreach (var (name, ranges) in constraints.OrderBy(c => c.Key, StringComparer.Ordinal))
             {
-                var entry = registry.Find(name) ?? throw NotFound(name);
+                var entry = Find(name);
                 var fitting = entry.Versions.Where(v => ranges.All(r => r.Range.Contains(v.Version))).ToList();
                 bool mayKeep = keepAll || (unlock is not null && !unlock.Contains(name));
                 var locked = mayKeep ? current?.Find(name) : null;
@@ -201,7 +256,7 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
                 {
                     string needs = string.Join("; ", ranges.Select(r => $"{r.From} needs {r.Range}"));
                     string has = string.Join(", ", entry.Versions.Where(v => !v.Yanked).Select(v => v.Version));
-                    throw new PackageException($"no version of {name} fits: {needs}. The registry has: {(has.Length > 0 ? has : "none")}");
+                    throw new PackageException($"no version of {name} fits: {needs}. {SourceOf(name).Location} has: {(has.Length > 0 ? has : "none")}");
                 }
 
                 next[name] = pick;
@@ -217,11 +272,23 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
 
         return new LockFile(chosen.Select(c =>
         {
-            var entry = registry.Find(c.Key)!;
+            var entry = Find(c.Key);
             var previous = current?.Find(c.Key);
-            return new LockedPackage(c.Key, c.Value.Version, entry.Kind, c.Value.Url, c.Value.Sha256,
+            string? gitHub = _gitHub.TryGetValue(c.Key, out var repository) ? repository.Repository : null;
+            string sha = c.Value.Sha256;
+            if (sha.Length == 0)
+            {
+                // GitHub keeps a digest for every asset uploaded since mid-2025; older ones are hashed here, once,
+                // and the lockfile keeps that hash from then on
+                sha = previous is not null && previous.Version == c.Value.Version && previous.GitHub == gitHub
+                    ? previous.Sha256
+                    : Sha256Of(_downloads[c.Value.Url] = SourceOf(c.Key).Download(c.Value.Url));
+            }
+
+            return new LockedPackage(c.Key, c.Value.Version, entry.Kind, c.Value.Url, sha,
                 [.. c.Value.Dependencies.Select(d => d.Name)], c.Value.Sdk,
-                Approved: previous is { Approved: true } && previous.Version == c.Value.Version);
+                Approved: previous is { Approved: true } && previous.Version == c.Value.Version && previous.GitHub == gitHub,
+                GitHub: gitHub);
         }));
     }
 
@@ -242,7 +309,7 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
 
                 if (!package.Approved)
                 {
-                    var entry = registry.Find(package.Name)!;
+                    var entry = Find(package.Name);
                     var version = entry.Versions.First(v => v.Version == package.Version);
                     if (ConfirmPlugin is null || !ConfirmPlugin(entry, version))
                     {
@@ -289,13 +356,18 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             return;
         }
 
-        log.WriteLine($"  downloading {package.Name} {package.Version}");
-        byte[] archive = registry.Download(package.Url);
+        log.WriteLine($"  downloading {package.Name} {package.Version}{(package.GitHub is null ? "" : " from github.com/" + package.GitHub)}");
+        if (package.GitHub is not null && !_gitHub.ContainsKey(package.Name))
+        {
+            _gitHub[package.Name] = Open(package.GitHub);
+        }
+
+        byte[] archive = _downloads.Remove(package.Url, out var downloaded) ? downloaded : SourceOf(package.Name).Download(package.Url);
         string actual = Convert.ToHexStringLower(SHA256.HashData(archive));
         if (actual != package.Sha256.ToLowerInvariant())
         {
             throw new PackageException(
-                $"{package.Name} {package.Version}: the download's SHA-256 is {actual}, but the registry and lockfile say {package.Sha256}. Nothing was installed.");
+                $"{package.Name} {package.Version}: the download's SHA-256 is {actual}, but {(package.GitHub is null ? "the registry and lockfile say" : "the lockfile says")} {package.Sha256}. Nothing was installed.");
         }
 
         string staging = target + ".partial-" + Guid.NewGuid().ToString("N")[..8];
@@ -422,8 +494,41 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
     private PackageManager Reload()
     {
         var reloaded = Workspace.Find(workspace.Project?.Directory ?? workspace.RootDirectory)!;
-        return new PackageManager(reloaded, registry, log) { ConfirmPlugin = ConfirmPlugin, Verify = Verify, SdkContract = SdkContract };
+        var manager = new PackageManager(reloaded, registry, log) { ConfirmPlugin = ConfirmPlugin, Verify = Verify, SdkContract = SdkContract, OpenGitHub = OpenGitHub };
+        foreach (var (name, source) in _gitHub)
+        {
+            manager._gitHub[name] = source;
+        }
+
+        return manager;
     }
+
+    /// <summary>Notes which dependencies come from GitHub, and refuses one name from two places.</summary>
+    private void Route(DependencySpec spec, string from)
+    {
+        if (spec.IsGitHub)
+        {
+            if (_gitHub.TryGetValue(spec.Name, out var known) && known.Repository != spec.GitHub)
+            {
+                throw new PackageException(
+                    $"{spec.Name} is asked for from github.com/{known.Repository} and, by {from}, from github.com/{spec.GitHub}; one name can come from one place only");
+            }
+
+            _gitHub.TryAdd(spec.Name, Open(spec.GitHub!));
+        }
+        else if (_gitHub.TryGetValue(spec.Name, out var known))
+        {
+            throw new PackageException(
+                $"{spec.Name} comes from github.com/{known.Repository}, but {from} asks for it from the registry; one name can come from one place only");
+        }
+    }
+
+    private IGitHubRepository Open(string repository)
+        => _gitHub.Values.FirstOrDefault(r => r.Repository == repository) ?? OpenGitHub(repository);
+
+    private IRegistry SourceOf(string name) => _gitHub.TryGetValue(name, out var source) ? source : registry;
+
+    private IndexEntry Find(string name) => SourceOf(name).Find(name) ?? throw NotFound(name);
 
     private PackageException NotFound(string name)
         => new($"there is no package named '{name}' in the registry ({registry.Location})");

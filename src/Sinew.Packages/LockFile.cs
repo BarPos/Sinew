@@ -13,9 +13,13 @@ public sealed record LockedPackage(
     string Sha256,
     IReadOnlyList<string> Dependencies,
     int? Sdk = null,
-    bool Approved = false)
+    bool Approved = false,
+    string? GitHub = null)
 {
     public bool IsPlugin => Kind == PackageKinds.Plugin;
+
+    /// <summary>Where the package comes from: the registry, or github:owner/repo.</summary>
+    public string Source => GitHub is null ? "registry" : GitHubRepository.SourcePrefix + GitHub;
 
     public string ModuleName => Packages.ModuleName.Of(Name);
 }
@@ -70,11 +74,28 @@ public sealed class LockFile
                     Text("sha256"),
                     entry.TryGetValue("dependencies", out var d) && d is TomlArray deps ? [.. deps.OfType<string>()] : [],
                     entry.TryGetValue("sdk", out var sdk) && sdk is long s ? (int)s : null,
-                    entry.TryGetValue("approved", out var a) && a is true));
+                    entry.TryGetValue("approved", out var a) && a is true,
+                    entry.TryGetValue("source", out var source) && source is string from ? GitHubOf(from, path) : null));
             }
         }
 
         return new LockFile(packages);
+    }
+
+    private static string? GitHubOf(string source, string path)
+    {
+        if (source == "registry")
+        {
+            return null;
+        }
+
+        if (source.StartsWith(GitHubRepository.SourcePrefix, StringComparison.Ordinal) &&
+            GitHubRepository.IsValidName(source[GitHubRepository.SourcePrefix.Length..]))
+        {
+            return source[GitHubRepository.SourcePrefix.Length..];
+        }
+
+        throw new FormatException($"{path}: unknown package source '{source}'; this sinew knows \"registry\" and \"github:owner/repo\"");
     }
 
     public string ToToml()
@@ -88,6 +109,11 @@ public sealed class LockFile
             text.Append(CultureInfo.InvariantCulture, $"name = {Quote(package.Name)}\n");
             text.Append(CultureInfo.InvariantCulture, $"version = {Quote(package.Version.ToString())}\n");
             text.Append(CultureInfo.InvariantCulture, $"kind = {Quote(package.Kind)}\n");
+            if (package.GitHub is not null)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"source = {Quote(package.Source)}\n");
+            }
+
             text.Append(CultureInfo.InvariantCulture, $"url = {Quote(package.Url)}\n");
             text.Append(CultureInfo.InvariantCulture, $"sha256 = {Quote(package.Sha256)}\n");
             if (package.Dependencies.Count > 0)

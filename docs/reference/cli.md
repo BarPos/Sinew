@@ -18,6 +18,7 @@ nav_order: 8
 | `sinew task [name]` | runs a task from `[tasks]`, or lists them ([more](projects.md#tasks)) |
 | `sinew build` | checks every file of the project and records them in `.sinew/build` |
 | `sinew add <package>[@range]` | adds a dependency; `--path <folder>` for a project next to this one ([more](packages.md)) |
+| `sinew add <owner/repo>[@range]` | adds a package from the releases of a GitHub repository, outside the registry ([more](packages.md#packages-from-github)) |
 | `sinew remove <package>` | removes a dependency |
 | `sinew install [--locked]` | installs exactly what `sinew.lock` lists |
 | `sinew upgrade [package]...` | moves packages to the newest versions their ranges allow |
