@@ -229,7 +229,7 @@ public sealed class SecretsTests : IDisposable
             """);
         Assert.True(result.Success, result.Error?.Formatted);
         Assert.DoesNotContain("abc123", result.Output, StringComparison.Ordinal);
-        Assert.Equal("****\nkey=****\n[****]\n", result.Output);
+        Assert.Equal("****\nkey=****\n[****]\n", result.Output.ReplaceLineEndings("\n"));
         Assert.Equal("****", result.Display);
     }
 
@@ -250,7 +250,7 @@ public sealed class SecretsTests : IDisposable
         var engine = SinewEngine.Create(new SinewOptions { UserInput = input });
         var result = engine.Run("p = ask secret(\"Password\")\nprint(p)");
         Assert.True(result.Success, result.Error?.Formatted);
-        Assert.Equal("****\n", result.Output);
+        Assert.Equal("****\n", result.Output.ReplaceLineEndings("\n"));
         Assert.Equal(["hidden: Password: "], input.Prompts);
     }
 
@@ -550,7 +550,7 @@ public sealed class SettingsInCodeTests : IDisposable
     {
         var notes = new StringWriter();
         var result = Engine("[rules]\nstrict = false\n", notes).Run("unit kg\nunit m\nprint(\"runs\")\nx = 1 kg + 1 m");
-        Assert.Equal("runs\n", result.Output);
+        Assert.Equal("runs\n", result.Output.ReplaceLineEndings("\n"));
         Assert.Contains("warning:", notes.ToString(), StringComparison.Ordinal);
         Assert.False(result.Success); // the runtime still stops at the bad line
     }
