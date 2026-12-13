@@ -1,0 +1,5 @@
+error: package shapes has no 'cirle'
+ --> packages/unknown-member.snw:2:14
+  |
+2 | print(shapes.cirle(2))
+  |              ^^^^^ did you mean 'circle'?

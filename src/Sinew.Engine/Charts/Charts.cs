@@ -142,6 +142,16 @@ public static class Charts
         Add("save", ["value", "path"], ctx =>
         {
             string path = RequireText(ctx, 1);
+            string extension = Path.GetExtension(path).TrimStart('.');
+            if (ctx.Interpreter.Renderers.TryGetValue(extension, out var renderer))
+            {
+                string target = Path.GetFullPath(Path.Combine(ctx.Interpreter.Tables.OutputDirectory ?? ctx.Interpreter.Tables.BaseDirectory, path));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                renderer(ctx[0]!, target, ctx.Span);
+                ctx.Interpreter.Tables.Notes.WriteLine($"note: saved {path}");
+                return NothingValue.Instance;
+            }
+
             if (ctx.Interpreter.Pictures is not { } pictures)
             {
                 throw ctx.Error("this engine cannot save pictures");

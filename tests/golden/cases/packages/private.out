@@ -1,0 +1,5 @@
+error: package shapes has no '_pi'
+ --> packages/private.snw:2:14
+  |
+2 | print(shapes._pi)
+  |              ^^^ names starting with _ are private to the package

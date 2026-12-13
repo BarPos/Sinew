@@ -70,6 +70,13 @@ public static class ValueText
             case UnitValue unit:
                 sb.Append(unit.Unit.Name);
                 break;
+            case SecretValue:
+                sb.Append(SecretValue.Mask);
+                break;
+            case ModuleValue module:
+                sb.Append("<package ").Append(module.Name).Append(": ")
+                    .Append(string.Join(", ", module.Members.Select(m => m.Key))).Append('>');
+                break;
             case FloatValue f:
                 sb.Append(FormatFloat(f.Value));
                 break;

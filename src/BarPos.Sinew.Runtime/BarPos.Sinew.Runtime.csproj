@@ -14,9 +14,10 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);SinewIncludeInternalAssemblies</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
-  <!-- Tables are Arrow record batches; the internal assemblies need Apache.Arrow, so the package depends on it. -->
+  <!-- The internal assemblies need Apache.Arrow (tables) and Tomlyn (sinew.toml), so the package depends on them. -->
   <ItemGroup>
     <PackageReference Include="Apache.Arrow" />
+    <PackageReference Include="Tomlyn" />
   </ItemGroup>
 
   <ItemGroup>

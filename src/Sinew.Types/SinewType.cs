@@ -87,16 +87,22 @@ public sealed record OptionalType(SinewType Inner) : SinewType
 /// <summary>Turns a <see cref="TypeExpr"/> from the parser into a <see cref="SinewType"/>.</summary>
 public static class TypeResolver
 {
-    private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "list", "record", "function"];
+    private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "list", "record", "function", "secret"];
     private static readonly string[] AllNames = ["any", "number", "decimal", "dec", "float", "int", "path", "column", .. SimpleNames];
 
     /// <summary>Resolves a type with no units in scope.</summary>
     public static SinewType Resolve(TypeExpr type) => Resolve(type, null);
 
     /// <summary>Resolves a type; unit names such as zl in <c>zl dec(2)</c> are looked up in <paramref name="units"/>.</summary>
-    public static SinewType Resolve(TypeExpr type, UnitScope? units)
+    public static SinewType Resolve(TypeExpr type, UnitScope? units) => Resolve(type, units, RoundingMode.Nearest);
+
+    /// <summary>
+    /// Resolves a type; <paramref name="defaultRounding"/> is the mode of dec(n) written without round:,
+    /// from <c>[numbers] round</c> in sinew.toml.
+    /// </summary>
+    public static SinewType Resolve(TypeExpr type, UnitScope? units, RoundingMode defaultRounding)
     {
-        var resolved = ResolveRequired(type);
+        var resolved = ResolveRequired(type, defaultRounding);
         if (type.Unit is { } unitSyntax)
         {
             if (resolved is not (DecimalType or IntType))
@@ -148,7 +154,7 @@ public static class TypeResolver
         return Unit.From(parts) ?? throw Error("these units cancel out", syntax.Span, "leave the unit out for a plain number");
     }
 
-    private static SinewType ResolveRequired(TypeExpr type)
+    private static SinewType ResolveRequired(TypeExpr type, RoundingMode defaultRounding)
     {
         switch (type.Name)
         {
@@ -162,7 +168,7 @@ public static class TypeResolver
                 NoArguments(type);
                 return FloatType.Instance;
             case "dec":
-                return ResolveDec(type);
+                return ResolveDec(type, defaultRounding);
             case "int":
                 NoArguments(type);
                 return IntType.Instance;
@@ -187,10 +193,10 @@ public static class TypeResolver
         }
     }
 
-    private static DecimalType ResolveDec(TypeExpr type)
+    private static DecimalType ResolveDec(TypeExpr type, RoundingMode defaultRounding)
     {
         int? places = null;
-        var mode = RoundingMode.Nearest;
+        var mode = defaultRounding;
         foreach (var argument in type.Arguments)
         {
             if (argument.Name is null or "places")

@@ -36,7 +36,13 @@ public sealed class TypeChecker
     }
 
     /// <summary>Checks a whole program against the interpreter's current names. Throws the first error found.</summary>
-    public static void Check(Interpreter interpreter, ProgramSyntax program)
+    public static void Check(Interpreter interpreter, ProgramSyntax program) => Check(interpreter, program, includeGlobals: true);
+
+    /// <summary>
+    /// Checks a program. Without <paramref name="includeGlobals"/> only built-in names are known, as for a
+    /// package's files, which cannot see the program that uses them.
+    /// </summary>
+    public static void Check(Interpreter interpreter, ProgramSyntax program, bool includeGlobals)
     {
         var root = new CheckScope();
         foreach (string name in interpreter.Root.AllNames())
@@ -48,7 +54,7 @@ public sealed class TypeChecker
         }
 
         var globals = new CheckScope(root);
-        foreach (string name in interpreter.Globals.LocalNames)
+        foreach (string name in includeGlobals ? interpreter.Globals.LocalNames : [])
         {
             if (interpreter.Globals.TryGet(name, out var value))
             {
@@ -161,6 +167,33 @@ public sealed class TypeChecker
 
             case ExpressionStatement expression:
                 return Expression(expression.Expr, scope);
+
+            case UseStatement use:
+            {
+                // loading the package here lets its names, types and units be checked before anything runs
+                var module = _interpreter.LoadModule(use.Module, use.ModuleSpan);
+                foreach (string unit in _interpreter.Units.Names)
+                {
+                    if (!_units.Contains(unit) && _interpreter.Units.TryGet(unit, out var definition))
+                    {
+                        _units.Define(definition);
+                    }
+                }
+
+                if (use.Imports is null)
+                {
+                    scope.Define(use.Alias ?? use.Module, new ModuleT(module));
+                }
+                else
+                {
+                    foreach (var import in use.Imports)
+                    {
+                        scope.Define(import.BoundName, CType.Of(ModuleMembers.Get(module, import.Name, import.Span)));
+                    }
+                }
+
+                return SimpleT.Missing;
+            }
 
             default:
                 return UnknownT.Instance;
@@ -398,6 +431,8 @@ public sealed class TypeChecker
                 return _rowwise ? column.Type : new ListT(column.Type);
             case RecordT record:
                 return record.Field(member.Name) ?? UnknownT.Instance;
+            case ModuleT module:
+                return CType.Of(ModuleMembers.Get(module.Module, member.Name, member.NameSpan));
             default:
                 return UnknownT.Instance;
         }
@@ -551,7 +586,15 @@ public sealed class TypeChecker
         var input = Expression(pipe.Input, scope);
         string name = pipe.Function.Name;
         CType function;
-        if (_verb is not null)
+        int dot = name.IndexOf('.', StringComparison.Ordinal);
+        if (dot > 0)
+        {
+            var target = Name(name[..dot], pipe.Function.Span with { Length = dot }, scope, variable: false);
+            function = target is ModuleT module
+                ? CType.Of(ModuleMembers.Get(module.Module, name[(dot + 1)..], pipe.Function.Span))
+                : UnknownT.Instance;
+        }
+        else if (_verb is not null)
         {
             function = scope.TryGet(name, out var found) ? found : UnknownT.Instance;
         }

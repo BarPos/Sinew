@@ -85,6 +85,12 @@ internal static class Repl
 
             Console.Out.Flush();
             Console.Error.WriteLine(error.Formatted);
+            if (engine.RunUpToFailure(code, error, $"<repl:{inputNumber}>") is var (partial, step) && partial.Display is { Length: > 0 } shown)
+            {
+                Console.Error.WriteLine($"up to the failing step (| {step.Split('\n')[0].Trim()}):");
+                Console.WriteLine(shown);
+            }
+
             return true;
         }
 

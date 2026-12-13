@@ -1,0 +1,4 @@
+# a package function after | is written with the package name
+use shapes
+rooms = read csv "rooms.csv"
+show rooms | shapes.biggest(area) as table

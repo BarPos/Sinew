@@ -96,6 +96,21 @@ public static class Builtins
         // time
         Add("today", [], ctx => new DateValue(DateOnly.FromDateTime(ctx.Interpreter.Clock())));
         Add("now", [], ctx => new DateTimeValue(ctx.Interpreter.Clock()));
+        Add("secret", ["name"], ctx =>
+        {
+            if (ctx[0] is not TextValue name)
+            {
+                throw ctx.Error($"secret needs the name of a secret, such as secret(\"DB_URL\"), got a {ctx[0]!.TypeName}", 0);
+            }
+
+            string? value = ctx.Interpreter.Secrets(name.Value);
+            return value is null
+                ? throw ctx.Error(
+                    $"the secret {name.Value} is not set",
+                    0,
+                    $"add {name.Value}=… to .env (or .env.local), or set the environment variable; sinew secrets check lists what is missing")
+                : new SecretValue(name.Value, value);
+        });
         foreach (var kind in Enum.GetValues<PeriodKind>())
         {
             string name = kind.ToString().ToLowerInvariant();

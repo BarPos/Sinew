@@ -198,4 +198,12 @@ public sealed record ArgumentDecl(
 /// <summary>The <c>args do … end</c> block that declares a script's command-line arguments.</summary>
 public sealed record ArgsStatement(TextSpan Span, IReadOnlyList<ArgumentDecl> Arguments) : Statement(Span);
 
+/// <summary><c>use name [as alias] [(a, b as c)]</c>: a package's public names.</summary>
+public sealed record UseStatement(TextSpan Span, string Module, TextSpan ModuleSpan, string? Alias, IReadOnlyList<UseImport>? Imports) : Statement(Span);
+
+public sealed record UseImport(string Name, string? Alias, TextSpan Span)
+{
+    public string BoundName => Alias ?? Name;
+}
+
 public sealed record ProgramSyntax(SourceText Source, IReadOnlyList<Statement> Statements);

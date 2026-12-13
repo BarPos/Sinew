@@ -171,6 +171,20 @@ cd hello
 sinew run
 ```
 
+`sinew.toml` holds the project's settings, its packages and its tasks. Add a package from the registry, use it, and commit `sinew.lock` so every computer gets the same versions:
+
+```sh
+sinew add money-tools
+```
+
+<!-- no-run -->
+```sinew
+use money_tools
+print(money_tools.gross(100))
+```
+
+On a fresh clone, `sinew install` restores the packages. Secrets such as passwords go in a `.env` file that is never committed, and are read with `secret("DB_URL")`. See [Projects and settings](reference/projects.md) and [Packages and plugins](reference/packages.md).
+
 ## Next steps
 
 - Follow a [tutorial](tutorials/index.md): build a monthly report, handle money in several currencies, clean messy data, or write a script with tests.

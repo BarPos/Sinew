@@ -1,0 +1,10 @@
+# shapes: everything at top level is public, except names starting with _
+
+unit m
+unit m2 = m * m
+
+_pi = 3.14159
+
+fn circle(r) = _pi * r * r
+fn square(side) = side * side
+fn biggest(t, value: column) = t | sort value desc | head 1

@@ -1,0 +1,179 @@
+---
+title: Packages and plugins
+parent: Reference
+nav_order: 10
+---
+
+# Packages and plugins
+{: .no_toc }
+
+A package is code someone else wrote that your project uses. A Sinew package is a folder of `.snw` files; a plugin is a small program written in C# that adds functions, readers and output formats. Both are listed in the registry, [github.com/BarPos/SinewPackages](https://github.com/BarPos/SinewPackages), and installed into `.sinew/packages`.
+
+1. TOC
+{:toc}
+
+## Using a package
+
+```sh
+sinew add charts-extra          # the newest version, written as ^2.1.3 in sinew.toml
+sinew add charts-extra@^2.1     # a version range of your choice
+sinew add common --path ../common   # a project next to this one
+```
+
+`sinew add` finds the newest version that fits the range, downloads its archive, checks its SHA-256 against the registry, unpacks it into `.sinew/packages/charts-extra/2.1.3/`, type-checks its code, and writes the exact version and hash to `sinew.lock`. If anything fails, `sinew.toml` is left as it was.
+
+In code, `use` brings a package in. Its names are written after the package name, which keeps names from different packages apart:
+
+<!-- no-run -->
+```sinew
+use charts_extra                        # a package called charts-extra is used as charts_extra
+monthly | charts_extra.waterfall(total)
+c = charts_extra.house_theme(chart(monthly, x: month, y: total))
+
+use charts_extra as cx                  # a shorter name
+monthly | cx.waterfall(total)
+
+use charts_extra (waterfall, house_theme as theme)   # chosen names, without the package name
+monthly | waterfall(total)
+```
+
+Everything a package defines at top level is public, except names that start with `_`. Units a package declares can be used by the program too. `sinew check` loads the packages a program uses, so a misspelt package function or a wrong unit is found before any data is read.
+
+## Versions and ranges
+
+Package versions are semantic versions, `major.minor.patch`. Ranges follow Cargo's rules:
+
+| Range | Allows |
+| --- | --- |
+| `^2.1` or `2.1` | 2.1.0 up to, not including, 3.0.0 |
+| `^0.4.2` | 0.4.2 up to 0.5.0: before 1.0, the minor version is the breaking one |
+| `~2.1` | 2.1.x only |
+| `=2.1.3` | exactly 2.1.3 |
+| `>=1.2, <1.5` | anything in between |
+| `*` | any version |
+
+A pre-release such as `3.0.0-beta.1` is only picked when the range names a pre-release of the same version.
+
+## The lockfile
+
+`sinew.lock` pins the exact version, download address and SHA-256 of every package, including the packages your packages use. Commit it, for applications and libraries alike: then every computer, and CI, runs with the same code.
+
+| Command | What it does |
+| --- | --- |
+| `sinew install` | makes `.sinew/packages` match `sinew.lock`; anything new in `[dependencies]` is added to the lock |
+| `sinew install --locked` | the same, but fails if `sinew.lock` is missing or out of date (use it in CI) |
+| `sinew upgrade` | moves every package to the newest version its range allows |
+| `sinew upgrade charts-extra` | moves only that package |
+| `sinew remove charts-extra` | removes it from `sinew.toml` and the lock |
+
+On a fresh clone, run `sinew install` once; after that `sinew run` works exactly as on the computer that wrote the lock. A package in `sinew.lock` that is not installed stops a program at its `use` line with a hint to run `sinew install`.
+
+When two packages need different ranges of the same package, Sinew picks one version that fits both, or stops and says who needs what.
+
+## Plugins
+
+A plugin runs its own program on your computer, so it is never installed silently. The first time a plugin version is installed, `sinew` shows what it is and asks for confirmation; it asks again for every new version, including after `sinew upgrade`. `--yes` confirms without asking, for CI:
+
+```sh
+sinew add pdf-export --yes
+sinew install --locked --yes
+```
+
+Confirmed versions are recorded in `sinew.lock` (`approved = true`), so a teammate who clones the project is not asked again about a version the team already accepted. A plugin built for a newer `sinew` than yours is refused with a message to run `sinew update`.
+
+In code a plugin is used like any package. Its readers and output formats join Sinew's own:
+
+<!-- no-run -->
+```sinew
+use pdf_export
+invoices = read pdf "invoices/2026-11.pdf"
+invoices | save "out/invoices.pdf"
+print(pdf_export.page_count("invoices/2026-11.pdf"))
+```
+
+## Writing a package
+
+```sh
+sinew new package money-tools
+```
+
+```toml
+[package]
+name        = "money-tools"
+version     = "0.1.0"
+description = "VAT and currency helpers"
+licence     = "MIT"
+
+[dependencies]
+```
+
+The package's code is `src/lib.snw`, or the file named by `entry` in `[package]`. Use it from a project next to it while you work on it:
+
+```sh
+cd ../reports && sinew add money-tools --path ../money-tools
+```
+
+## Writing a plugin
+
+```sh
+sinew new plugin pdf-export
+```
+
+This creates a C# console program that references the `BarPos.Sinew.Sdk` NuGet package. `sinew` starts the program when a script uses it and talks to it over standard input and output, so plugins work with the single-file `sinew` and do not need .NET installed on the computer that runs them.
+
+```csharp
+using BarPos.Sinew.Sdk;
+
+namespace PdfExport;
+
+public sealed class Plugin : ISinewPlugin
+{
+    public string Name => "pdf_export";
+
+    public void Register(IPluginRegistry registry)
+    {
+        registry.AddFunction(new PluginFunction("page_count", ["file"], args => (decimal)CountPages((string)args[0]!)));
+        registry.AddReader(new PdfReader());       // read pdf "file.pdf"
+        registry.AddRenderer(new PdfRenderer());   // save "out/report.pdf"
+    }
+}
+```
+
+`Program.cs` only calls `PluginHost.Run(new PdfExport.Plugin(), args)`. Values arrive as .NET values: `decimal` for numbers, `string`, `bool`, `DateOnly`, `DateTime`, lists, dictionaries for records, `SinewTable` for tables and `SinewSecret` for secrets; `null` is a missing value. Throw `SinewPluginException` for an error the person running the script should read. Write messages with `Console.Error`: standard output belongs to `sinew`.
+
+Build the plugin once per platform it should run on, into `bin/<platform>/`:
+
+```sh
+dotnet publish -c Release -r osx-arm64 -o bin/osx-arm64
+dotnet publish -c Release -r linux-x64 -o bin/linux-x64
+dotnet publish -c Release -r win-x64   -o bin/win-x64
+```
+
+The platforms are `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. A computer whose platform has no build gets a message listing the ones that exist.
+
+## Publishing
+
+`sinew pack` checks the package, zips it (`sinew.toml`, `src/`, README and LICENSE files; a plugin's `bin/<platform>/` folders) into `.sinew/build/<name>-<version>.zip`, and prints its registry entry. The archive is reproducible: packing the same files twice gives the same SHA-256.
+
+```sh
+sinew pack --registry ~/dev/SinewPackages
+```
+
+With `--registry`, the entry is added to `packages/<name>/package.toml` in a clone of the registry. The archive's address defaults to a release of SinewPackages named `<name>-<version>`; `--url` gives another, with `{name}` and `{version}` filled in. Upload the archive to that address, then open a pull request on SinewPackages with the entry. Published versions never change: to fix one, publish a new version.
+
+A registry entry looks like this:
+
+```toml
+name        = "money-tools"
+description = "VAT and currency helpers"
+kind        = "sinew"          # or "plugin"
+licence     = "MIT"
+
+[[versions]]
+version = "0.1.0"
+url     = "https://github.com/BarPos/SinewPackages/releases/download/money-tools-0.1.0/money-tools-0.1.0.zip"
+sha256  = "a4b1264fd381775d54df4724617198946e1eae194b0dd8cc77a36323f06e2684"
+dependencies = { dates = "^1.0" }
+```
+
+`yanked = true` on a version keeps it out of new installs while lockfiles that already pin it still work. Set `SINEW_REGISTRY` to another registry's address, or to a local folder, to use it instead of SinewPackages.

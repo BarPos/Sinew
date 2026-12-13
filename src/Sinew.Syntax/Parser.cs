@@ -18,7 +18,6 @@ public sealed class Parser
 
     private static readonly Dictionary<TokenKind, (string Feature, int Milestone)> PlannedKeywords = new()
     {
-        [TokenKind.Use] = ("packages with use", 5),
         [TokenKind.Live] = ("live bindings", 6),
         [TokenKind.Watch] = ("watch", 6),
         [TokenKind.Report] = ("reports", 6),
@@ -138,6 +137,8 @@ public sealed class Parser
                 return ParseArgsBlock();
             case TokenKind.Fn:
                 return ParseFunction();
+            case TokenKind.Use:
+                return ParseUse();
             case TokenKind.Unit:
                 return ParseUnitDeclaration();
             case TokenKind.Expect or TokenKind.Warn:
@@ -166,6 +167,63 @@ public sealed class Parser
                 return new ExpressionStatement(expr.Span, expr);
             }
         }
+    }
+
+    /// <summary>
+    /// <c>use charts_extra</c>, <c>use charts_extra as cx</c>, or <c>use charts_extra (waterfall, house_theme as theme)</c>
+    /// to bring chosen names in without the package name.
+    /// </summary>
+    private UseStatement ParseUse()
+    {
+        var useToken = Advance();
+        var nameToken = Expect(TokenKind.Identifier, "a package name after use", "write: use charts_extra (a package charts-extra is used as charts_extra)");
+        var end = nameToken.Span;
+        string? alias = null;
+        if (Check(TokenKind.As))
+        {
+            Advance();
+            var aliasToken = Expect(TokenKind.Identifier, "a short name after as");
+            alias = Name(aliasToken);
+            end = aliasToken.Span;
+        }
+
+        List<UseImport>? imports = null;
+        if (Match(TokenKind.LParen))
+        {
+            imports = [];
+            SkipNewlines();
+            while (!Check(TokenKind.RParen))
+            {
+                var import = Expect(TokenKind.Identifier, "a name to bring in");
+                string? importAlias = null;
+                var importSpan = import.Span;
+                if (Check(TokenKind.As))
+                {
+                    Advance();
+                    var aliasToken = Expect(TokenKind.Identifier, "a name after as");
+                    importAlias = Name(aliasToken);
+                    importSpan = importSpan.To(aliasToken.Span);
+                }
+
+                imports.Add(new UseImport(Name(import), importAlias, importSpan));
+                SkipNewlines();
+                if (!Match(TokenKind.Comma))
+                {
+                    break;
+                }
+
+                SkipNewlines();
+            }
+
+            end = Expect(TokenKind.RParen, "')'").Span;
+            if (alias is not null)
+            {
+                throw SinewException.Syntax("use takes either 'as' or a list of names, not both", useToken.Span.To(end),
+                    "write two lines: use charts_extra as cx, and use charts_extra (waterfall)");
+            }
+        }
+
+        return new UseStatement(useToken.Span.To(end), Name(nameToken), nameToken.Span, alias, imports);
     }
 
     private BindingStatement ParseBinding()
@@ -236,7 +294,7 @@ public sealed class Parser
 
     /// <summary>The type names; any other name where a type is expected is a unit, as in <c>zl dec(2)</c>.</summary>
     private static readonly HashSet<string> TypeNames =
-        ["any", "number", "decimal", "dec", "float", "int", "path", "column", "text", "bool", "date", "datetime", "list", "record", "function"];
+        ["any", "number", "decimal", "dec", "float", "int", "path", "column", "text", "bool", "date", "datetime", "list", "record", "function", "secret"];
 
     private static readonly HashSet<string> NumberTypeNames = ["number", "decimal", "dec", "int"];
 
@@ -642,10 +700,21 @@ public sealed class Parser
             }
 
             case TokenKind.Identifier when token.Text == "ask" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "secret":
-                throw SinewException.Syntax(
-                    "ask secret is not available yet",
-                    token.Span.To(Peek(1).Span),
-                    "secrets arrive in milestone 5");
+            {
+                // ask secret("Password"): ask with type: secret, typing hidden
+                Advance();
+                var secretToken = Advance();
+                if (!Check(TokenKind.LParen))
+                {
+                    throw Unexpected("'(' after ask secret", "write: ask secret(\"Database password\")");
+                }
+
+                var arguments = ParseParenthesizedArguments(out var close);
+                var secretType = new TypeExpr(secretToken.Span, "secret", []);
+                arguments.Add(new Argument(secretToken.Span, "type", new TypeLiteralExpr(secretToken.Span, secretType), ArgumentKind.Named));
+                return new CallExpr(token.Span.To(close), new NameExpr(token.Span, "ask"), arguments);
+            }
+
             case TokenKind.Identifier:
                 Advance();
                 return new NameExpr(token.Span, Name(token));
@@ -750,7 +819,15 @@ public sealed class Parser
         {
             nameToken = Expect(TokenKind.Identifier, "a function name after '|'");
             name = Name(nameToken);
-            if (name == "group" && Check(TokenKind.By))
+            if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.Identifier)
+            {
+                // sales | charts_extra.waterfall: a function from a package
+                Advance();
+                var member = Advance();
+                name = name + "." + Name(member);
+                nameToken = new Token(TokenKind.Identifier, nameToken.Span.To(member.Span), name, name);
+            }
+            else if (name == "group" && Check(TokenKind.By))
             {
                 nameToken = new Token(TokenKind.Identifier, nameToken.Span.To(Advance().Span), "group by", "group by");
                 name = "group by";

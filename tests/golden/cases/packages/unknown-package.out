@@ -1,0 +1,5 @@
+error: there is no package named 'shapez' in this project
+ --> packages/unknown-package.snw:1:5
+  |
+1 | use shapez
+  |     ^^^^^^ did you mean 'shapes'?

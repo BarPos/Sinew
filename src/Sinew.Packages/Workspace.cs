@@ -1,0 +1,258 @@
+using Tomlyn.Model;
+
+namespace Sinew.Packages;
+
+/// <summary>
+/// The settings in force for a project: Sinew's defaults, overridden by the solution's sinew.toml,
+/// overridden by the project's. A value written in code (dec(2, round: up), using rates) beats them all.
+/// </summary>
+public sealed class Settings
+{
+    /// <summary>The keys each table may hold, for warnings about misspelt ones.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> KnownKeys = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["settings"] = ["locale", "timezone"],
+        ["numbers"] = ["round"],
+        ["currency"] = ["base", "rates"],
+        ["rules"] = ["strict", "repl_partial", "require_expect"],
+        ["paths"] = ["packages", "build"],
+    };
+
+    public string Locale { get; private set; } = "en-US";
+
+    public string Timezone { get; private set; } = "local";
+
+    /// <summary>The rounding mode dec(n) uses when no round: is written.</summary>
+    public string Round { get; private set; } = "nearest";
+
+    public string? CurrencyBase { get; private set; }
+
+    /// <summary>The exchange-rate file, as a full path.</summary>
+    public string? CurrencyRates { get; private set; }
+
+    /// <summary>A type error stops sinew run. When false it is printed as a warning and the program runs.</summary>
+    public bool Strict { get; private set; } = true;
+
+    /// <summary>The REPL runs a pipeline up to the step that failed and shows that result.</summary>
+    public bool ReplPartial { get; private set; } = true;
+
+    /// <summary>Every program that saves a file needs at least one expect.</summary>
+    public bool RequireExpect { get; private set; }
+
+    /// <summary>Where packages are unpacked, as a full path.</summary>
+    public string? PackagesPath { get; private set; }
+
+    /// <summary>Where sinew build caches checked programs, as a full path.</summary>
+    public string? BuildPath { get; private set; }
+
+    /// <summary>Problems such as unknown keys; they do not stop a run.</summary>
+    public List<string> Warnings { get; } = [];
+
+    /// <summary>Which file each setting came from, as "table.key" → path.</summary>
+    public Dictionary<string, string> Sources { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Applies the settings of <paramref name="file"/> on top of the ones so far.</summary>
+    public void Apply(ProjectFile file)
+    {
+        foreach (var (table, value) in file.Root)
+        {
+            if (value is not TomlTable values || !KnownKeys.TryGetValue(table, out var keys))
+            {
+                continue;
+            }
+
+            foreach (var (key, raw) in values)
+            {
+                if (!keys.Contains(key))
+                {
+                    Warnings.Add($"{file.Path}: unknown key '{key}' in [{table}]; known keys: {string.Join(", ", keys)}");
+                    continue;
+                }
+
+                Set(file, table, key, raw);
+            }
+        }
+    }
+
+    private void Set(ProjectFile file, string table, string key, object? raw)
+    {
+        string where = $"{file.Path}: [{table}] {key}";
+        string Text() => raw as string ?? throw new FormatException($"{where} must be text in quotes");
+        bool Flag() => raw is bool b ? b : throw new FormatException($"{where} must be true or false");
+        string FullPath() => Path.GetFullPath(Path.Combine(file.Directory, Text()));
+
+        switch (table + "." + key)
+        {
+            case "settings.locale":
+                Locale = Text();
+                break;
+            case "settings.timezone":
+                Timezone = Text();
+                break;
+            case "numbers.round":
+                string mode = Text();
+                if (!Sinew.Types.Rounding.ModeNames.Contains(mode))
+                {
+                    throw new FormatException($"{where} = \"{mode}\" is not a rounding mode; use one of {string.Join(", ", Sinew.Types.Rounding.ModeNames)}");
+                }
+
+                Round = mode;
+                break;
+            case "currency.base":
+                CurrencyBase = Text();
+                break;
+            case "currency.rates":
+                CurrencyRates = FullPath();
+                break;
+            case "rules.strict":
+                Strict = Flag();
+                break;
+            case "rules.repl_partial":
+                ReplPartial = Flag();
+                break;
+            case "rules.require_expect":
+                RequireExpect = Flag();
+                break;
+            case "paths.packages":
+                PackagesPath = FullPath();
+                break;
+            case "paths.build":
+                BuildPath = FullPath();
+                break;
+        }
+
+        Sources[table + "." + key] = file.Path;
+    }
+}
+
+/// <summary>
+/// Where a program runs: the nearest project (or package) and the solution around it, with their merged
+/// settings, the shared lockfile and the .sinew folder.
+/// </summary>
+public sealed class Workspace
+{
+    private Workspace(string directory, ProjectFile? project, ProjectFile? solution)
+    {
+        Project = project;
+        Solution = solution;
+        RootDirectory = solution?.Directory ?? project?.Directory ?? directory;
+        Settings = new Settings();
+        if (solution is not null)
+        {
+            Settings.Apply(solution);
+        }
+
+        if (project is not null)
+        {
+            Settings.Apply(project);
+        }
+    }
+
+    /// <summary>The nearest project, package or plugin file, or null when only a solution was found.</summary>
+    public ProjectFile? Project { get; }
+
+    /// <summary>The solution the project belongs to, or the solution whose folder this is.</summary>
+    public ProjectFile? Solution { get; }
+
+    /// <summary>The solution folder, or the project folder when there is no solution.</summary>
+    public string RootDirectory { get; }
+
+    public Settings Settings { get; }
+
+    /// <summary>The file that holds dependencies: the project's.</summary>
+    public ProjectFile? Manifest => Project;
+
+    public string SinewDirectory => Path.Combine(RootDirectory, ".sinew");
+
+    public string PackagesDirectory => Settings.PackagesPath ?? Path.Combine(SinewDirectory, "packages");
+
+    public string BuildDirectory => Settings.BuildPath ?? Path.Combine(SinewDirectory, "build");
+
+    /// <summary>One lockfile per solution, or per project without one.</summary>
+    public string LockPath => Path.Combine(RootDirectory, LockFile.FileName);
+
+    /// <summary>The folders whose .env files are read, solution first.</summary>
+    public IEnumerable<string> SecretDirectories
+    {
+        get
+        {
+            yield return RootDirectory;
+            if (Project is not null && Project.Directory != RootDirectory)
+            {
+                yield return Project.Directory;
+            }
+        }
+    }
+
+    /// <summary>The projects whose dependencies the lockfile covers: every solution member, or the project.</summary>
+    public IReadOnlyList<ProjectFile> Projects
+    {
+        get
+        {
+            if (Solution is null)
+            {
+                return Project is null ? [] : [Project];
+            }
+
+            var projects = new List<ProjectFile>();
+            foreach (string member in Solution.Members)
+            {
+                string path = Path.Combine(Solution.Directory, member, ProjectFile.FileName);
+                if (!File.Exists(path))
+                {
+                    throw new FileNotFoundException($"{Solution.Path}: member '{member}' has no {ProjectFile.FileName}", path);
+                }
+
+                projects.Add(Project is not null && SamePath(Project.Path, path) ? Project : ProjectFile.Load(path));
+            }
+
+            return projects;
+        }
+    }
+
+    /// <summary>Finds the workspace for <paramref name="directory"/>, or null when there is no sinew.toml above it.</summary>
+    public static Workspace? Find(string directory)
+    {
+        var nearest = ProjectFile.FindNearest(Path.GetFullPath(directory));
+        if (nearest is null)
+        {
+            return null;
+        }
+
+        if (nearest.Kind == "solution")
+        {
+            return new Workspace(directory, null, nearest);
+        }
+
+        return new Workspace(directory, nearest, FindSolution(nearest));
+    }
+
+    /// <summary>The solution above <paramref name="project"/> that lists it as a member.</summary>
+    private static ProjectFile? FindSolution(ProjectFile project)
+    {
+        for (var dir = new DirectoryInfo(project.Directory).Parent; dir is not null; dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, ProjectFile.FileName);
+            if (!File.Exists(candidate))
+            {
+                continue;
+            }
+
+            var file = ProjectFile.Load(candidate);
+            if (file.Kind == "solution" &&
+                file.Members.Any(m => SamePath(Path.Combine(dir.FullName, m), project.Directory)))
+            {
+                return file;
+            }
+
+            return null; // the nearest sinew.toml above is not a solution that has this project
+        }
+
+        return null;
+    }
+
+    internal static bool SamePath(string a, string b)
+        => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+}

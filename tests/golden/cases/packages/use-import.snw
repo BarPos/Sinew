@@ -1,0 +1,6 @@
+# a list of names brings them in without the package name
+use shapes (square, biggest as largest)
+print(square(5))
+rooms = read csv "rooms.csv"
+show rooms | largest(area) as table
+

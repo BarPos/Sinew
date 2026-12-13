@@ -1,0 +1,6 @@
+note: rooms.csv: 3 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+rooms · 1 row × 2 columns · from rooms.csv
+room    area
+text  number
+----  ------
+hall      30

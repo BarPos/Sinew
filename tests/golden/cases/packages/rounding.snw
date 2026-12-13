@@ -1,0 +1,5 @@
+# [numbers] round = "up" in sinew.toml: dec(n) without round: rounds up here
+fee: dec(2) = 3.141
+print(fee)
+exact: dec(2, round: nearest) = 3.141
+print(exact)

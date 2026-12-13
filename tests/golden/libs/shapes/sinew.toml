@@ -1,0 +1,6 @@
+# A package used by the golden cases in cases/packages through a path dependency.
+[package]
+name        = "shapes"
+version     = "1.0.0"
+description = "Areas of simple shapes"
+licence     = "MIT"
