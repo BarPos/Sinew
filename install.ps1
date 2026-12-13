@@ -49,12 +49,24 @@ function Install-Sinew([string] $Scope, [string] $Version) {
 
     $Headers = @{ 'User-Agent' = 'sinew-install' }
 
-    # --- Platform: only an x64 build exists, and Windows on Arm runs it under emulation ---------------
+    # --- Platform -----------------------------------------------------------------------------------
 
-    $Rid = 'win-x64'
-    $Arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-    if ($Arch -notin @('AMD64', 'ARM64')) {
-        Stop-Install "Sinew has no build for $Arch processors"
+    # The processor of the computer, not of this PowerShell: an x64 PowerShell running under emulation
+    # on Windows on Arm reports AMD64 in its environment, but the registry has the real one.
+    $Arch = $null
+    try {
+        $Arch = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE -ErrorAction Stop).PROCESSOR_ARCHITECTURE
+    }
+    catch {
+        $Arch = $null
+    }
+    if (-not $Arch) {
+        $Arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    }
+    $Rid = switch ($Arch) {
+        'AMD64' { 'win-x64' }
+        'ARM64' { 'win-arm64' }
+        default { Stop-Install "Sinew has no build for $Arch processors" }
     }
 
     # --- Where to install ---------------------------------------------------------------------------
@@ -167,27 +179,41 @@ function Install-Sinew([string] $Scope, [string] $Version) {
 
     # --- Download, check and install ----------------------------------------------------------------
 
-    $Asset = "sinew-$Version-$Rid.zip"
     $Work = Join-Path ([IO.Path]::GetTempPath()) "sinew-install-$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $Work | Out-Null
     try {
+        try {
+            $sums = (Invoke-WebRequest -UseBasicParsing -Headers $Headers -Uri "$Downloads/$Tag/SHA256SUMS").Content
+        }
+        catch {
+            Stop-Install "could not download SHA256SUMS for $Version; check that version $Version exists ($($_.Exception.Message))"
+        }
+        if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+
+        $hashes = @{}
+        foreach ($line in ($sums -split "`n")) {
+            $parts = $line.Trim() -split '\s+', 2
+            if ($parts.Count -eq 2) { $hashes[$parts[1].TrimStart('*')] = $parts[0] }
+        }
+
+        $Asset = "sinew-$Version-$Rid.zip"
+        if (-not $hashes.ContainsKey($Asset) -and $Rid -eq 'win-arm64') {
+            # Releases made before the Arm64 build existed have only the x64 build, which Windows on Arm runs under emulation.
+            $Rid = 'win-x64'
+            $Asset = "sinew-$Version-$Rid.zip"
+        }
+        if (-not $hashes.ContainsKey($Asset)) { Stop-Install "Sinew $Version has no build for $Rid" }
+        $expected = $hashes[$Asset]
+
         Write-Host "Downloading Sinew $Version for $Rid..."
         $zip = Join-Path $Work $Asset
         try {
             Invoke-WebRequest -UseBasicParsing -Headers $Headers -Uri "$Downloads/$Tag/$Asset" -OutFile $zip
-            $sums = (Invoke-WebRequest -UseBasicParsing -Headers $Headers -Uri "$Downloads/$Tag/SHA256SUMS").Content
         }
         catch {
-            Stop-Install "could not download $Asset; check that version $Version exists ($($_.Exception.Message))"
+            Stop-Install "could not download $Asset ($($_.Exception.Message))"
         }
-        if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
 
-        $expected = $null
-        foreach ($line in ($sums -split "`n")) {
-            $parts = $line.Trim() -split '\s+', 2
-            if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $Asset) { $expected = $parts[0] }
-        }
-        if (-not $expected) { Stop-Install "SHA256SUMS for $Version does not list $Asset" }
         $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash
         if ($actual -ne $expected) {
             Stop-Install "the download of $Asset is damaged (SHA-256 $actual, expected $expected); nothing was changed"

@@ -65,6 +65,39 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal("sinew-2026.12.20.5.abc1234-linux-x64.zip", Platform.AssetName(release.Version, "linux-x64"));
     }
 
+    [Theory]
+    [InlineData("win-arm64", "win-arm64")]
+    [InlineData("win-x64", "win-x64")]
+    [InlineData("osx-x64", "osx-x64")]
+    [InlineData("osx-arm64", "osx-arm64")]
+    [InlineData("linux-arm64", "linux-arm64")]
+    public void PicksTheNativeBuild(string rid, string expected)
+    {
+        var version = V("2026.12.20.5.abc1234");
+        string[] assets = [.. Platform.ReleasedRids.Select(r => Platform.AssetName(version, r)), "SHA256SUMS"];
+        Assert.Equal((expected, Platform.AssetName(version, expected)), Platform.PickAsset(version, rid, assets));
+    }
+
+    [Fact]
+    public void WindowsOnArmFallsBackToTheX64BuildOfOlderReleases()
+    {
+        var version = V("2026.12.13.1.f0769a4");
+        string[] assets = ["sinew-2026.12.13.1.f0769a4-win-x64.zip", "sinew-2026.12.13.1.f0769a4-osx-arm64.zip", "SHA256SUMS"];
+        Assert.Equal(("win-x64", "sinew-2026.12.13.1.f0769a4-win-x64.zip"), Platform.PickAsset(version, "win-arm64", assets));
+        Assert.Null(Platform.PickAsset(version, "osx-x64", assets));
+    }
+
+    [Fact]
+    public void EveryReleasedBuildHasAName()
+    {
+        foreach (string rid in Platform.ReleasedRids)
+        {
+            Assert.Contains(rid, Platform.RunnableRids(rid));
+        }
+
+        Assert.Contains(Platform.CurrentRid(), Platform.ReleasedRids);
+    }
+
     [Fact]
     public void FindsHashesInSha256Sums()
     {

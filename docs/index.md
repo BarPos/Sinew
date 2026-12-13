@@ -57,7 +57,7 @@ The script asks whether to install Sinew for you alone or for everyone on the co
 | macOS, Linux | `~/.local/bin` | `/usr/local/bin` (uses `sudo`) |
 | Windows | `%LOCALAPPDATA%\Programs\Sinew` | `%ProgramFiles%\Sinew` (asks for administrator) |
 
-To skip the question, pass `--user` or `--system` to `install.sh`, or `-Scope User` or `-Scope Machine` to `install.ps1` (or set `SINEW_INSTALL_SCOPE`). `--version` and `-Version` install a given version instead of the latest. Builds exist for Windows x64, Linux x64 and Arm64, and macOS on Apple silicon; Windows on Arm runs the x64 build.
+To skip the question, pass `--user` or `--system` to `install.sh`, or `-Scope User` or `-Scope Machine` to `install.ps1` (or set `SINEW_INSTALL_SCOPE`). `--version` and `-Version` install a given version instead of the latest. Builds exist for Windows, Linux and macOS, each on x64 (Intel and AMD) and Arm64 (including Apple silicon). The scripts and `sinew update` pick the one that fits your computer.
 
 You can also download the zip for your platform from the [releases page](https://github.com/BarPos/Sinew/releases), unpack it and put `sinew` on your `PATH`. Check it with:
 

@@ -1,6 +1,7 @@
 name: CI
 
-# Builds and tests every push and pull request on Windows, Linux and macOS. Never releases.
+# Builds and tests every push and pull request on Windows, Linux and macOS, on both Intel/AMD and Arm
+# where a release binary is built for it. Never releases.
 
 on:
   push:
@@ -23,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -75,6 +76,49 @@ jobs:
           test "$(head -c 4 out/check.png | tail -c 3)" = "PNG"
           ../publish/sinew run monthly.snw --help
           ../publish/sinew run monthly.snw -- data/sales.csv --since 2026-11-01 --top 3
+
+  aot-platforms:
+    # The same Native AOT build and smoke test as release.yml, for every released platform, so a
+    # platform that stops building shows up on the pull request and not halfway through a release.
+    # Skipped on plain branch pushes. The name has no matrix value in it, so GitHub adds the platform
+    # itself, and the skipped entry reads "Native AOT build" rather than an unfilled template.
+    name: Native AOT build
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: win-arm64
+            os: windows-11-arm
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+          - rid: osx-arm64
+            os: macos-latest
+          - rid: osx-x64
+            os: macos-26-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish
+        run: dotnet publish src/Sinew.Cli --configuration Release --runtime ${{ matrix.rid }} --output publish
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          exe=publish/sinew
+          if [ "${{ runner.os }}" = "Windows" ]; then exe=publish/sinew.exe; fi
+          file "$exe" || true
+          "$exe" --version
+          result=$(echo '0.1 + 0.2 == 0.3' | "$exe" | tr -d '\r')
+          test "$result" = "true"
+          (cd examples && "../$exe" run revenue.snw > /dev/null && grep -q '<svg' out/revenue.svg)
 
   install-scripts:
     name: Install scripts
