@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Sinew.Engine.Charts;
 using Sinew.Engine.Input;
+using Sinew.Engine.Live;
+using Sinew.Engine.Reports;
 using Sinew.Engine.Tables;
 using Sinew.Syntax;
 using Sinew.Types;
@@ -27,6 +29,7 @@ public sealed class Interpreter
         Questions.Register(Root);
         Charts.Charts.Register(Root);
         UnitArithmetic.Register(Root);
+        Describe.Register(Root);
         Globals = new Environment(Root);
         Preview = (value, _) => ValueText.Repr(value);
         Tables = new TableEngine(this);
@@ -93,6 +96,22 @@ public sealed class Interpreter
 
     /// <summary>Output formats that plugins add for save, by file extension without the dot.</summary>
     public Dictionary<string, Action<Value, string, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Databases named in <c>[databases]</c> of sinew.toml: <c>read sql db "…"</c> looks <c>db</c> up here.
+    /// Values are connection strings; <c>${NAME}</c> in them is filled from secrets (.env, environment).
+    /// </summary>
+    public Dictionary<string, string> Databases { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The live session when the program runs under <c>sinew watch</c> or in the REPL: it records watched
+    /// sources and live bindings, and re-runs what depends on them. Null for a plain run, where watch reads
+    /// once and live binds once.
+    /// </summary>
+    public LiveSession? Live { get; set; }
+
+    /// <summary>The parts of the reports being built, innermost last; show and text add to the last one.</summary>
+    private readonly Stack<List<ReportItem>> _reports = new();
 
     /// <summary>The rounding mode of dec(n) without round:, from <c>[numbers] round</c> in sinew.toml.</summary>
     public RoundingMode DefaultRounding { get; set; } = RoundingMode.Nearest;
@@ -163,11 +182,29 @@ public sealed class Interpreter
         Value last = NothingValue.Instance;
         foreach (var statement in statements)
         {
-            last = ExecuteStatement(statement, env);
+            last = Live is { } live && env == Globals
+                ? live.RunTopLevel(statement, () => ExecuteStatement(statement, env))
+                : ExecuteStatement(statement, env);
         }
 
         return last;
     }
+
+    /// <summary>Runs one top-level statement again, for a live refresh: names may be bound again.</summary>
+    internal Value Rerun(Statement statement)
+    {
+        _rebinding = true;
+        try
+        {
+            return ExecuteStatement(statement, Globals);
+        }
+        finally
+        {
+            _rebinding = false;
+        }
+    }
+
+    private bool _rebinding;
 
     private Value ExecuteStatement(Statement statement, Environment env)
     {
@@ -175,6 +212,11 @@ public sealed class Interpreter
         {
             case BindingStatement binding:
             {
+                if (binding.Live && env != Globals)
+                {
+                    throw SinewException.Runtime("live bindings belong at the top level of a program", binding.Span with { Length = 4 }, "move it out of the block or function, or bind it with =");
+                }
+
                 var value = Evaluate(binding.Value, env);
                 if (binding.Type is not null)
                 {
@@ -183,6 +225,61 @@ public sealed class Interpreter
                 }
 
                 Bind(env, binding.Name, binding.NameSpan, value);
+                return NothingValue.Instance;
+            }
+
+            case WatchStatement watch:
+            {
+                if (env != Globals && !_rebinding)
+                {
+                    throw SinewException.Runtime("watch belongs at the top level of a program", watch.Span with { Length = 5 }, "move it out of the block or function");
+                }
+
+                var (table, source) = Watching.Open(this, watch, env);
+                Bind(env, watch.Name, watch.NameSpan, table);
+                Live?.Register(source);
+                return NothingValue.Instance;
+            }
+
+            case TextStatement text:
+            {
+                if (_reports.Count == 0)
+                {
+                    throw SinewException.Runtime(
+                        "text adds a paragraph to a report, and this line is not inside one",
+                        text.Span with { Length = 4 },
+                        "use print(…) to write a line, or put it in report \"Title\" do … end");
+                }
+
+                var value = Evaluate(text.Value, env);
+                RefuseMixedMoney(value, text.Value.Span);
+                _reports.Peek().Add(new TextItem(ValueText.ToText(value)));
+                return NothingValue.Instance;
+            }
+
+            case SectionStatement section:
+            {
+                if (_reports.Count == 0)
+                {
+                    throw SinewException.Runtime(
+                        "a section belongs inside a report",
+                        section.Span with { Length = 7 },
+                        "write: report \"Title\" do section \"Part\" do … end end");
+                }
+
+                string title = ValueText.ToText(Evaluate(section.Title, env));
+                _reports.Push([]);
+                List<ReportItem> items;
+                try
+                {
+                    ExecuteStatements(section.Body.Statements, new Environment(env));
+                }
+                finally
+                {
+                    items = _reports.Pop();
+                }
+
+                _reports.Peek().Add(new SectionItem(title, [.. items]));
                 return NothingValue.Instance;
             }
 
@@ -247,6 +344,32 @@ public sealed class Interpreter
     private NothingValue Show(Expr valueExpr, Expr? representation, Environment env)
     {
         string? label = LabelOf(valueExpr);
+        if (_reports.Count > 0)
+        {
+            // inside a report, show adds the value to the report; it is drawn when the report is shown or saved
+            Value shown;
+            string? named = null;
+            TextSpan? namedSpan = null;
+            if (representation is CallExpr { Callee: NameExpr reportCallee } reportCall)
+            {
+                shown = EvaluatePipe(new PipeExpr(valueExpr.Span.To(reportCall.Span), valueExpr, reportCallee, reportCall.Arguments), env);
+            }
+            else
+            {
+                if (representation is not null and not NameExpr)
+                {
+                    throw SinewException.Runtime("expected a representation such as bars or histogram after 'as'", representation.Span);
+                }
+
+                shown = Shown(Evaluate(valueExpr, env), valueExpr.Span);
+                named = (representation as NameExpr)?.Name;
+                namedSpan = representation?.Span;
+            }
+
+            _reports.Peek().Add(new ShowItem(shown, label, named, namedSpan));
+            return NothingValue.Instance;
+        }
+
         string text;
         if (representation is CallExpr { Callee: NameExpr callee } call)
         {
@@ -304,7 +427,7 @@ public sealed class Interpreter
     private void Bind(Environment env, string name, TextSpan span, Value value)
     {
         RefuseMixedMoney(value, span);
-        if (env.ContainsLocal(name) && !(AllowRebinding && env == Globals))
+        if (env.ContainsLocal(name) && !((AllowRebinding || _rebinding) && env == Globals))
         {
             throw SinewException.Runtime(
                 $"'{name}' is already bound",
@@ -418,6 +541,8 @@ public sealed class Interpreter
                 return EvaluateIf(ifExpr, env);
             case BlockExpr block:
                 return ExecuteStatements(block.Statements, new Environment(env));
+            case ReportExpr report:
+                return Report(report, env);
             default:
                 throw new InvalidOperationException($"Unknown expression {expr.GetType().Name}");
         }
@@ -448,8 +573,35 @@ public sealed class Interpreter
         throw SinewException.Runtime($"unknown name '{name}'", span, Suggestions.DidYouMean(name, env.AllNames()));
     }
 
+    private ReportValue Report(ReportExpr report, Environment env)
+    {
+        string title = ValueText.ToText(Evaluate(report.Title, env));
+        _reports.Push([]);
+        List<ReportItem> items;
+        try
+        {
+            ExecuteStatements(report.Body.Statements, new Environment(env));
+        }
+        finally
+        {
+            items = _reports.Pop();
+        }
+
+        return new ReportValue(title, [.. items], Clock());
+    }
+
     private Value Read(ReadExpr read, Environment env)
     {
+        if (read.Format == "xlsx")
+        {
+            return ReadXlsx(read, env);
+        }
+
+        if (read.Format == "sql")
+        {
+            return ReadSql(read, env);
+        }
+
         if (read.Format != "csv" && Readers.TryGetValue(read.Format, out var reader))
         {
             if (read.Source is null)
@@ -481,7 +633,6 @@ public sealed class Interpreter
         {
             string when = read.Format switch
             {
-                "xlsx" or "sql" => "arrives in milestone 6",
                 "parquet" => "arrives in version 2",
                 "json" => "is planned for a later milestone",
                 _ => Readers.Count == 0
@@ -523,6 +674,205 @@ public sealed class Interpreter
         source.ReadAt = Clock();
         _ = source.Schema; // detect and report the file's shape now, before anything else runs
         return new TableValue(new ScanNode(read.Span, source), Tables);
+    }
+
+    /// <summary><c>read xlsx "book.xlsx" [sheet "March"] [range "B3:F40"]</c>, or the same with { sheet:, range: }.</summary>
+    private TableValue ReadXlsx(ReadExpr read, Environment env)
+    {
+        if (read.Source is null)
+        {
+            throw SinewException.Runtime("read xlsx needs a file name", read.Span, "write: read xlsx \"sales.xlsx\" sheet \"March\"");
+        }
+
+        var pathValue = Evaluate(read.Source, env);
+        if (pathValue is not TextValue path)
+        {
+            throw SinewException.Runtime($"read xlsx needs a file name, got a {pathValue.TypeName}", read.Source.Span);
+        }
+
+        string? sheet = read.Sheet is null ? null : RequireText(Evaluate(read.Sheet, env), read.Sheet.Span, "sheet");
+        string? range = read.Range is null ? null : RequireText(Evaluate(read.Range, env), read.Range.Span, "range");
+        if (read.Options is not null)
+        {
+            if (Evaluate(read.Options, env) is not RecordValue options)
+            {
+                throw SinewException.Runtime("the options after 'with' must be a record, as in with { sheet: \"March\" }", read.Options.Span);
+            }
+
+            foreach (var (key, field) in options.Fields)
+            {
+                switch (key)
+                {
+                    case "sheet":
+                        sheet = RequireText(field, read.Options.Span, "sheet");
+                        break;
+                    case "range":
+                        range = RequireText(field, read.Options.Span, "range");
+                        break;
+                    default:
+                        throw SinewException.Runtime($"read xlsx has no option '{key}'", read.Options.Span,
+                            Suggestions.DidYouMean(key, ["sheet", "range"]) ?? "options: sheet, range");
+                }
+            }
+        }
+
+        string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
+        if (!File.Exists(full))
+        {
+            throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
+        }
+
+        return ReadXlsxFile(full, sheet, range, read.Types, read.Span);
+    }
+
+    internal TableValue ReadXlsxFile(string full, string? sheet, string? range, IReadOnlyList<ColumnTypeDecl> types, TextSpan span)
+    {
+        var result = XlsxSource.Read(full, Path.GetFileName(full), sheet, range, Clock(), span);
+        Tables.Notes.WriteLine($"note: read {Path.GetFileName(full)} sheet \"{result.Name}\" {result.Range}: {Schema.Plural(result.Info.Rows, "row")}, {Schema.Plural(result.Names.Count, "column")}");
+        var sheetData = Declare(result.Names, result.Columns, types);
+        var node = new DataNode(span, TableData.FromColumns(result.Names, sheetData, [result.Info.Name])) { Origins = [result.Info] };
+        return new TableValue(node, Tables);
+    }
+
+    /// <summary><c>as { col: type }</c> after a reader that does not take types while reading: each value is converted.</summary>
+    private IReadOnlyList<Value[]> Declare(IReadOnlyList<string> names, IReadOnlyList<Value[]> columns, IReadOnlyList<ColumnTypeDecl> types)
+    {
+        if (types.Count == 0)
+        {
+            return columns;
+        }
+
+        var result = columns.ToList();
+        foreach (var declared in types)
+        {
+            int index = names.ToList().IndexOf(declared.Name);
+            if (index < 0)
+            {
+                throw SinewException.Runtime($"there is no column '{declared.Name}' to declare", declared.Span,
+                    Suggestions.DidYouMean(declared.Name, names) ?? "columns: " + string.Join(", ", names));
+            }
+
+            var type = ResolveType(declared.Type);
+            result[index] = [.. columns[index].Select(v => v is MissingValue ? v : Coerce(v, type, declared.Span, $"column '{declared.Name}'"))];
+        }
+
+        return result;
+    }
+
+    private static string RequireText(Value value, TextSpan span, string what)
+        => value is TextValue t ? t.Value : throw SinewException.Runtime($"{what} must be text, got a {value.TypeName}", span);
+
+    /// <summary>
+    /// <c>read sql db "select …" [with { name: value }]</c>. The database is a name from [databases] in
+    /// sinew.toml, a secret, or the path of a SQLite file. Options after with are query parameters (@name).
+    /// </summary>
+    private TableValue ReadSql(ReadExpr read, Environment env)
+    {
+        var (connection, label) = SqlConnection(read.Source!, env);
+        var queryValue = Evaluate(read.Query!, env);
+        if (queryValue is not TextValue query)
+        {
+            throw SinewException.Runtime($"the query must be text, got a {queryValue.TypeName}", read.Query!.Span);
+        }
+
+        RecordValue? parameters = null;
+        if (read.Options is not null)
+        {
+            parameters = Evaluate(read.Options, env) as RecordValue
+                ?? throw SinewException.Runtime("the parameters after 'with' must be a record, as in with { since: 2026-11-01 }", read.Options.Span);
+        }
+
+        string oneLine = string.Join(' ', query.Value.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        string name = $"{label}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
+        var node = SqlSource.Read(connection, name, query.Value, parameters, Clock(), read.Span);
+        var data = node.Result!;
+        Tables.Notes.WriteLine($"note: read {label}: {Schema.Plural(data.RowCount, "row")}, {Schema.Plural(data.Schema.Count, "column")}");
+        if (read.Types.Count > 0)
+        {
+            var names = data.Schema.Names.ToList();
+            var columns = Declare(names, [.. Enumerable.Range(0, names.Count).Select(data.Column)], read.Types);
+            node = new DataNode(read.Span, TableData.FromColumns(names, columns, data.Sources)) { Origins = node.Origins };
+        }
+
+        return new TableValue(node, Tables);
+    }
+
+    private (SqlSource.Connection Connection, string Label) SqlConnection(Expr source, Environment env)
+    {
+        if (source is NameExpr name && !env.TryGet(name.Name, out _))
+        {
+            if (!Databases.TryGetValue(name.Name, out var template))
+            {
+                throw SinewException.Runtime(
+                    $"unknown database '{name.Name}'",
+                    name.Span,
+                    Databases.Count > 0
+                        ? Suggestions.DidYouMean(name.Name, Databases.Keys) ?? "databases in sinew.toml: " + string.Join(", ", Databases.Keys)
+                        : $"name it in sinew.toml: [databases] {name.Name} = \"${{DB_URL}}\", with DB_URL in .env");
+            }
+
+            string expanded = ExpandSecrets(template, name.Span);
+            return (SqlSource.Parse(expanded, Tables.BaseDirectory, name.Span), name.Name);
+        }
+
+        var value = Evaluate(source, env);
+        switch (value)
+        {
+            case SecretValue secret:
+                return (SqlSource.Parse(secret.Secret, Tables.BaseDirectory, source.Span), $"secret {secret.Name}");
+            case TextValue text:
+                if (SqlSource.HoldsPassword(text.Value))
+                {
+                    throw SinewException.Runtime(
+                        "a password must not be written in the script",
+                        source.Span,
+                        "put the connection in .env and use secret(\"DB_URL\"), or name it in sinew.toml under [databases]");
+                }
+
+                var connection = SqlSource.Parse(text.Value, Tables.BaseDirectory, source.Span);
+                string label = connection.Provider == SqlSource.Provider.Sqlite && !text.Value.Contains('=', StringComparison.Ordinal)
+                    ? Path.GetFileName(text.Value.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text.Value[7..] : text.Value)
+                    : "database";
+                return (connection, label);
+            default:
+                throw SinewException.Runtime(
+                    $"read sql needs a database, got a {value.TypeName}",
+                    source.Span,
+                    "a name from [databases] in sinew.toml, secret(\"DB_URL\"), or \"sqlite:file.db\"");
+        }
+    }
+
+    /// <summary>Fills <c>${NAME}</c> in a connection string from secrets; a missing one is an error.</summary>
+    private string ExpandSecrets(string template, TextSpan span)
+    {
+        var sb = new System.Text.StringBuilder();
+        int i = 0;
+        while (i < template.Length)
+        {
+            int open = template.IndexOf("${", i, StringComparison.Ordinal);
+            if (open < 0)
+            {
+                sb.Append(template, i, template.Length - i);
+                break;
+            }
+
+            int close = template.IndexOf('}', open);
+            if (close < 0)
+            {
+                throw SinewException.Runtime("a ${ in the database connection has no closing }", span);
+            }
+
+            sb.Append(template, i, open - i);
+            string key = template[(open + 2)..close];
+            string? secret = Secrets(key) ?? throw SinewException.Runtime(
+                $"secret {key} is not set",
+                span,
+                $"add {key}=… to .env, or set the environment variable");
+            sb.Append(secret);
+            i = close + 1;
+        }
+
+        return sb.ToString();
     }
 
     internal static CsvOptions CsvOptionsFrom(Value? value, TextSpan span)

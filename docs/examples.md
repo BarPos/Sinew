@@ -374,6 +374,51 @@ why paid_monthly[1]
 
 See the [cleaning tutorial](tutorials/clean-data.md) for more.
 
+## Other sources
+
+### A sheet of an Excel workbook
+
+```sinew
+plan = read xlsx "data/clinic.xlsx" sheet "March" range "B3:F7"
+show plan | select date, clinic, visits as table
+```
+
+### A query on a SQLite file
+
+```sinew
+show read sql "sqlite:data/clinic.db" "select clinic, count(*) as days from visits group by clinic" as table
+```
+
+### A PostgreSQL query with the password in .env
+
+<!-- no-run -->
+```sinew
+# sinew.toml: [databases] clinic = "postgres://reports:${CLINIC_PASSWORD}@db.example.com/clinic"
+visits = read sql clinic "select * from visits where day >= @since" with { since: @2026-11-01 }
+```
+
+## Reports and live data
+
+### A report with a sentence written from the data
+
+```sinew
+by_day = read sql "data/clinic.db" "select day, sum(revenue) as revenue from visits group by day"
+report "Revenue by day" do
+  text describe(by_day.revenue, by: day)
+  show chart(by_day, x: day, y: revenue) + bars()
+end | save "out/revenue.html"
+```
+
+### A table that follows a folder of files
+
+```sinew
+watch "data/logs/*.csv" as logs
+live errors = logs | where level == "ERROR" | group by message | summarize n = count()
+show errors as table
+```
+
+Run it with `sinew watch` to redraw whenever a file in `data/logs` changes. See [live data](reference/live.md).
+
 ## Your own verbs
 
 ### A reusable step

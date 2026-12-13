@@ -16,13 +16,6 @@ public sealed class Parser
     private const int UnaryPower = 70;
     private const int PostfixPower = 80;
 
-    private static readonly Dictionary<TokenKind, (string Feature, int Milestone)> PlannedKeywords = new()
-    {
-        [TokenKind.Live] = ("live bindings", 6),
-        [TokenKind.Watch] = ("watch", 6),
-        [TokenKind.Report] = ("reports", 6),
-    };
-
     private readonly SourceText _source;
     private readonly IReadOnlyList<Token> _tokens;
     private int _pos;
@@ -123,14 +116,6 @@ public sealed class Parser
     private Statement ParseStatement()
     {
         var token = Current;
-        if (PlannedKeywords.TryGetValue(token.Kind, out var planned))
-        {
-            throw SinewException.Syntax(
-                $"{planned.Feature} are not available yet",
-                token.Span,
-                $"'{token.Text}' arrives in milestone {planned.Milestone}");
-        }
-
         switch (token.Kind)
         {
             case TokenKind.Args when Peek(1).Kind == TokenKind.Do:
@@ -153,6 +138,39 @@ public sealed class Parser
 
             case TokenKind.Identifier when Peek(1).Kind is TokenKind.Equal or TokenKind.Colon:
                 return ParseBinding();
+            case TokenKind.Live:
+            {
+                Advance();
+                if (!(Check(TokenKind.Identifier) && Peek(1).Kind is TokenKind.Equal or TokenKind.Colon))
+                {
+                    throw Unexpected("a name and '=' after live", "write: live errors = logs | where level == \"ERROR\"");
+                }
+
+                var binding = ParseBinding();
+                return binding with { Span = token.Span.To(binding.Span), Live = true };
+            }
+
+            case TokenKind.Watch:
+                return ParseWatch();
+            case TokenKind.Identifier when token.Text == "text" && StartsTextItem(Peek(1).Kind):
+            {
+                Advance();
+                var value = ParseExpression();
+                return new TextStatement(token.Span.To(value.Span), value);
+            }
+
+            case TokenKind.Identifier when token.Text == "section" && Peek(1).Kind is TokenKind.String or TokenKind.Identifier or TokenKind.Dollar:
+            {
+                Advance();
+                var title = ParseExpression(PipePower + 1);
+                if (!Check(TokenKind.Do))
+                {
+                    throw Unexpected("'do' after the section title", "write: section \"By region\" do … end");
+                }
+
+                var body = ParseBlock();
+                return new SectionStatement(token.Span.To(body.Span), title, body);
+            }
             default:
             {
                 var expr = ParseExpression();
@@ -167,6 +185,51 @@ public sealed class Parser
                 return new ExpressionStatement(expr.Span, expr);
             }
         }
+    }
+
+    /// <summary>A word that can start the value of <c>text …</c>; <c>text(x)</c> stays a call of text().</summary>
+    private static bool StartsTextItem(TokenKind kind) => kind is
+        TokenKind.String or TokenKind.Identifier or TokenKind.Dollar or TokenKind.Number or TokenKind.If;
+
+    /// <summary>
+    /// <c>watch "logs/*.csv" as logs</c>, <c>watch read csv "a.csv" with { sep: ";" } as a</c>, or
+    /// <c>watch sql db "select …" as visits every 5 min</c>.
+    /// </summary>
+    private WatchStatement ParseWatch()
+    {
+        var watchToken = Advance();
+        Expr source;
+        if (Check(TokenKind.Identifier) && Current.Text == "read" && Peek(1).Kind == TokenKind.Identifier)
+        {
+            source = ParseRead();
+        }
+        else if (Check(TokenKind.Identifier) && Current.Text is "sql" or "csv" or "xlsx" && Peek(1).Kind is not (TokenKind.As or TokenKind.Newline or TokenKind.EndOfFile))
+        {
+            _pos--; // ParseRead skips the word before the format
+            source = ParseRead();
+        }
+        else
+        {
+            source = ParseExpression(PipePower + 1);
+        }
+
+        if (!Check(TokenKind.As))
+        {
+            throw Unexpected("'as' and a name after the source", "write: watch \"logs/*.csv\" as logs");
+        }
+
+        Advance();
+        var nameToken = Expect(TokenKind.Identifier, "a name for the watched table");
+        var end = nameToken.Span;
+        Expr? every = null;
+        if (Check(TokenKind.Identifier) && Current.Text == "every")
+        {
+            Advance();
+            every = ParseExpression(PipePower + 1);
+            end = every.Span;
+        }
+
+        return new WatchStatement(watchToken.Span.To(end), source, Name(nameToken), nameToken.Span, every);
     }
 
     /// <summary>
@@ -759,6 +822,19 @@ public sealed class Parser
                 return ParseIf();
             case TokenKind.Do:
                 return ParseBlock();
+            case TokenKind.Report:
+            {
+                Advance();
+                var title = ParseExpression(PipePower + 1);
+                if (!Check(TokenKind.Do))
+                {
+                    throw Unexpected("'do' after the report title", "write: report \"Revenue, November\" do … end");
+                }
+
+                var body = ParseBlock();
+                return new ReportExpr(token.Span.To(body.Span), title, body);
+            }
+
             default:
                 throw Unexpected("a value or expression");
         }
@@ -1129,12 +1205,40 @@ public sealed class Parser
             end = source.Span;
         }
 
+        Expr? query = null, sheet = null, range = null;
+        if (format == "sql")
+        {
+            if (source is null || Check(TokenKind.Newline) || Check(TokenKind.EndOfFile))
+            {
+                throw Unexpected("a database and a query", "write: read sql db \"select * from visits\"");
+            }
+
+            query = ParseExpression(PipePower + 1);
+            end = query.Span;
+        }
+
         var types = new List<ColumnTypeDecl>();
         Expr? options = null;
         while (true)
         {
-            if (Match(TokenKind.As))
+            if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
             {
+                bool isSheet = Advance().Text == "sheet";
+                var clause = ParseExpression(PipePower + 1);
+                if (isSheet)
+                {
+                    sheet = clause;
+                }
+                else
+                {
+                    range = clause;
+                }
+
+                end = clause.Span;
+            }
+            else if (Check(TokenKind.As) && !WatchNameAhead())
+            {
+                Advance();
                 Expect(TokenKind.LBrace, "'{' with column types, as in as { amount: dec(2) }");
                 while (!Check(TokenKind.RBrace))
                 {
@@ -1162,8 +1266,18 @@ public sealed class Parser
             }
         }
 
-        return new ReadExpr(readToken.Span.To(end), format, formatToken.Span, source, types, options);
+        return new ReadExpr(readToken.Span.To(end), format, formatToken.Span, source, types, options)
+        {
+            Query = query,
+            Sheet = sheet,
+            Range = range,
+        };
     }
+
+    /// <summary><c>as visits</c> at the end of a watch line names the table; <c>as { … }</c> declares column types.</summary>
+    private bool WatchNameAhead() =>
+        Peek(1).Kind == TokenKind.Identifier &&
+        (Peek(2).Kind is TokenKind.Newline or TokenKind.EndOfFile or TokenKind.End || (Peek(2).Kind == TokenKind.Identifier && Peek(2).Text == "every"));
 
     private ListExpr ParseList()
     {

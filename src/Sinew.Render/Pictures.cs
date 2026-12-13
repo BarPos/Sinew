@@ -31,8 +31,16 @@ public sealed class Pictures : IPictures
     /// <summary>Use ANSI colours in terminal charts.</summary>
     public bool Color { get; init; }
 
+    /// <summary>The Sinew version written in the footer of HTML reports, such as 2026.12.13.4.</summary>
+    public string? Generator { get; init; }
+
     public string Show(Value value, string? label, string? representation, TextSpan? representationSpan)
     {
+        if (value is Engine.Reports.ReportValue report)
+        {
+            return ReportRenderer.Terminal(report, this, Width);
+        }
+
         var chosen = representation is null
             ? ShowRules.Pick(value, label, _interpreter.Tables)
             : ShowRules.Named(value, representation, label, _interpreter.Tables, representationSpan);
@@ -68,6 +76,27 @@ public sealed class Pictures : IPictures
             Directory.CreateDirectory(folder);
         }
 
+        if (value is Engine.Reports.ReportValue report)
+        {
+            switch (extension)
+            {
+                case ".html":
+                    File.WriteAllText(fullPath, ReportRenderer.Html(report, _interpreter.Tables, Generator));
+                    return $"saved {displayPath} (report \"{report.Title}\")";
+                case ".md":
+                {
+                    var pictures = new List<string>();
+                    File.WriteAllText(fullPath, ReportRenderer.Markdown(report, _interpreter.Tables, fullPath, pictures));
+                    return pictures.Count == 0
+                        ? $"saved {displayPath} (report \"{report.Title}\")"
+                        : $"saved {displayPath} (report \"{report.Title}\", with {string.Join(", ", pictures)})";
+                }
+
+                default:
+                    throw SinewException.Runtime($"a report can be saved as .html or .md, not {extension}", pathSpan, "write: | save \"out/report.html\"");
+            }
+        }
+
         if (extension is ".csv" or ".md")
         {
             var table = value as TableValue ?? throw SinewException.Runtime(
@@ -92,7 +121,7 @@ public sealed class Pictures : IPictures
         {
             if (value is TableValue table && extension == ".html")
             {
-                File.WriteAllText(fullPath, Html.Page(null, table.Data, displayPath));
+                File.WriteAllText(fullPath, Html.Page(null, table.Data, displayPath, SourceInfo.Collect(value), _interpreter.Clock()));
                 return $"saved {displayPath} (a table of {Schema.Plural(table.Data.RowCount, "row")})";
             }
 
@@ -112,7 +141,7 @@ public sealed class Pictures : IPictures
                 File.WriteAllBytes(fullPath, PngWriter.Write(scene));
                 break;
             default:
-                File.WriteAllText(fullPath, Html.Page(scene, picture.Table.Data, displayPath));
+                File.WriteAllText(fullPath, Html.Page(scene, picture.Table.Data, displayPath, SourceInfo.Collect(value), _interpreter.Clock()));
                 break;
         }
 
@@ -195,19 +224,46 @@ public sealed class Pictures : IPictures
     private static string CsvField(string text)
         => text.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
 
-    /// <summary>One self-contained HTML page: the chart (with hover values) and its data as a table.</summary>
-    private static class Html
+    /// <summary>Self-contained HTML: a chart (with hover values) and its data, or a report; both end with their sources.</summary>
+    internal static class Html
     {
-        public static string Page(Scene? scene, TableData data, string name)
+        public static string Page(Scene? scene, TableData data, string name, IReadOnlyList<SourceInfo> sources, DateTime created)
         {
             string title = scene?.Title ?? Path.GetFileNameWithoutExtension(name);
             var sb = new StringBuilder();
+            Head(sb, title);
+            if (scene is not null)
+            {
+                sb.Append("<figure>\n").Append(SvgWriter.Write(scene, standalone: false)).Append("</figure>\n");
+                sb.Append("<details>\n<summary>Data</summary>\n");
+            }
+
+            Table(sb, data, int.MaxValue);
+            if (scene is not null)
+            {
+                sb.Append("</details>\n");
+            }
+
+            Footer(sb, sources, created, null);
+            sb.Append("</body>\n</html>\n");
+            return sb.ToString();
+        }
+
+        public static void Head(StringBuilder sb, string title)
+        {
             sb.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
             sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
             sb.Append("<title>").Append(SvgWriter.Escape(title)).Append("</title>\n");
             sb.Append("""
                 <style>
-                  body { margin: 0; padding: 24px; background: #f9f9f9; color: #191919; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+                  body { margin: 0; padding: 24px; background: #f9f9f9; color: #191919; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+                  main { max-width: 880px; }
+                  h1 { font-size: 28px; margin: 0 0 16px; }
+                  h2 { font-size: 21px; margin: 32px 0 8px; }
+                  h3, h4 { font-size: 16px; margin: 24px 0 8px; }
+                  h4.label { color: #666666; font-weight: 600; }
+                  p { max-width: 70ch; }
+                  p.big { font-size: 32px; font-weight: 600; margin: 8px 0; font-variant-numeric: tabular-nums; }
                   figure { margin: 0 0 16px; display: inline-block; background: #ffffff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(11,11,11,0.10); overflow: hidden; }
                   svg { display: block; max-width: 100%; height: auto; }
                   details { margin-top: 8px; }
@@ -215,17 +271,19 @@ public sealed class Pictures : IPictures
                   table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; background: #ffffff; }
                   th, td { padding: 4px 10px; border-bottom: 1px solid #e7e7e7; text-align: left; }
                   td.n { text-align: right; }
-                  footer { margin-top: 16px; color: #666666; font-size: 12px; }
+                  .more { color: #666666; font-size: 13px; }
+                  footer { margin-top: 32px; padding-top: 8px; border-top: 1px solid #e7e7e7; color: #666666; font-size: 12px; }
+                  footer table { background: transparent; margin: 4px 0 8px; }
+                  footer th, footer td { padding: 2px 12px 2px 0; border: 0; }
+                  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
                 </style>
 
                 """);
             sb.Append("</head>\n<body>\n");
-            if (scene is not null)
-            {
-                sb.Append("<figure>\n").Append(SvgWriter.Write(scene, standalone: false)).Append("</figure>\n");
-                sb.Append("<details>\n<summary>Data</summary>\n");
-            }
+        }
 
+        public static void Table(StringBuilder sb, TableData data, int maxRows)
+        {
             sb.Append("<table>\n<thead><tr>");
             foreach (string column in data.Schema.Names)
             {
@@ -233,7 +291,8 @@ public sealed class Pictures : IPictures
             }
 
             sb.Append("</tr></thead>\n<tbody>\n");
-            for (int r = 0; r < data.RowCount; r++)
+            int rows = Math.Min(data.RowCount, maxRows);
+            for (int r = 0; r < rows; r++)
             {
                 sb.Append("<tr>");
                 for (int c = 0; c < data.Schema.Count; c++)
@@ -246,18 +305,33 @@ public sealed class Pictures : IPictures
             }
 
             sb.Append("</tbody>\n</table>\n");
-            if (scene is not null)
+            if (data.RowCount > rows)
             {
-                sb.Append("</details>\n");
+                sb.Append("<p class=\"more\">First ").Append(rows.ToString(CultureInfo.InvariantCulture)).Append(" of ")
+                  .Append(Schema.Plural(data.RowCount, "row")).Append(".</p>\n");
+            }
+        }
+
+        /// <summary>The sources footer: every file or query the page was drawn from, with its SHA-256 and read time.</summary>
+        public static void Footer(StringBuilder sb, IReadOnlyList<SourceInfo> sources, DateTime created, string? generator)
+        {
+            sb.Append("<footer>\n");
+            if (sources.Count > 0)
+            {
+                sb.Append("Sources\n<table>\n<thead><tr><th>Source</th><th>SHA-256</th><th>Read</th><th>Rows</th></tr></thead>\n<tbody>\n");
+                foreach (var source in sources)
+                {
+                    sb.Append("<tr><td>").Append(SvgWriter.Escape(source.Name)).Append("</td><td><code title=\"").Append(source.Sha256).Append("\">")
+                      .Append(source.Sha256[..12]).Append("…</code></td><td>")
+                      .Append(source.ReadAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append("</td><td class=\"n\">")
+                      .Append(source.Rows.ToString(CultureInfo.InvariantCulture)).Append("</td></tr>\n");
+                }
+
+                sb.Append("</tbody>\n</table>\n");
             }
 
-            if (!data.Sources.IsDefaultOrEmpty)
-            {
-                sb.Append("<footer>Sources: ").Append(SvgWriter.Escape(string.Join(", ", data.Sources))).Append("</footer>\n");
-            }
-
-            sb.Append("</body>\n</html>\n");
-            return sb.ToString();
+            sb.Append("Made with Sinew").Append(generator is null ? "" : " " + SvgWriter.Escape(generator)).Append(" on ")
+              .Append(created.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(".\n</footer>\n");
         }
     }
 

@@ -6,3 +6,5 @@ tests/golden/cases/data/prices-1250.csv -text
 *.svg text eol=lf
 *.ttf binary
 *.png binary
+*.xlsx binary
+*.db binary

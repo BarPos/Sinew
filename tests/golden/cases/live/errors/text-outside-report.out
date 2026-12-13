@@ -1,0 +1,5 @@
+error: text adds a paragraph to a report, and this line is not inside one
+ --> live/errors/text-outside-report.snw:1:1
+  |
+1 | text "hello"
+  | ^^^^ use print(…) to write a line, or put it in report "Title" do … end

@@ -28,13 +28,11 @@ sales
 | If you want to | Read |
 | --- | --- |
 | try Sinew in five minutes | [Getting started](getting-started.md) |
-| build something real, step by step | the [tutorials](tutorials/index.md): a monthly report, money in several currencies, cleaning messy data, scripts and tests |
+| build something real, step by step | the [tutorials](tutorials/index.md): a monthly report, money in several currencies, cleaning messy data, scripts and tests, a live dashboard |
 | copy a solution to a common task | the [examples](examples.md): top N, shares, running totals, pivots, dates, charts and more |
 | look up a verb, function or command | the [reference](reference/index.md) |
 
 Press `/` or use the search box at the top of any page to search the whole site.
-
-Sinew is young: reports, packages and live bindings arrive in later releases. Units, checks and tests are here.
 
 ## Install
 

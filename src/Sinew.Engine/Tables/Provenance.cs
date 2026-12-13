@@ -54,6 +54,22 @@ public static class Provenance
             case ScanNode scan:
                 lines.Add(indent + Source(scan.Source, scan.Result?.RowCount));
                 return;
+            case DataNode { Origins.Count: > 0 } data:
+                if (data.Origins.Count == 1)
+                {
+                    lines.Add(indent + data.Origins[0].Describe(data.Result!.RowCount));
+                }
+                else
+                {
+                    foreach (var origin in data.Origins)
+                    {
+                        lines.Add(indent + origin.Describe());
+                    }
+
+                    lines.Add($"{indent}  → {Pad($"together ({data.Origins.Count} sources)")}{Rows(data.Result!.RowCount)}");
+                }
+
+                return;
             case DataNode data:
                 lines.Add(indent + (data.Source is { } source
                     ? Source(source, data.Result!.RowCount)
@@ -100,8 +116,7 @@ public static class Provenance
 
     private static string Pad(string text) => text.Length >= 36 ? text + "   " : text.PadRight(39);
 
-    private static string Source(CsvSource source, int? rows)
-        => $"{source.Name}  (sha256 {source.Sha256[..12]}…, read {source.ReadAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}, {Rows(rows ?? source.Lines.Count)})";
+    private static string Source(CsvSource source, int? rows) => SourceInfo.Of(source).Describe(rows);
 
     private static string Rows(int count) => Plural(count, "row");
 

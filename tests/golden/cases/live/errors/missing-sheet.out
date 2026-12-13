@@ -1,0 +1,5 @@
+error: clinic.xlsx has no sheet 'Marhc'
+ --> live/errors/missing-sheet.snw:1:5
+  |
+1 | t = read xlsx "../data/clinic.xlsx" sheet "Marhc"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ did you mean 'March'?

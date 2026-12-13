@@ -14,5 +14,6 @@ Each tutorial builds one real thing from start to finish, explaining every step.
 | [Money in several currencies](currencies.md) | units, currencies, exchange rates, and how Sinew stops you mixing them |
 | [Cleaning messy data](clean-data.md) | missing values, duplicates, `fill`, `skip na`, `expect`, `warn`, `explain` and `why` |
 | [A script with arguments and tests](scripts-and-tests.md) | `args` blocks, `--help`, questions, and `sinew test` |
+| [A live dashboard](live-dashboard.md) | `watch`, `live`, `read sql`, `read xlsx`, reports with `describe`, and `sinew watch` |
 
 Start with the first one if you are new to Sinew; the others can be read in any order.

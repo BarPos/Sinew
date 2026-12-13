@@ -1,0 +1,16 @@
+# A report: paragraphs, pictures and sections, saved as one HTML page with a sources footer
+visits = read xlsx "data/clinic.xlsx" sheet "March" range "B3:F7"
+daily = visits | group by date, clinic | summarize revenue = sum(revenue)
+
+r = report "Clinic revenue, March 2026" do
+  text describe(daily.revenue, by: date)
+  show chart(daily, x: date, y: revenue) + bars(color: clinic)
+  section "By clinic" do
+    text "Revenue per clinic and day."
+    show daily as table
+  end
+end
+
+show r
+r | save "out/march.html"
+r | save "out/march.md"

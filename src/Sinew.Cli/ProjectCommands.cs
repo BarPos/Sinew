@@ -274,6 +274,25 @@ internal static class ProjectCommands
             }
         }
 
+        // [databases] entries fill ${NAME} from secrets
+        foreach (var (database, connection) in workspace?.Settings.Databases ?? [])
+        {
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(connection, @"\$\{([^}]+)\}"))
+            {
+                string name = match.Groups[1].Value;
+                if (!used.TryGetValue(name, out var files))
+                {
+                    used[name] = files = [];
+                }
+
+                string where = $"[databases] {database}";
+                if (!files.Contains(where))
+                {
+                    files.Add(where);
+                }
+            }
+        }
+
         if (used.Count == 0)
         {
             Console.WriteLine("The code uses no secrets.");

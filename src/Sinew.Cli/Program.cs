@@ -6,11 +6,6 @@ namespace Sinew.Cli;
 
 public static class Program
 {
-    private static readonly Dictionary<string, int> PlannedCommands = new(StringComparer.Ordinal)
-    {
-        ["watch"] = 6,
-    };
-
     public static int Main(string[] args)
     {
         try
@@ -54,6 +49,8 @@ public static class Program
                 return Repl.Run();
             case "run":
                 return RunCommand(rest);
+            case "watch":
+                return RunCommand(rest, watch: true);
             case "check":
                 return CheckCommand(rest);
             case "test":
@@ -80,11 +77,6 @@ public static class Program
                 return ProjectCommands.Build(rest);
         }
 
-        if (PlannedCommands.TryGetValue(command, out int milestone))
-        {
-            return Fail($"'sinew {command}' is planned for milestone {milestone} and is not available yet", 2);
-        }
-
         if (command.EndsWith(".snw", StringComparison.OrdinalIgnoreCase))
         {
             return RunCommand(args);
@@ -106,8 +98,9 @@ public static class Program
     /// sinew run [--no-input] [file] [--help] [-- script arguments]. Everything after -- goes to the
     /// script; --help after the file prints the help generated from the script's args block.
     /// </summary>
-    private static int RunCommand(string[] args)
+    private static int RunCommand(string[] args, bool watch = false)
     {
+        string verb = watch ? "watch" : "run";
         int separator = Array.IndexOf(args, "--");
         string[] own = separator < 0 ? args : args[..separator];
         var scriptArguments = new List<string>(separator < 0 ? [] : args[(separator + 1)..]);
@@ -135,23 +128,28 @@ public static class Program
                     scriptArguments.Insert(0, "--help");
                     break;
                 case "--help" or "-h":
-                    Console.WriteLine("""
-                        Usage: sinew run [--no-input] [--env name] [file.snw] [--help] [-- arguments for the script]
+                    Console.WriteLine($"""
+                        Usage: sinew {verb} [--no-input] [--env name] [file.snw] [--help] [-- arguments for the script]
 
                           --no-input   never ask questions; ask and choose use their defaults
                           --env name   also read secrets from .env.<name>, such as .env.prod
                           --help       after a file: show the arguments the script takes
-                        """);
+                        """ + (watch ? """
+
+                        sinew watch runs the file, then keeps it running: when a file or query named by
+                        watch changes, it reads it again, recomputes the live bindings that use it and
+                        redraws. Questions are asked once, before the first run. Ctrl+C stops.
+                        """ : ""));
                     return 0;
                 default:
                     if (arg.StartsWith('-'))
                     {
-                        return Fail($"unknown option '{arg}' for sinew run; arguments for the script go after --", 2);
+                        return Fail($"unknown option '{arg}' for sinew {verb}; arguments for the script go after --", 2);
                     }
 
                     if (file is not null)
                     {
-                        return Fail($"'{arg}' looks like an argument for the script; put it after --: sinew run {file} -- {arg}", 2);
+                        return Fail($"'{arg}' looks like an argument for the script; put it after --: sinew {verb} {file} -- {arg}", 2);
                     }
 
                     file = arg;
@@ -205,7 +203,13 @@ public static class Program
             Console.Error.WriteLine("warning: " + warning);
         }
 
-        var result = engine.RunFile(file, Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/'));
+        string display = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/');
+        if (watch)
+        {
+            return WatchCommand.Run(engine, file, display);
+        }
+
+        var result = engine.RunFile(file, display);
         if (result.Error is { } error)
         {
             Console.Out.Flush();
@@ -333,6 +337,7 @@ public static class Program
               sinew repl                    open the REPL
               sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
               sinew run file.snw --help     show the arguments a script takes
+              sinew watch [file.snw]        run, then redraw whenever a watched file or query changes
               sinew check [file.snw]...     check syntax, types and units without reading data
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
@@ -352,7 +357,6 @@ public static class Program
               sinew --version               print the version
               sinew --help                  print this help
 
-            Planned: watch (milestone 6).
             Sinew checks for a new release once a day; set SINEW_NO_UPDATE_CHECK=1 to turn that off.
             Docs: https://barpos.github.io/Sinew
             """);

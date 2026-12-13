@@ -113,6 +113,9 @@ public sealed class DataNode : PlanNode
     /// <summary>The reader the rows came from, such as stdin, when there is one.</summary>
     public CsvSource? Source { get; init; }
 
+    /// <summary>The files or queries the rows came from (an Excel sheet, a database query, several watched files).</summary>
+    public IReadOnlyList<SourceInfo> Origins { get; init; } = [];
+
     protected override Schema ComputeSchema() => Result!.Schema;
 
     public override PlanNode WithInputs(IReadOnlyList<PlanNode> inputs) => this;

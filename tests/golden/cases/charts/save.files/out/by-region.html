@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bars chart</title>
 <style>
-  body { margin: 0; padding: 24px; background: #f9f9f9; color: #191919; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; padding: 24px; background: #f9f9f9; color: #191919; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+  main { max-width: 880px; }
+  h1 { font-size: 28px; margin: 0 0 16px; }
+  h2 { font-size: 21px; margin: 32px 0 8px; }
+  h3, h4 { font-size: 16px; margin: 24px 0 8px; }
+  h4.label { color: #666666; font-weight: 600; }
+  p { max-width: 70ch; }
+  p.big { font-size: 32px; font-weight: 600; margin: 8px 0; font-variant-numeric: tabular-nums; }
   figure { margin: 0 0 16px; display: inline-block; background: #ffffff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(11,11,11,0.10); overflow: hidden; }
   svg { display: block; max-width: 100%; height: auto; }
   details { margin-top: 8px; }
@@ -13,7 +20,11 @@
   table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; background: #ffffff; }
   th, td { padding: 4px 10px; border-bottom: 1px solid #e7e7e7; text-align: left; }
   td.n { text-align: right; }
-  footer { margin-top: 16px; color: #666666; font-size: 12px; }
+  .more { color: #666666; font-size: 13px; }
+  footer { margin-top: 32px; padding-top: 8px; border-top: 1px solid #e7e7e7; color: #666666; font-size: 12px; }
+  footer table { background: transparent; margin: 4px 0 8px; }
+  footer th, footer td { padding: 2px 12px 2px 0; border: 0; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -72,6 +83,16 @@ region: East</title></path>
 </tbody>
 </table>
 </details>
-<footer>Sources: sales.csv, regions.csv</footer>
+<footer>
+Sources
+<table>
+<thead><tr><th>Source</th><th>SHA-256</th><th>Read</th><th>Rows</th></tr></thead>
+<tbody>
+<tr><td>sales.csv</td><td><code title="dd93718725322f716d3fe46192450d5e5c957ba54d283d4bfbcd2bfbc64e4e2a">dd9371872532…</code></td><td>2026-12-13 11:40</td><td class="n">24</td></tr>
+<tr><td>regions.csv</td><td><code title="3f2f03be17d1b9715d0bb6549fbb58c8aea9b3589c195b42e5cfcc8238dd9626">3f2f03be17d1…</code></td><td>2026-12-13 11:40</td><td class="n">4</td></tr>
+</tbody>
+</table>
+Made with Sinew on 2026-12-13 11:40.
+</footer>
 </body>
 </html>

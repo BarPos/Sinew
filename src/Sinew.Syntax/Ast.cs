@@ -135,7 +135,23 @@ public sealed record ReadExpr(
     TextSpan FormatSpan,
     Expr? Source,
     IReadOnlyList<ColumnTypeDecl> Types,
-    Expr? Options) : Expr(Span);
+    Expr? Options) : Expr(Span)
+{
+    /// <summary><c>read sql db "select …"</c>: the query after the connection, which is <see cref="Source"/>.</summary>
+    public Expr? Query { get; init; }
+
+    /// <summary><c>read xlsx "x.xlsx" sheet "March"</c>: the sheet name.</summary>
+    public Expr? Sheet { get; init; }
+
+    /// <summary><c>read xlsx "x.xlsx" range "B3:F40"</c>: the cells to read.</summary>
+    public Expr? Range { get; init; }
+}
+
+/// <summary>
+/// <c>report "Title" do … end</c>: a document of text, pictures and sections. Inside it, <c>show</c>
+/// adds a picture instead of printing it.
+/// </summary>
+public sealed record ReportExpr(TextSpan Span, Expr Title, BlockExpr Body) : Expr(Span);
 
 public sealed record ColumnTypeDecl(TextSpan Span, string Name, TypeExpr Type);
 
@@ -154,8 +170,25 @@ public sealed record BlockExpr(TextSpan Span, IReadOnlyList<Statement> Statement
 
 public abstract record Statement(TextSpan Span) : Node(Span);
 
-/// <summary><c>name = expr</c> or <c>name: type = expr</c>.</summary>
-public sealed record BindingStatement(TextSpan Span, string Name, TextSpan NameSpan, TypeExpr? Type, Expr Value) : Statement(Span);
+/// <summary><c>name = expr</c> or <c>name: type = expr</c>; <c>live name = expr</c> when <see cref="Live"/>.</summary>
+public sealed record BindingStatement(TextSpan Span, string Name, TextSpan NameSpan, TypeExpr? Type, Expr Value) : Statement(Span)
+{
+    /// <summary>A live binding is a formula: it is computed again when a watched source it uses changes.</summary>
+    public bool Live { get; init; }
+}
+
+/// <summary>
+/// <c>watch "logs/*.csv" as logs</c> or <c>watch sql db "select …" as visits every 5 min</c>: binds a table
+/// that is read again when its source changes. <see cref="Source"/> is a path (or glob) or a
+/// <see cref="ReadExpr"/>; <see cref="Every"/> the polling interval, such as <c>5 min</c>.
+/// </summary>
+public sealed record WatchStatement(TextSpan Span, Expr Source, string Name, TextSpan NameSpan, Expr? Every) : Statement(Span);
+
+/// <summary><c>text "…"</c> or <c>text describe(…)</c> inside a report: a paragraph.</summary>
+public sealed record TextStatement(TextSpan Span, Expr Value) : Statement(Span);
+
+/// <summary><c>section "Title" do … end</c> inside a report: a heading and what follows it.</summary>
+public sealed record SectionStatement(TextSpan Span, Expr Title, BlockExpr Body) : Statement(Span);
 
 public sealed record Parameter(TextSpan Span, string Name, TypeExpr? Type, Expr? Default);
 

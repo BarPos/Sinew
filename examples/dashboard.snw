@@ -1,0 +1,24 @@
+# dashboard.snw: a live view of a folder of log files.
+#
+#   sinew watch dashboard.snw     redraws whenever a file in data/logs changes
+#   sinew run dashboard.snw       runs once, as a report
+#
+# Try it: run sinew watch, then add a line such as
+#   2026-12-14T11:05:00,ERROR,printer offline
+# to data/logs/tuesday.csv.
+
+watch "data/logs/*.csv" as logs
+
+live errors = logs | where level == "ERROR"
+live by_message = errors | group by message | summarize n = count() | sort n desc
+
+print("{len(errors)} errors in {len(logs)} log lines")
+show by_message as bars
+
+report "Errors in the logs" do
+  text "{len(errors)} of {len(logs)} log lines are errors."
+  show by_message as bars
+  section "All errors" do
+    show errors | select time, message as table
+  end
+end | save "out/errors.html"
