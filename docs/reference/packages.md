@@ -18,6 +18,7 @@ A package is code someone else wrote that your project uses. A Sinew package is 
 sinew add charts-extra          # the newest version, written as ^2.1.3 in sinew.toml
 sinew add charts-extra@^2.1     # a version range of your choice
 sinew add common --path ../common   # a project next to this one
+sinew add someone/their-package # a package published on GitHub, outside the registry
 ```
 
 `sinew add` finds the newest version that fits the range, downloads its archive, checks its SHA-256 against the registry, unpacks it into `.sinew/packages/charts-extra/2.1.3/`, type-checks its code, and writes the exact version and hash to `sinew.lock`. If anything fails, `sinew.toml` is left as it was.
@@ -38,6 +39,26 @@ monthly | waterfall(total)
 ```
 
 Everything a package defines at top level is public, except names that start with `_`. Units a package declares can be used by the program too. `sinew check` loads the packages a program uses, so a misspelt package function or a wrong unit is found before any data is read.
+
+## Packages from GitHub
+
+Anyone can publish a package from their own GitHub repository, without adding it to the registry. Give `sinew add` the repository as `owner/repo`:
+
+```sh
+sinew add someone/their-package
+sinew add someone/their-package@^0.2
+```
+
+Every release of the repository whose tag is a version (`v0.2.0` or `0.2.0`) and which has the `.zip` from `sinew pack` attached is a version of the package. The package's name is the one in its `sinew.toml`, so `use` works as for any package. In `sinew.toml` the dependency names its repository:
+
+```toml
+[dependencies]
+their-package = { github = "someone/their-package", version = "^0.2.0" }
+```
+
+`sinew.lock` records the source (`source = "github:someone/their-package"`), the download address and the archive's SHA-256, which GitHub publishes for every release asset. From then on `sinew install` refuses an archive that does not match, as for registry packages. Plugins from GitHub are confirmed on every new version, as plugins from the registry are.
+
+The registry has been looked at by someone; a GitHub package has not, so read its code before you add it. GitHub allows 60 requests an hour without a token: set `GITHUB_TOKEN` (or `GH_TOKEN`) when you hit that limit, for example in CI. To start a package of your own, use the template at [github.com/BarPos/SinewCustomPackage](https://github.com/BarPos/SinewCustomPackage).
 
 ## Versions and ranges
 
@@ -107,7 +128,7 @@ licence     = "MIT"
 [dependencies]
 ```
 
-The package's code is `src/lib.snw`, or the file named by `entry` in `[package]`. Use it from a project next to it while you work on it:
+The package's code is `src/lib.snw`, or the file named by `entry` in `[package]`. Inside the package's own folder, its tests and examples can `use` it by name, so `sinew test` checks it directly. Use it from a project next to it while you work on it:
 
 ```sh
 cd ../reports && sinew add money-tools --path ../money-tools
@@ -175,5 +196,7 @@ url     = "https://github.com/BarPos/SinewPackages/releases/download/money-tools
 sha256  = "a4b1264fd381775d54df4724617198946e1eae194b0dd8cc77a36323f06e2684"
 dependencies = { dates = "^1.0" }
 ```
+
+A package published from its own GitHub repository needs no entry: pack it with `sinew pack`, create a release tagged with its version, and attach the `.zip` (see [Packages from GitHub](#packages-from-github)). A registry package can only depend on registry packages; a GitHub package can depend on both.
 
 `yanked = true` on a version keeps it out of new installs while lockfiles that already pin it still work. Set `SINEW_REGISTRY` to another registry's address, or to a local folder, to use it instead of SinewPackages.

@@ -341,6 +341,7 @@ public static class Program
 
             Packages:
               sinew add <package>[@range]   add a dependency (sinew add common --path ../common for a local one)
+              sinew add <owner/repo>[@range] add a package from the releases of a GitHub repository
               sinew remove <package>        remove a dependency
               sinew install [--locked]      install exactly what sinew.lock lists
               sinew upgrade [package]...    move to the newest versions the ranges allow
