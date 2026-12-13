@@ -14,6 +14,17 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);SinewIncludeInternalAssemblies</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
+  <!-- Tables are Arrow record batches; the internal assemblies need Apache.Arrow, so the package depends on it. -->
+  <ItemGroup>
+    <PackageReference Include="Apache.Arrow" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="sinew" />
+    <InternalsVisibleTo Include="Sinew.Tests.Unit" />
+    <InternalsVisibleTo Include="Sinew.Tests.Golden" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Sinew.Packages/Sinew.Packages.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Sinew.Render/Sinew.Render.csproj" PrivateAssets="all" />

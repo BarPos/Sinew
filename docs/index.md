@@ -4,7 +4,7 @@ Sinew is a small interpreted language for loading tabular data, shaping it with 
 
 It is for people who live between spreadsheets and scripts: analysts, admins and engineers who have CSV exports, database queries and logs, and need a report out of them.
 
-> This site is a placeholder while Sinew is built. The language reference arrives with milestone 3, alongside the first public release.
+> Sinew is being built. The full language reference arrives with milestone 3, alongside the first public release; [Getting started](getting-started.md) covers what works today.
 
 ## Install
 

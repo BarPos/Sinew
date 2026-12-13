@@ -1,0 +1,14 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# sort is stable; desc reverses one key
+show sales | sort region_id, amount desc | select id, region_id, amount | head 6
+
+# top n by a key takes the largest; asc takes the smallest
+show sales | top 3 by amount | select id, amount
+show sales | top 2 by amount asc | select id, amount
+
+# after group by, top works within each group
+show sales | group by region_id | top 1 by amount | select region_id, id, amount | sort region_id
+
+# head and tail
+show sales | tail 2 | select id

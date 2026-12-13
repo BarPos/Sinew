@@ -1,0 +1,17 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# window adds a value per row, with aggregates and ranks over the group
+show sales
+  | where status == "paid"
+  | group by region_id
+  | window rank = rank(amount desc), pct: dec(1) = amount / sum(amount) * 100
+  | where rank <= 2
+  | select region_id, id, amount, rank, pct
+  | sort region_id, rank
+
+# running values follow the row order
+show sales
+  | where region_id == 1
+  | sort date
+  | window n = row_number(), running = running_sum(amount), before = lag(amount)
+  | select date, amount, n, running, before

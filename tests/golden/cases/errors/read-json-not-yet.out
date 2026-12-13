@@ -1,0 +1,5 @@
+error: read json is planned for a later milestone
+ --> errors/read-json-not-yet.snw:1:13
+  |
+1 | data = read json "x.json"
+  |             ^^^^ milestone 2 reads CSV files: read csv "file.csv"

@@ -1,0 +1,18 @@
+# monthly.snw: the launch-arguments example from the spec, with plain dec(2) instead of a unit
+args do
+  file: path                    # positional, required
+  since: date = @2026-09-01     # --since 2026-11-01
+  top: int = 10                 # --top 5
+  region: int?                  # --region 2, may be left out
+  limit: dec(2) = 0             # --limit 500.50
+  verbose: bool = false         # --verbose
+end
+
+if verbose do print("reading {file} since {since}, top {top}") end
+
+read csv $file
+  | where date >= $since and ($region is missing or region_id == $region)
+  | where amount >= $limit
+  | top $top by amount
+  | select id, date, region_id, amount
+  | show

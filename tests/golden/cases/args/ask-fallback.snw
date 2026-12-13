@@ -1,0 +1,6 @@
+# an argument can fall back to a question when it is not given
+args do
+  since: date ask "Start date"     # first day to include
+  top: int = 3 ask "How many rows" # asked only in a terminal
+end
+print(since, top)

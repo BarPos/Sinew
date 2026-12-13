@@ -1,0 +1,11 @@
+Usage: sinew run args/help.snw -- <file> [--since <date>] [--top <int>] [--region <int>] [--limit <dec(2)>] [--verbose]
+
+Arguments:
+  --file <path>     required             positional, required
+  --since <date>    default @2026-09-01  --since 2026-11-01
+  --top <int>       default 10           --top 5
+  --region <int>    may be left out      --region 2, may be left out
+  --limit <dec(2)>  default 0            --limit 1500.50
+  --verbose         default false        --verbose
+
+Give arguments by name in any order, or without names in the order above (flags only by name).

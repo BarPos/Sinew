@@ -1,0 +1,13 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 6 columns · from sales.csv
+    id  date        region_id  status  amount  customer
+number  date           number  text    number  text
+------  ----------  ---------  ------  ------  --------
+     1  2026-09-11          2  paid    592.82  Ben
+     2  2026-09-27          1  paid    532.85  Dev
+     3  2026-09-02          1  paid    387.99  Dev
+["id", "date", "region_id", "status", "amount", "customer"]
+24 24
+12108.05
+{id: 1, date: @2026-09-11, region_id: 2, status: "paid", amount: 592.82, customer: "Ben"}
+"Eve"

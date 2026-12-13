@@ -366,6 +366,7 @@ public sealed class Lexer
             '.' => (TokenKind.Dot, 1),
             ':' => (TokenKind.Colon, 1),
             '$' => (TokenKind.Dollar, 1),
+            '?' => (TokenKind.Question, 1),
             _ => (TokenKind.EndOfFile, 0),
         };
 

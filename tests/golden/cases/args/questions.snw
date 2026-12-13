@@ -1,0 +1,8 @@
+# answers are checked against their type and asked again until valid
+title  = ask("Report title", default: "Monthly sales")
+rows   = ask("How many rows?", type: int, default: 10)
+since  = ask("Start date", type: date)
+ok     = confirm("Overwrite out/report.html?")
+region = choose("Region", ["North", "South", "East"])
+print(interactive())
+print(title, rows, since, ok, region)

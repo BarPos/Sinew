@@ -1,0 +1,4 @@
+customer,amount,status,region_id,date,id
+Ada,120.00,paid,1,2026-08-04,101
+Ben,80.50,refunded,2,2026-08-09,102
+Cleo,310.25,paid,3,2026-08-21,103

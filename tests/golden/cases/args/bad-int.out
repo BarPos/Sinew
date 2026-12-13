@@ -1,0 +1,5 @@
+error: argument --top: 'five' is not a whole number
+ --> args/bad-int.snw:5:3
+  |
+5 |   top: int = 10                 # --top 5
+  |   ^^^ --top is int

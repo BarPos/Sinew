@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: both tables have a column named 'status'
+ --> errors/join-name-clash.snw:3:6
+  |
+3 | show sales | join by_region on region_id
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ rename one of them first, for example with select

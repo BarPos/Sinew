@@ -1,0 +1,15 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# a column parameter receives a column name; inside verbs it behaves like that column
+fn top_share(t, value: column, by: column, n = 5) =
+  t | group by by
+    | summarize total = sum(value)
+    | window share: dec(1) = total / sum(total) * 100
+    | top n by total
+
+show sales | top_share(amount, by: status)
+
+# reusable verbs pass column parameters on
+fn paid(t) = t | where status == "paid"
+fn biggest(t, value: column) = t | top_share(value, by: customer, n: 2)
+show sales | paid | biggest(amount)

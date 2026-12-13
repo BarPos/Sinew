@@ -3,12 +3,18 @@
 Sinew is a small interpreted language for loading tabular data, shaping it with pipelines, and turning it into charts, tables and text summaries. Programs are `.snw` files run by the `sinew` command, or typed into its REPL. The interpreter can also be embedded in any .NET program through the `BarPos.Sinew.Runtime` package.
 
 ```sinew
-price: dec(2) = 10.005      # exact decimal, stored as 10.01
-fn net(x) = x * 0.77
+sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "data/regions.csv"
 
-show 0.1 + 0.2 == 0.3       # true: numbers are exact decimals by default
-show price | net            # 7.7077
-print("Net: {round(price | net, 2)}")
+monthly =
+  sales
+  | where status == "paid"
+  | join regions on region_id
+  | group by month(date), region
+  | summarize total = sum(amount), orders = count()
+  | sort month
+
+show monthly | top 5 by total
 ```
 
 ## Status
@@ -22,7 +28,15 @@ Sinew is being built in six milestones. **Milestone 1 (core and skeleton)** is i
 - The REPL, `sinew run`, `sinew new` and `sinew check`.
 - Install scripts for macOS, Linux and Windows, `sinew update`, and a daily check for new releases.
 
-Next: tables and the core verbs (milestone 2), then pictures and the first public release (milestone 3).
+**Milestone 2 (tables)** adds:
+
+- `read csv`, which detects the delimiter, a decimal comma, the encoding (UTF-8 or Windows-1250) and the header row, and infers column types.
+- The core verbs `where`, `select`, `derive`, `group by`, `summarize`, `sort`, `top`, `join`, `union`, `pivot`, `unpivot`, `distinct` and `window`, with aggregates, window functions and calendar periods such as `month(date)`.
+- Column parameters (`fn f(t, value: column)`), so your own verbs read like the built-in ones.
+- Tables held as Apache Arrow record batches, with lazy plans that push filters and column selection down to the reader.
+- Launch arguments in an `args do … end` block with a generated `--help`, the questions `ask`, `confirm` and `choose`, `--no-input`, and `read csv stdin`.
+
+Next: pictures and the first public release (milestone 3).
 
 ## Installing
 
@@ -43,6 +57,8 @@ The script asks whether to install for you alone or for everyone on the computer
 ```sh
 sinew                       # open the REPL
 sinew run examples/hello.snw
+cd examples && sinew run revenue.snw
+sinew run examples/monthly.snw --help
 sinew new project reports   # create a project, then: cd reports && sinew run
 sinew update                # update to the latest release
 sinew --version
@@ -58,7 +74,7 @@ dotnet test
 dotnet run --project src/Sinew.Cli -- run examples/hello.snw
 ```
 
-Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output is compared with the `.out` file next to it. After an intended change, regenerate them with `SINEW_UPDATE_GOLDEN=1 dotnet test` and review the diff.
+Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output is compared with the `.out` file next to it. Optional files next to a case feed it: `.args` (one script argument per line), `.input` (one answer per line for `ask`, `confirm` and `choose`) and `.stdin` (piped input). After an intended change, regenerate them with `SINEW_UPDATE_GOLDEN=1 dotnet test` and review the diff.
 
 ## Layout
 
@@ -66,8 +82,8 @@ Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output 
 | --- | --- |
 | `src/Sinew.Syntax` | lexer, parser, syntax tree, error formatting |
 | `src/Sinew.Types` | types, decimals and rounding (units and nullability from milestone 4) |
-| `src/Sinew.Engine` | interpreter and built-in functions (tables from milestone 2) |
-| `src/Sinew.Render` | how values are shown (charts from milestone 3) |
+| `src/Sinew.Engine` | interpreter, built-in functions, tables (plans, optimizer, Arrow executor, CSV reader), arguments and questions |
+| `src/Sinew.Render` | how values are shown: table previews now, charts from milestone 3 |
 | `src/Sinew.Packages` | `sinew.toml`, `sinew new` (lockfile and registry from milestone 5) |
 | `src/BarPos.Sinew.Sdk` | public plugin interfaces (NuGet) |
 | `src/BarPos.Sinew.Runtime` | embedding API for C# programs (NuGet) |

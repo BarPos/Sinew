@@ -1,0 +1,20 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# group by a column or a computed key; summarize gives one row per group
+show sales
+  | group by status
+  | summarize n = count(), total = sum(amount), average = mean(amount)
+  | sort status
+
+show sales
+  | group by month(date)
+  | summarize low = min(amount), high = max(amount), middle = median(amount), p90 = quantile(amount, 0.9)
+
+# without group by, summarize gives one row
+show sales | summarize first(id), last(id), customers = count(customer), spread = stdev(amount)
+
+# share(): each group's percentage of all rows
+show sales | group by status | summarize pct: dec(1) = share(amount) | sort pct desc
+
+# a grouped table shows its groups in the header
+show sales | where id <= 3 | select status, amount | group by status

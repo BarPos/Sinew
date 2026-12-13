@@ -1,0 +1,10 @@
+sales   = read csv "../data/sales.csv" as { amount: dec(2) }
+archive = read csv "../data/archive.csv" as { amount: dec(2) }
+
+# union stacks tables with the same columns, in any order
+all = sales | union archive
+print(count(sales), count(archive), count(all))
+
+# distinct keeps unique rows of the columns named
+show all | distinct status | sort status
+show all | distinct region_id, status | sort region_id, status | head 4

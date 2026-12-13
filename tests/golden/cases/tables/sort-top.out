@@ -1,0 +1,38 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 6 rows × 3 columns · from sales.csv
+    id  region_id  amount
+number     number  dec(2)
+------  ---------  ------
+    21          1  696.05
+    18          1  663.42
+     2          1  532.85
+     9          1  456.84
+     3          1  387.99
+     5          1   63.64
+sales · 3 rows × 2 columns · from sales.csv
+    id  amount
+number  dec(2)
+------  ------
+    24  780.31
+    17  759.17
+     4  747.63
+sales · 2 rows × 2 columns · from sales.csv
+    id  amount
+number  dec(2)
+------  ------
+    15   54.50
+     5   63.64
+sales · 4 rows × 3 columns · from sales.csv
+region_id      id  amount
+   number  number  dec(2)
+---------  ------  ------
+        1      21  696.05
+        2      24  780.31
+        3       7  738.19
+        4      17  759.17
+sales · 2 rows × 1 column · from sales.csv
+    id
+number
+------
+    23
+    24

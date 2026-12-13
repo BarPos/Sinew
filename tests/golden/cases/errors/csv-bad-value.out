@@ -1,0 +1,6 @@
+note: notes.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+error: notes.csv line 2: 'Ada' in column 'name' is not an int
+ --> errors/csv-bad-value.snw:2:43
+  |
+2 | notes = read csv "../data/notes.csv" as { name: int }
+  |                                           ^^^^^^^^^ fix the file, or declare the column as text

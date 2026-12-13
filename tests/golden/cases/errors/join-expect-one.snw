@@ -1,0 +1,3 @@
+sales = read csv "../data/sales.csv"
+by_region = sales | select region_id
+show sales | join by_region on region_id expect one

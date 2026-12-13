@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+type error: unknown column 'amout'
+ --> errors/unknown-column.snw:2:20
+  |
+2 | show sales | where amout > 100
+  |                    ^^^^^ did you mean 'amount'? (columns: id, date, region_id, status, amount, customer)

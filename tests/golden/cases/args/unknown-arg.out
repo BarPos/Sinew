@@ -1,0 +1,2 @@
+error: unknown argument --sice
+  hint: did you mean --since?

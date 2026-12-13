@@ -1,0 +1,11 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+threshold = 700
+
+# a bare name is a column; $name is always a variable
+show sales | where amount > $threshold | select id, amount
+
+# several conditions are all required
+show sales | where status == "paid", region_id == 1 | select id, region_id, status
+
+# parentheses group a condition
+show sales | where (status == "refunded" or status == "pending") and amount < 400 | select id, status, amount

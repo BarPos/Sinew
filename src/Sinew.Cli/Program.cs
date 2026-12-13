@@ -8,7 +8,7 @@ public static class Program
 {
     private static readonly Dictionary<string, int> PlannedCommands = new(StringComparer.Ordinal)
     {
-        ["test"] = 2,
+        ["test"] = 4,
         ["build"] = 4,
         ["add"] = 5,
         ["remove"] = 5,
@@ -88,9 +88,52 @@ public static class Program
         UpdateCheck.ShowNoticeIfNewer(command);
     }
 
+    /// <summary>
+    /// sinew run [--no-input] [file] [--help] [-- script arguments]. Everything after -- goes to the
+    /// script; --help after the file prints the help generated from the script's args block.
+    /// </summary>
     private static int RunCommand(string[] args)
     {
-        string? file = args.Length > 0 ? args[0] : null;
+        int separator = Array.IndexOf(args, "--");
+        string[] own = separator < 0 ? args : args[..separator];
+        var scriptArguments = new List<string>(separator < 0 ? [] : args[(separator + 1)..]);
+
+        string? file = null;
+        bool noInput = false;
+        foreach (string arg in own)
+        {
+            switch (arg)
+            {
+                case "--no-input":
+                    noInput = true;
+                    break;
+                case "--help" or "-h" when file is not null:
+                    scriptArguments.Insert(0, "--help");
+                    break;
+                case "--help" or "-h":
+                    Console.WriteLine("""
+                        Usage: sinew run [--no-input] [file.snw] [--help] [-- arguments for the script]
+
+                          --no-input   never ask questions; ask and choose use their defaults
+                          --help       after a file: show the arguments the script takes
+                        """);
+                    return 0;
+                default:
+                    if (arg.StartsWith('-'))
+                    {
+                        return Fail($"unknown option '{arg}' for sinew run; arguments for the script go after --", 2);
+                    }
+
+                    if (file is not null)
+                    {
+                        return Fail($"'{arg}' looks like an argument for the script; put it after --: sinew run {file} -- {arg}", 2);
+                    }
+
+                    file = arg;
+                    break;
+            }
+        }
+
         if (file is null)
         {
             var project = ProjectFile.FindNearest(Directory.GetCurrentDirectory());
@@ -108,8 +151,17 @@ public static class Program
             return Fail($"file not found: {file}", 2);
         }
 
-        var engine = SinewEngine.Create(new SinewOptions { Output = Console.Out });
-        var result = engine.RunFile(file, Path.GetRelativePath(Directory.GetCurrentDirectory(), file));
+        bool stdinPiped = Console.IsInputRedirected;
+        bool interactive = !noInput && !stdinPiped;
+        var engine = SinewEngine.Create(new SinewOptions
+        {
+            Output = Console.Out,
+            Notes = Console.Error,
+            Arguments = scriptArguments,
+            Input = interactive ? new ConsoleInput() : null,
+            Stdin = stdinPiped ? Console.In : null,
+        });
+        var result = engine.RunFile(file, Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/'));
         if (result.Error is { } error)
         {
             Console.Out.Flush();
@@ -144,7 +196,7 @@ public static class Program
             }
             else
             {
-                Console.WriteLine($"{file}: ok (syntax only; the type checker arrives in milestone 4)");
+                Console.WriteLine($"{file}: ok (syntax only; the full type checker arrives in milestone 4)");
             }
         }
 
@@ -194,7 +246,8 @@ public static class Program
             Usage:
               sinew                         open the REPL
               sinew repl                    open the REPL
-              sinew run [file.snw]          run a file, or the entry of the project in this folder
+              sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
+              sinew run file.snw --help     show the arguments a script takes
               sinew check <file.snw>...     check syntax without running
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew update [--check]        update sinew to the latest release

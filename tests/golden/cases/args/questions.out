@@ -1,0 +1,19 @@
+Report title [Monthly sales]: 
+How many rows? [10]: ten
+  'ten' is not a whole number; please try again
+How many rows? [10]: 12
+Start date: 2026-13-01
+  '2026-13-01' is not a date like 2026-12-13; please try again
+Start date: 2026-11-01
+Overwrite out/report.html? [y/N]: maybe
+  please answer y or n
+Overwrite out/report.html? [y/N]: y
+Region:
+  1) North
+  2) South
+  3) East
+Pick 1-3: 7
+  type a number from 1 to 3, or one of the options
+Pick 1-3: south
+true
+Monthly sales 12 @2026-11-01 true South

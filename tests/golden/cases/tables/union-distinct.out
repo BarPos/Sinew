@@ -1,0 +1,18 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: archive.csv: 3 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+24 3 27
+all · 3 rows × 1 column · from sales.csv, archive.csv
+status
+text
+--------
+paid
+pending
+refunded
+all · 4 rows × 2 columns · from sales.csv, archive.csv
+region_id  status
+   number  text
+---------  --------
+        1  paid
+        2  paid
+        2  refunded
+        3  paid

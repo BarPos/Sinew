@@ -1,0 +1,23 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 8 rows × 5 columns · from sales.csv
+region_id      id  amount    rank     pct
+   number  number  dec(2)  number  dec(1)
+---------  ------  ------  ------  ------
+        1      21  696.05       1    24.9
+        1      18  663.42       2    23.7
+        2      24  780.31       1    35.0
+        2       1  592.82       2    26.6
+        3      11  719.05       1    53.2
+        3      16  631.86       2    46.8
+        4      17  759.17       1    21.0
+        4       4  747.63       2    20.6
+sales · 6 rows × 5 columns · from sales.csv
+date        amount       n  running   before
+date        dec(2)  number   number  number?
+----------  ------  ------  -------  -------
+2026-09-02  387.99       1   387.99  missing
+2026-09-08   63.64       2   451.63   387.99
+2026-09-27  532.85       3   984.48    63.64
+2026-10-19  456.84       4  1441.32   532.85
+2026-11-16  663.42       5  2104.74   456.84
+2026-11-16  696.05       6  2800.79   663.42

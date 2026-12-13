@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: join expected one match per row, but region_id 2 matches 6 rows in the right table
+ --> errors/join-expect-one.snw:3:42
+  |
+3 | show sales | join by_region on region_id expect one
+  |                                          ^^^^^^^^^^ remove the duplicates from the right table, or drop 'expect one'

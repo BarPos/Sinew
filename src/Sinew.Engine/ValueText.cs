@@ -111,6 +111,21 @@ public static class ValueText
             case NothingValue:
                 sb.Append("nothing");
                 break;
+            case MissingValue:
+                sb.Append("missing");
+                break;
+            case PeriodValue period:
+                sb.Append(period.ToString());
+                break;
+            case ColumnRefValue column:
+                sb.Append("column ").Append(column.Column);
+                break;
+            case TypeValue type:
+                sb.Append(type.Type.Name);
+                break;
+            case Tables.TableValue table:
+                sb.Append("table (").Append(string.Join(", ", table.Schema.Names)).Append(')');
+                break;
             default:
                 sb.Append(value.TypeName);
                 break;

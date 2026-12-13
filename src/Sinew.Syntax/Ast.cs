@@ -67,7 +67,52 @@ public sealed record MemberExpr(TextSpan Span, Expr Target, string Name, TextSpa
 
 public sealed record IndexExpr(TextSpan Span, Expr Target, Expr Index) : Expr(Span);
 
-public sealed record Argument(TextSpan Span, string? Name, Expr Value);
+public enum ArgumentKind
+{
+    /// <summary><c>f(x)</c></summary>
+    Positional,
+
+    /// <summary><c>f(name: x)</c>, or a verb word such as <c>by x</c> or <c>on x</c>.</summary>
+    Named,
+
+    /// <summary><c>total = sum(amount)</c> or <c>pct: dec(1) = …</c>: a new column, for table verbs.</summary>
+    Assign,
+}
+
+/// <summary>
+/// An argument. For <see cref="ArgumentKind.Assign"/>, <see cref="Name"/> is the new column's name and
+/// <see cref="Type"/> its optional declared type.
+/// </summary>
+public sealed record Argument(TextSpan Span, string? Name, Expr Value, ArgumentKind Kind = ArgumentKind.Positional, TypeExpr? Type = null)
+{
+    public bool IsPositional => Kind == ArgumentKind.Positional;
+}
+
+/// <summary><c>… | show</c>: shows the value at the end of a pipeline, like a show statement.</summary>
+public sealed record ShowExpr(TextSpan Span, Expr Value) : Expr(Span);
+
+/// <summary><c>x desc</c> or <c>x asc</c>: a sort order, allowed in sort, top and rank.</summary>
+public sealed record OrderExpr(TextSpan Span, Expr Value, bool Descending) : Expr(Span);
+
+/// <summary><c>x is missing</c> or <c>x is not missing</c>.</summary>
+public sealed record IsMissingExpr(TextSpan Span, Expr Value, bool Negated) : Expr(Span);
+
+/// <summary>A type written where a value is expected, as in <c>ask("Rows?", type: int)</c>.</summary>
+public sealed record TypeLiteralExpr(TextSpan Span, TypeExpr Type) : Expr(Span);
+
+/// <summary>
+/// <c>read csv "file" [as { col: type, … }] [with { option: value, … }]</c>, or <c>read csv stdin</c>.
+/// <see cref="Source"/> is null for stdin.
+/// </summary>
+public sealed record ReadExpr(
+    TextSpan Span,
+    string Format,
+    TextSpan FormatSpan,
+    Expr? Source,
+    IReadOnlyList<ColumnTypeDecl> Types,
+    Expr? Options) : Expr(Span);
+
+public sealed record ColumnTypeDecl(TextSpan Span, string Name, TypeExpr Type);
 
 public sealed record CallExpr(TextSpan Span, Expr Callee, IReadOnlyList<Argument> Arguments) : Expr(Span);
 
@@ -96,7 +141,23 @@ public sealed record ShowStatement(TextSpan Span, Expr Value) : Statement(Span);
 
 public sealed record ExpressionStatement(TextSpan Span, Expr Expr) : Statement(Span);
 
-/// <summary>A type annotation such as <c>text</c>, <c>float</c> or <c>dec(2, round: even)</c>.</summary>
-public sealed record TypeExpr(TextSpan Span, string Name, IReadOnlyList<Argument> Arguments);
+/// <summary>A type annotation such as <c>text</c>, <c>float</c>, <c>text?</c> or <c>dec(2, round: even)</c>.</summary>
+public sealed record TypeExpr(TextSpan Span, string Name, IReadOnlyList<Argument> Arguments, bool Optional = false)
+{
+    public override string ToString() => Span.Text;
+}
+
+/// <summary>One line of an <c>args do … end</c> block: <c>name: type [= default] [ask "question"]  # help</c>.</summary>
+public sealed record ArgumentDecl(
+    TextSpan Span,
+    string Name,
+    TextSpan NameSpan,
+    TypeExpr Type,
+    Expr? Default,
+    Expr? Question,
+    string? Help);
+
+/// <summary>The <c>args do … end</c> block that declares a script's command-line arguments.</summary>
+public sealed record ArgsStatement(TextSpan Span, IReadOnlyList<ArgumentDecl> Arguments) : Statement(Span);
 
 public sealed record ProgramSyntax(SourceText Source, IReadOnlyList<Statement> Statements);

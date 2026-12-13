@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using Sinew.Engine.Input;
+using Sinew.Engine.Tables;
 using Sinew.Syntax;
 using Sinew.Types;
 
@@ -9,7 +11,7 @@ public readonly record struct ArgumentValue(string? Name, Value Value, TextSpan 
 
 /// <summary>
 /// The tree-walking interpreter for scalar code: bindings, functions, the pipe and arithmetic.
-/// Table verbs arrive in milestone 2 and will build plans instead of running here.
+/// Table verbs do not run here: they build lazy plans that <see cref="TableEngine"/> runs.
 /// </summary>
 public sealed class Interpreter
 {
@@ -20,9 +22,27 @@ public sealed class Interpreter
     {
         Output = output;
         Root = Builtins.CreateEnvironment();
+        Verbs.Register(Root);
+        Questions.Register(Root);
         Globals = new Environment(Root);
-        Preview = ValueText.Repr;
+        Preview = (value, _) => ValueText.Repr(value);
+        Tables = new TableEngine(this);
     }
+
+    /// <summary>Runs table plans and reads files.</summary>
+    public TableEngine Tables { get; }
+
+    /// <summary>Answers to ask, confirm and choose. Without a terminal, questions take their defaults.</summary>
+    public UserInput Input { get; set; } = UserInput.None;
+
+    /// <summary>The script's command-line arguments: everything after <c>--</c>.</summary>
+    public IReadOnlyList<string> Arguments { get; set; } = [];
+
+    /// <summary>The name of the running script, for generated --help.</summary>
+    public string ScriptName { get; set; } = "script.snw";
+
+    /// <summary>True when the args block printed --help, so the rest of the program did not run.</summary>
+    public bool StoppedForHelp { get; private set; }
 
     /// <summary>Built-in functions. User code can shadow them but not change them.</summary>
     public Environment Root { get; }
@@ -35,14 +55,52 @@ public sealed class Interpreter
     /// <summary>Lets top-level names be bound again, as the REPL needs. Programs bind each name once.</summary>
     public bool AllowRebinding { get; set; }
 
-    /// <summary>How <c>show</c> turns a value into text. The renderer replaces this.</summary>
-    public Func<Value, string> Preview { get; set; }
+    /// <summary>
+    /// How <c>show</c> turns a value into text. The second argument names what is shown (the variable
+    /// a pipeline starts from), or is null. The renderer replaces this.
+    /// </summary>
+    public Func<Value, string?, string> Preview { get; set; }
 
     /// <summary>Runs a program and returns the value of its last expression statement.</summary>
     public Value Execute(ProgramSyntax program)
     {
         _depth = 0;
-        return ExecuteStatements(program.Statements, Globals);
+        StoppedForHelp = false;
+        var statements = program.Statements;
+        for (int i = 0; i < statements.Count; i++)
+        {
+            if (statements[i] is ArgsStatement misplaced && i > 0)
+            {
+                throw SinewException.Syntax(
+                    statements.Take(i).Any(s => s is ArgsStatement) ? "a script has one args block" : "the args block must come first",
+                    misplaced.Span.To(misplaced.Span) with { Length = 4 },
+                    "declare all arguments in one args do … end block at the top of the script");
+            }
+        }
+
+        if (!Globals.ContainsLocal("args") || AllowRebinding)
+        {
+            Globals.Define("args", ScriptArgumentParser.RawRecord(Arguments));
+        }
+
+        if (statements is [ArgsStatement args, ..])
+        {
+            if (!new ScriptArgumentParser(this, args).Bind(Globals))
+            {
+                StoppedForHelp = true;
+                return NothingValue.Instance;
+            }
+
+            statements = [.. statements.Skip(1)];
+        }
+        else if (Arguments.Contains("--help"))
+        {
+            Output.WriteLine($"{ScriptName} declares no arguments (no args block); everything after -- is in args.raw.");
+            StoppedForHelp = true;
+            return NothingValue.Instance;
+        }
+
+        return ExecuteStatements(statements, Globals);
     }
 
     private Value ExecuteStatements(IReadOnlyList<Statement> statements, Environment env)
@@ -85,9 +143,12 @@ public sealed class Interpreter
             case ShowStatement show:
             {
                 var value = Evaluate(show.Value, env);
-                Output.WriteLine(Preview(value));
+                Output.WriteLine(Preview(value, LabelOf(show.Value)));
                 return NothingValue.Instance;
             }
+
+            case ArgsStatement args:
+                throw SinewException.Syntax("the args block must come first", args.Span with { Length = 4 });
 
             case ExpressionStatement expression:
                 return Evaluate(expression.Expr, env);
@@ -96,6 +157,15 @@ public sealed class Interpreter
                 throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}");
         }
     }
+
+    /// <summary>The name a shown pipeline starts from: <c>show monthly | top 5</c> is labelled "monthly".</summary>
+    private static string? LabelOf(Expr expr) => expr switch
+    {
+        NameExpr name => name.Name,
+        VariableExpr variable => variable.Name,
+        PipeExpr pipe => LabelOf(pipe.Input),
+        _ => null,
+    };
 
     private void Bind(Environment env, string name, TextSpan span, Value value)
     {
@@ -150,9 +220,46 @@ public sealed class Interpreter
                     throw SinewException.Runtime($"a {callee.TypeName} cannot be called like a function", call.Callee.Span);
                 }
 
-                var arguments = call.Arguments.Select(a => new ArgumentValue(a.Name, Evaluate(a.Value, env), a.Span)).ToList();
-                return Invoke(function, arguments, call.Span);
+                if (function is VerbFunction verb)
+                {
+                    // where(t, amount > 0): the first argument is the table
+                    if (call.Arguments.Count == 0 || !call.Arguments[0].IsPositional)
+                    {
+                        if (verb.Fallback is { } fallback)
+                        {
+                            return Invoke(fallback, EvaluateArguments(fallback, null, call.Arguments, env), call.Span);
+                        }
+
+                        throw SinewException.Runtime($"{verb.VerbName} needs a table first, as in t | {verb.Usage}", call.Span);
+                    }
+
+                    var first = new ArgumentValue(null, Evaluate(call.Arguments[0].Value, env), call.Arguments[0].Span);
+                    if (first.Value is not TableValue && verb.Fallback is { } scalar)
+                    {
+                        return Invoke(scalar, EvaluateArguments(scalar, first, [.. call.Arguments.Skip(1)], env), call.Span);
+                    }
+
+                    return InvokeVerb(verb, first.Value, first.Span, [.. call.Arguments.Skip(1)], env, call.Span, call.Callee.Span);
+                }
+
+                return Invoke(function, EvaluateArguments(function, null, call.Arguments, env), call.Span);
             }
+
+            case ReadExpr read:
+                return Read(read, env);
+            case ShowExpr show:
+            {
+                var value = Evaluate(show.Value, env);
+                Output.WriteLine(Preview(value, LabelOf(show.Value)));
+                return NothingValue.Instance;
+            }
+
+            case IsMissingExpr missing:
+                return BoolValue.Of((Evaluate(missing.Value, env) is MissingValue) != missing.Negated);
+            case TypeLiteralExpr type:
+                return new TypeValue(TypeResolver.Resolve(type.Type));
+            case OrderExpr order:
+                throw SinewException.Syntax("desc and asc only work in sort, top and rank", order.Span);
 
             case PipeExpr pipe:
                 return EvaluatePipe(pipe, env);
@@ -173,6 +280,98 @@ public sealed class Interpreter
         }
 
         throw SinewException.Runtime($"unknown name '{name}'", span, Suggestions.DidYouMean(name, env.AllNames()));
+    }
+
+    private Value Read(ReadExpr read, Environment env)
+    {
+        if (read.Format != "csv")
+        {
+            string when = read.Format switch
+            {
+                "xlsx" or "sql" => "arrives in milestone 6",
+                "parquet" => "arrives in version 2",
+                "json" => "is planned for a later milestone",
+                _ => "is not a format Sinew knows",
+            };
+            throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "milestone 2 reads CSV files: read csv \"file.csv\"");
+        }
+
+        var declared = read.Types.Select(t => new DeclaredColumn(t.Name, TypeResolver.Resolve(t.Type), t.Span)).ToList();
+        var options = CsvOptionsFrom(read.Options is null ? null : Evaluate(read.Options, env), read.Options?.Span ?? read.Span);
+        CsvSource source;
+        if (read.Source is null)
+        {
+            if (Tables.Stdin is not { } stdin)
+            {
+                throw SinewException.Runtime("nothing was piped into this script", read.Span, "pipe a file in: sinew run script.snw < data.csv");
+            }
+
+            source = CsvSource.FromText(stdin.ReadToEnd(), "stdin", options, declared, read.Span, Tables.Notes);
+            Tables.Stdin = null;
+            return new TableValue(new DataNode(read.Span, Tables.Execute(new ScanNode(read.Span, source))), Tables);
+        }
+
+        var pathValue = Evaluate(read.Source, env);
+        if (pathValue is not TextValue path)
+        {
+            throw SinewException.Runtime($"read csv needs a file name, got a {pathValue.TypeName}", read.Source.Span);
+        }
+
+        string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
+        if (!File.Exists(full))
+        {
+            throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
+        }
+
+        source = CsvSource.FromFile(full, Path.GetFileName(full), options, declared, read.Span, Tables.Notes);
+        _ = source.Schema; // detect and report the file's shape now, before anything else runs
+        return new TableValue(new ScanNode(read.Span, source), Tables);
+    }
+
+    private static CsvOptions CsvOptionsFrom(Value? value, TextSpan span)
+    {
+        if (value is null)
+        {
+            return new CsvOptions();
+        }
+
+        if (value is not RecordValue record)
+        {
+            throw SinewException.Runtime("the options after 'with' must be a record, as in with { sep: \";\" }", span);
+        }
+
+        var options = new CsvOptions();
+        foreach (var (key, field) in record.Fields)
+        {
+            options = (key, field) switch
+            {
+                ("sep", TextValue { Value: [var c] }) => options with { Separator = c },
+                ("sep", TextValue { Value: "tab" or "\t" }) => options with { Separator = '\t' },
+                ("decimal", TextValue { Value: "," or "." } d) => options with { DecimalComma = d.Value == "," },
+                ("header", BoolValue b) => options with { Header = b.Value },
+                ("encoding", TextValue e) => options with { Encoding = EncodingFor(e.Value, span) },
+                ("sep" or "decimal" or "header" or "encoding", _) => throw SinewException.Runtime(
+                    $"option '{key}' cannot be {ValueText.Repr(field)}",
+                    span,
+                    "sep: one character or \"tab\"; decimal: \",\" or \".\"; header: true or false; encoding: a name such as \"windows-1250\""),
+                _ => throw SinewException.Runtime($"read csv has no option '{key}'", span,
+                    Suggestions.DidYouMean(key, ["sep", "decimal", "header", "encoding"]) ?? "options: sep, decimal, header, encoding"),
+            };
+        }
+
+        return options;
+    }
+
+    private static System.Text.Encoding EncodingFor(string name, TextSpan span)
+    {
+        try
+        {
+            return CsvSource.EncodingByName(name);
+        }
+        catch (ArgumentException)
+        {
+            throw SinewException.Runtime($"unknown encoding '{name}'", span, "try \"utf-8\" or \"windows-1250\"");
+        }
     }
 
     private TextValue EvaluateString(StringExpr text, Environment env)
@@ -202,6 +401,11 @@ public sealed class Interpreter
     private Value EvaluateUnary(UnaryExpr unary, Environment env)
     {
         var operand = Evaluate(unary.Operand, env);
+        return operand is MissingValue ? operand : ApplyUnary(unary, operand);
+    }
+
+    public static Value ApplyUnary(UnaryExpr unary, Value operand)
+    {
         return (unary.Op, operand) switch
         {
             (UnaryOp.Negate, NumberValue n) => new NumberValue(-n.Value),
@@ -230,7 +434,7 @@ public sealed class Interpreter
         return Operators.Apply(binary, a, b);
     }
 
-    private static bool RequireBool(Value value, TextSpan span, BinaryOp op)
+    public static bool RequireBool(Value value, TextSpan span, BinaryOp op)
     {
         if (value is BoolValue b)
         {
@@ -241,9 +445,20 @@ public sealed class Interpreter
         throw SinewException.Runtime($"'{word}' needs bool values, got a {value.TypeName}", span);
     }
 
-    private Value EvaluateMember(MemberExpr member, Environment env)
+    private Value EvaluateMember(MemberExpr member, Environment env) => GetMember(Evaluate(member.Target, env), member);
+
+    public static Value GetMember(Value target, MemberExpr member)
     {
-        var target = Evaluate(member.Target, env);
+        if (target is TableValue table)
+        {
+            if (!table.Schema.Has(member.Name))
+            {
+                throw new Binder(table.Engine.Interpreter, new Environment(), table.Schema).UnknownColumn(member.Name, member.NameSpan);
+            }
+
+            return new ListValue([.. table.Data.Column(member.Name)]);
+        }
+
         if (target is RecordValue record)
         {
             if (record.TryGet(member.Name, out var value))
@@ -261,34 +476,24 @@ public sealed class Interpreter
         throw SinewException.Runtime($"a {target.TypeName} has no field '{member.Name}'", member.NameSpan);
     }
 
-    private Value EvaluateIndex(IndexExpr index, Environment env)
+    private Value EvaluateIndex(IndexExpr index, Environment env) => GetIndex(Evaluate(index.Target, env), Evaluate(index.Index, env), index);
+
+    public static Value GetIndex(Value target, Value key, IndexExpr index)
     {
-        var target = Evaluate(index.Target, env);
-        var key = Evaluate(index.Index, env);
         switch (target, key)
         {
-            case (ListValue list, NumberValue n):
+            case (TableValue table, NumberValue n):
             {
-                if (n.Value != decimal.Truncate(n.Value))
-                {
-                    throw SinewException.Runtime("a position must be a whole number", index.Index.Span);
-                }
-
-                if (n.Value == 0)
-                {
-                    throw SinewException.Runtime("positions start at 1", index.Index.Span, "use [1] for the first item and [-1] for the last");
-                }
-
-                decimal position = n.Value > 0 ? n.Value - 1 : list.Items.Length + n.Value;
-                if (position < 0 || position >= list.Items.Length)
-                {
-                    throw SinewException.Runtime(
-                        $"position {ValueText.FormatNumber(n.Value)} is outside this list of {list.Items.Length} items",
-                        index.Index.Span);
-                }
-
-                return list.Items[(int)position];
+                var data = table.Data;
+                int row = Position(n.Value, data.RowCount, index, "table", "rows");
+                return new RecordValue([.. data.Schema.Names.Select((name, c) => new KeyValuePair<string, Value>(name, data.Column(c)[row]))]);
             }
+
+            case (TableValue table, TextValue name):
+                return GetMember(table, new MemberExpr(index.Span, index.Target, name.Value, index.Index.Span));
+
+            case (ListValue list, NumberValue n):
+                return list.Items[Position(n.Value, list.Items.Length, index, "list", "items")];
 
             case (RecordValue record, TextValue name):
                 if (record.TryGet(name.Value, out var value))
@@ -304,10 +509,39 @@ public sealed class Interpreter
         }
     }
 
+    private static int Position(decimal n, int count, IndexExpr index, string what, string items)
+    {
+        if (n != decimal.Truncate(n))
+        {
+            throw SinewException.Runtime("a position must be a whole number", index.Index.Span);
+        }
+
+        if (n == 0)
+        {
+            throw SinewException.Runtime("positions start at 1", index.Index.Span, "use [1] for the first item and [-1] for the last");
+        }
+
+        decimal position = n > 0 ? n - 1 : count + n;
+        if (position < 0 || position >= count)
+        {
+            throw SinewException.Runtime(
+                $"position {ValueText.FormatNumber(n)} is outside this {what} of {count} {items}",
+                index.Index.Span);
+        }
+
+        return (int)position;
+    }
+
     private Value EvaluatePipe(PipeExpr pipe, Environment env)
     {
         var input = Evaluate(pipe.Input, env);
         var callee = Lookup(pipe.Function.Name, pipe.Function.Span, env);
+        if (callee is not FunctionValue && Root.TryGet(pipe.Function.Name, out var builtin) && builtin is FunctionValue)
+        {
+            // An argument named top or sort does not hide the verb: after | a name is a function.
+            callee = builtin;
+        }
+
         if (callee is not FunctionValue function)
         {
             throw SinewException.Runtime(
@@ -315,9 +549,91 @@ public sealed class Interpreter
                 pipe.Function.Span);
         }
 
-        var arguments = new List<ArgumentValue>(pipe.Arguments.Count + 1) { new(null, input, pipe.Input.Span) };
-        arguments.AddRange(pipe.Arguments.Select(a => new ArgumentValue(a.Name, Evaluate(a.Value, env), a.Span)));
-        return Invoke(function, arguments, pipe.Span);
+        if (function is VerbFunction { Fallback: { } scalar } && input is not TableValue)
+        {
+            function = scalar;
+        }
+
+        if (function is VerbFunction verb)
+        {
+            return InvokeVerb(verb, input, pipe.Input.Span, pipe.Arguments, env, pipe.Span, pipe.Function.Span);
+        }
+
+        return Invoke(function, EvaluateArguments(function, new ArgumentValue(null, input, pipe.Input.Span), pipe.Arguments, env), pipe.Span);
+    }
+
+    private Value InvokeVerb(VerbFunction verb, Value input, TextSpan inputSpan, IReadOnlyList<Argument> arguments, Environment env, TextSpan span, TextSpan nameSpan)
+    {
+        if (input is not TableValue table)
+        {
+            throw SinewException.Runtime(
+                $"{verb.VerbName} needs a table on the left of |, but this is a {input.TypeName}",
+                inputSpan,
+                "read one with: read csv \"file.csv\"");
+        }
+
+        return verb.Body(new VerbCall(this, env, verb, table, arguments, span, nameSpan));
+    }
+
+    /// <summary>
+    /// Evaluates call arguments. An argument for a <c>column</c> parameter is not evaluated: a bare name
+    /// becomes a reference to that column, and is checked against the table passed first.
+    /// </summary>
+    private List<ArgumentValue> EvaluateArguments(FunctionValue function, ArgumentValue? first, IReadOnlyList<Argument> arguments, Environment env)
+    {
+        var result = new List<ArgumentValue>(arguments.Count + 1);
+        if (first is { } given)
+        {
+            result.Add(given);
+        }
+
+        var user = function as UserFunction;
+        int position = result.Count;
+        foreach (var argument in arguments)
+        {
+            if (argument.Kind == ArgumentKind.Assign)
+            {
+                throw SinewException.Runtime(
+                    $"'{argument.Name} = …' names a new column; only table verbs take that",
+                    argument.Span,
+                    $"to pass a named argument write {argument.Name}: value");
+            }
+
+            int index = argument.Name is null ? position++ : user?.ParameterNames.ToList().IndexOf(argument.Name) ?? -1;
+            if (user is not null && index >= 0 && index < user.ParameterTypes.Count && user.ParameterTypes[index] is ColumnParameterType)
+            {
+                result.Add(new ArgumentValue(argument.Name, ColumnReference(argument.Value, env, result.FirstOrDefault().Value), argument.Span));
+                continue;
+            }
+
+            result.Add(new ArgumentValue(argument.Name, Evaluate(argument.Value, env), argument.Span));
+        }
+
+        return result;
+    }
+
+    private Value ColumnReference(Expr expr, Environment env, Value? table)
+    {
+        string name = expr switch
+        {
+            NameExpr n when env.TryGet(n.Name, out var v) && v is ColumnRefValue c && !(table is TableValue t0 && t0.Schema.Has(n.Name)) => c.Column,
+            NameExpr n => n.Name,
+            VariableExpr v when env.TryGet(v.Name, out var value) && value is ColumnRefValue c => c.Column,
+            _ => Evaluate(expr, env) switch
+            {
+                TextValue text => text.Value,
+                ColumnRefValue c => c.Column,
+                var other => throw SinewException.Runtime($"a column parameter takes a column name, not a {other.TypeName}", expr.Span,
+                    "write the name bare, as in top_share(amount)"),
+            },
+        };
+
+        if (table is TableValue t && !t.Schema.Has(name))
+        {
+            throw new Binder(this, env, t.Schema).UnknownColumn(name, expr.Span);
+        }
+
+        return new ColumnRefValue(name);
     }
 
     private Value EvaluateIf(IfExpr ifExpr, Environment env)
@@ -340,6 +656,11 @@ public sealed class Interpreter
 
     public Value Invoke(FunctionValue function, IReadOnlyList<ArgumentValue> arguments, TextSpan span)
     {
+        if (function is VerbFunction verb)
+        {
+            throw SinewException.Runtime($"{verb.VerbName} is a table verb; use it after | in a pipeline", span, $"usage: t | {verb.Usage}");
+        }
+
         if (++_depth > MaxCallDepth)
         {
             _depth = 0;
@@ -513,6 +834,20 @@ public sealed class Interpreter
         {
             case AnyType:
                 return value;
+            case OptionalType when value is MissingValue:
+                return value;
+            case OptionalType optional:
+                return Coerce(value, optional.Inner, span, what);
+            case ColumnParameterType when value is ColumnRefValue:
+                return value;
+            case IntType when value is NumberValue n && n.Value == decimal.Truncate(n.Value):
+                return new NumberValue(decimal.Truncate(n.Value));
+            case IntType when value is NumberValue:
+                throw SinewException.Runtime($"{what} is int but this has a fraction", span, "round it first: round(x)");
+            case PathType when value is TextValue:
+                return value;
+            case not OptionalType when value is MissingValue:
+                throw SinewException.Runtime($"{what} is {type.Name}, so it cannot be missing", span, $"declare it as {type.Name}? to allow that");
             case DecimalType dec when value is NumberValue n:
                 return new NumberValue(dec.Apply(n.Value));
             case DecimalType when value is FloatValue:

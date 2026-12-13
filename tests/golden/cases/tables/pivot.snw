@@ -1,0 +1,13 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+totals = sales
+  | where status == "paid"
+  | group by region_id, month(date)
+  | summarize total = sum(amount)
+
+# pivot: one row per region, one column per month
+wide = totals | pivot region_id by month values total | sort region_id
+show wide
+
+# unpivot is the inverse
+show wide | unpivot region_id by month values total | where total is not missing | sort region_id, month | head 4

@@ -1,0 +1,3 @@
+sales = read csv "../data/sales.csv"
+status = choose("Status", sales | distinct status)
+show sales | where status == $status | summarize n = count()

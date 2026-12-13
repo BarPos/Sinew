@@ -1,0 +1,15 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# select keeps, renames and reorders columns
+show sales | select customer, total = amount, id | head 3
+
+# derive adds or replaces columns; a declared type rounds once, when stored
+show sales
+  | derive net: dec(2) = amount * 0.77, big = amount > 500
+  | derive amount = amount * 2
+  | select id, amount, net, big
+  | head 3
+
+# functions are applied row by row
+fn label(x) = if x > 500 do "large" else "small" end
+show sales | derive size = label(amount), who = upper(customer) | select id, size, who | head 3

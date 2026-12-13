@@ -1,0 +1,11 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+Status:
+  1) paid
+  2) pending
+  3) refunded
+Pick 1-3: 2
+sales · 1 row × 1 column · from sales.csv
+     n
+number
+------
+     2
