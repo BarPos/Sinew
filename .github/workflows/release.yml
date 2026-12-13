@@ -2,7 +2,7 @@ name: Release
 
 # Started by hand only. Computes the version year.month.day.buildnumber.shortgithash,
 # builds Native AOT binaries, packs the NuGet packages, creates the GitHub release with
-# zips, SHA256SUMS and the install scripts, optionally pushes to nuget.org, and publishes the docs for public releases.
+# zips, SHA256SUMS and the install scripts, optionally pushes the packages to nuget.org and GitHub Packages, and publishes the docs for public releases.
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         type: boolean
         default: true
       push_nuget:
-        description: Push BarPos.Sinew.Runtime and BarPos.Sinew.Sdk to nuget.org
+        description: Push BarPos.Sinew.Runtime and BarPos.Sinew.Sdk to nuget.org and GitHub Packages
         type: boolean
         default: false
 
@@ -222,6 +222,32 @@ jobs:
           dotnet nuget push "nupkgs/*.nupkg"
           --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
           --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
+  # The same packages also go to GitHub Packages, so they show in the repository's Packages list.
+  # GitHub links them to this repository through RepositoryUrl in the package metadata.
+  publish-github-packages:
+    if: ${{ inputs.push_nuget }}
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkgs
+          path: nupkgs
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Push
+        run: >
+          dotnet nuget push "nupkgs/*.nupkg"
+          --api-key ${{ secrets.GITHUB_TOKEN }}
+          --source https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
           --skip-duplicate
 
   docs:
