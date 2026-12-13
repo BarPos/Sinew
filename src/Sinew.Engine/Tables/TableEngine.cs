@@ -15,6 +15,11 @@ public sealed record TableValue(PlanNode Plan, TableEngine Engine, ImmutableArra
 
     public bool IsGrouped => !GroupKeys.IsDefaultOrEmpty;
 
+    /// <summary>After group by: the group by as written, and the plan before it, for explain.</summary>
+    public string? GroupedBy { get; init; }
+
+    public PlanNode? GroupedFrom { get; init; }
+
     public Schema Schema => Plan.Schema;
 
     public TableData Data => Engine.Execute(Plan);
@@ -89,7 +94,25 @@ public sealed class TableEngine
         }
     }
 
+    /// <summary>Runs a plan as written, without the optimizer, keeping every step's result for explain and why.</summary>
+    internal void RunAsWritten(PlanNode node)
+    {
+        foreach (var input in node.Inputs)
+        {
+            RunAsWritten(input);
+        }
+
+        node.Result ??= Run(node);
+    }
+
     internal TableData Filter(TableData data, BExpr condition)
+    {
+        var keep = FilterRows(data, condition);
+        return keep.Count == data.RowCount ? data : data.Take([.. keep]);
+    }
+
+    /// <summary>The rows of <paramref name="data"/> that pass <paramref name="condition"/>.</summary>
+    internal List<int> FilterRows(TableData data, BExpr condition)
     {
         var frame = Frame.All(data);
         var keep = new List<int>(data.RowCount);
@@ -108,7 +131,7 @@ public sealed class TableEngine
             }
         }
 
-        return keep.Count == data.RowCount ? data : data.Take([.. keep]);
+        return keep;
     }
 
     private TableData Compute(TableData data, IReadOnlyList<OutputColumn> outputs)
@@ -147,7 +170,7 @@ public sealed class TableEngine
     }
 
     /// <summary>Splits rows into groups by the key columns, in order of first appearance.</summary>
-    private static List<int[]> Groups(TableData data, IReadOnlyList<string> keys)
+    internal static List<int[]> Groups(TableData data, IReadOnlyList<string> keys)
     {
         if (keys.Count == 0)
         {
@@ -238,7 +261,7 @@ public sealed class TableEngine
         return TableData.FromColumns([.. node.Keys, .. node.Outputs.Select(o => o.Name)], columns, data.Sources, types, groups.Count);
     }
 
-    private int[] SortedRows(TableData data, int[] rows, IReadOnlyList<SortKey> keys)
+    internal int[] SortedRows(TableData data, int[] rows, IReadOnlyList<SortKey> keys)
     {
         var frame = new Frame(data, rows);
         var keyValues = keys.Select(k => Evaluator.EvaluateRows(Interpreter, k.Expr, frame)).ToList();
@@ -287,7 +310,9 @@ public sealed class TableEngine
     private TableData Sort(TableData data, IReadOnlyList<SortKey> keys)
         => data.Take(SortedRows(data, [.. Enumerable.Range(0, data.RowCount)], keys));
 
-    private TableData Top(TableData data, TopNode node)
+    private TableData Top(TableData data, TopNode node) => data.Take(TopRows(data, node));
+
+    internal int[] TopRows(TableData data, TopNode node)
     {
         var rows = new List<int>();
         foreach (var group in Groups(data, node.GroupKeys))
@@ -296,10 +321,35 @@ public sealed class TableEngine
             rows.AddRange(ordered.Take(node.Count));
         }
 
-        return data.Take([.. rows]);
+        return [.. rows];
     }
 
     private static TableData Join(TableData left, TableData right, JoinNode node)
+    {
+        var (leftRows, rightRows) = JoinRows(left, right, node);
+        var names = left.Schema.Names.ToList();
+        var columns = new List<Value[]>();
+        var types = new List<ColumnType?>();
+        for (int c = 0; c < left.Schema.Count; c++)
+        {
+            var source = left.Column(c);
+            columns.Add([.. leftRows.Select(r => source[r])]);
+            types.Add(left.Schema.Columns[c].Type);
+        }
+
+        foreach (var info in node.RightColumns)
+        {
+            var source = right.Column(info.Name);
+            names.Add(info.Name);
+            columns.Add([.. rightRows.Select(r => r < 0 ? MissingValue.Instance : source[r])]);
+            types.Add(info.Type);
+        }
+
+        return TableData.FromColumns(names, columns, [.. left.Sources.Union(right.Sources)], types, leftRows.Count);
+    }
+
+    /// <summary>For each result row of a join, its row in the left table and in the right one (-1 for none).</summary>
+    internal static (List<int> Left, List<int> Right) JoinRows(TableData left, TableData right, JoinNode node)
     {
         var rightKeys = node.RightKeys.Select(right.Column).ToList();
         var index = new Dictionary<Value[], List<int>>(KeyComparer.Instance);
@@ -364,25 +414,7 @@ public sealed class TableEngine
             }
         }
 
-        var names = left.Schema.Names.ToList();
-        var columns = new List<Value[]>();
-        var types = new List<ColumnType?>();
-        for (int c = 0; c < left.Schema.Count; c++)
-        {
-            var source = left.Column(c);
-            columns.Add([.. leftRows.Select(r => source[r])]);
-            types.Add(left.Schema.Columns[c].Type);
-        }
-
-        foreach (var info in node.RightColumns)
-        {
-            var source = right.Column(info.Name);
-            names.Add(info.Name);
-            columns.Add([.. rightRows.Select(r => r < 0 ? MissingValue.Instance : source[r])]);
-            types.Add(info.Type);
-        }
-
-        return TableData.FromColumns(names, columns, [.. left.Sources.Union(right.Sources)], types, leftRows.Count);
+        return (leftRows, rightRows);
     }
 
     private static TableData Union(UnionNode node, List<TableData> tables)

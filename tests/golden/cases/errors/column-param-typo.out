@@ -1,4 +1,3 @@
-note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
 type error: unknown column 'amout'
  --> errors/column-param-typo.snw:3:24
   |

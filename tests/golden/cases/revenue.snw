@@ -1,7 +1,8 @@
-# The milestone 3 gate: the revenue example saves its chart as SVG and prints its table.
-# Units and expect arrive in milestone 4, so this version leaves them out.
+# The revenue example: units, a data check, a chart saved as SVG and a table.
 
-sales   = read csv "data/sales.csv" as { amount: dec(2), date: date }
+unit zl = currency "PLN"
+
+sales   = read csv "data/sales.csv" as { amount: zl dec(2), date: date }
 regions = read csv "data/regions.csv"
 
 monthly =
@@ -11,6 +12,8 @@ monthly =
   | group by month(date), region
   | summarize total = sum(amount), orders = count()
   | sort month
+
+expect monthly.total >= 0 zl
 
 chart(monthly, x: month, y: total)
   + line(color: region)

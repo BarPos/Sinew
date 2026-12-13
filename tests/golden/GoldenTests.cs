@@ -13,6 +13,9 @@ namespace Sinew.Tests.Golden;
 /// </summary>
 public class GoldenTests
 {
+    /// <summary>The time every case runs at, so today() and file read times never change the output.</summary>
+    public static readonly DateTime FixedNow = new(2026, 12, 13, 11, 40, 0);
+
     public static TheoryData<string> Cases()
     {
         var data = new TheoryData<string>();
@@ -66,6 +69,7 @@ public class GoldenTests
             Arguments = Sidecar(".args") is { } args ? Lines(args) : [],
             Answers = Sidecar(".input") is { } input ? Lines(input) : null,
             Stdin = Sidecar(".stdin") is { } stdin ? new StringReader(stdin) : null,
+            Clock = () => FixedNow,
         });
         var result = engine.RunFile(path, displayName);
         if (result.Error is { } error)

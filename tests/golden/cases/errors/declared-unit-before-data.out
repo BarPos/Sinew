@@ -1,0 +1,5 @@
+error: 'weight' is kg but this is an amount in zl
+ --> errors/declared-unit-before-data.snw:5:14
+  |
+5 | weight: kg = sum(sales.amount)
+  |              ^^^^^^^^^^^^^^^^^

@@ -1,0 +1,5 @@
+type error: unknown unit 'zl'
+ --> errors/unknown-unit.snw:2:14
+  |
+2 | price = 12.5 zl
+  |              ^^ units: kg

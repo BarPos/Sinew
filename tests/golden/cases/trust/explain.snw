@@ -1,0 +1,15 @@
+# explain prints where a value came from; why traces a row back to the input rows.
+sales   = read csv "../data/sales.csv" as { amount: dec(2), date: date }
+regions = read csv "../data/regions.csv"
+
+monthly =
+  sales
+  | where status == "paid"
+  | join regions on region_id
+  | group by month(date), region
+  | summarize total = sum(amount), orders = count()
+  | sort month
+
+explain monthly.total
+why monthly[1]
+why monthly[1] | show

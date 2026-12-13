@@ -1,6 +1,6 @@
 note: notes.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
-error: column 'score' has missing values, so sum() cannot be computed honestly
+error: column 'score' has 2 missing values, so sum() needs to be told what to do with them
  --> errors/sum-missing.snw:2:32
   |
 2 | show notes | summarize total = sum(score)
-  |                                ^^^^^^^^^^ drop them first with where x is not missing; rules for missing values arrive in milestone 4
+  |                                ^^^^^^^^^^ leave them out with sum(score, skip na), or fill them first: derive score = score | fill 0

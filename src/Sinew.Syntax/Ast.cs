@@ -7,7 +7,17 @@ public abstract record Node(TextSpan Span);
 
 public abstract record Expr(TextSpan Span) : Node(Span);
 
-public sealed record NumberExpr(TextSpan Span, decimal Value) : Expr(Span);
+/// <summary>A number literal, with its unit when one is written: <c>12.5 zl</c>.</summary>
+public sealed record NumberExpr(TextSpan Span, decimal Value, UnitSyntax? Unit = null) : Expr(Span);
+
+/// <summary>A unit as written: <c>zl</c> after a number, or <c>zl/kg</c> in a type.</summary>
+public sealed record UnitSyntax(TextSpan Span, IReadOnlyList<UnitFactor> Factors)
+{
+    public override string ToString() => Span.Text;
+}
+
+/// <summary>One named unit in a <see cref="UnitSyntax"/>, with its power (-1 after '/').</summary>
+public sealed record UnitFactor(string Name, int Power, TextSpan Span);
 
 public sealed record BoolExpr(TextSpan Span, bool Value) : Expr(Span);
 
@@ -100,6 +110,18 @@ public sealed record OrderExpr(TextSpan Span, Expr Value, bool Descending) : Exp
 /// <summary><c>x is missing</c> or <c>x is not missing</c>.</summary>
 public sealed record IsMissingExpr(TextSpan Span, Expr Value, bool Negated) : Expr(Span);
 
+/// <summary><c>x is unique</c>: no value of the list or column appears twice.</summary>
+public sealed record IsUniqueExpr(TextSpan Span, Expr Value) : Expr(Span);
+
+/// <summary><c>no missing in x</c>, written after expect or warn.</summary>
+public sealed record NoMissingExpr(TextSpan Span, Expr Value) : Expr(Span);
+
+/// <summary><c>date within last 31 days</c>: true when the date is in the period that ends today.</summary>
+public sealed record WithinExpr(TextSpan Span, Expr Value, Expr Amount, string Period) : Expr(Span);
+
+/// <summary><c>explain x</c> (where a value came from) or <c>why t[1]</c> (which input rows made a row).</summary>
+public sealed record ExplainExpr(TextSpan Span, bool Why, Expr Target) : Expr(Span);
+
 /// <summary>A type written where a value is expected, as in <c>ask("Rows?", type: int)</c>.</summary>
 public sealed record TypeLiteralExpr(TextSpan Span, TypeExpr Type) : Expr(Span);
 
@@ -145,8 +167,20 @@ public sealed record ShowStatement(TextSpan Span, Expr Value, Expr? As = null) :
 
 public sealed record ExpressionStatement(TextSpan Span, Expr Expr) : Statement(Span);
 
-/// <summary>A type annotation such as <c>text</c>, <c>float</c>, <c>text?</c> or <c>dec(2, round: even)</c>.</summary>
-public sealed record TypeExpr(TextSpan Span, string Name, IReadOnlyList<Argument> Arguments, bool Optional = false)
+/// <summary>
+/// <c>unit kg</c>, <c>unit g = kg / 1000</c> or <c>unit zl = currency "PLN"</c>. <see cref="Definition"/> is
+/// the expression after '=' for a derived unit; <see cref="Currency"/> the code for a currency.
+/// </summary>
+public sealed record UnitStatement(TextSpan Span, string Name, TextSpan NameSpan, Expr? Definition, string? Currency) : Statement(Span);
+
+/// <summary><c>expect condition</c> stops the run when the data breaks it; <c>warn condition</c> reports and continues.</summary>
+public sealed record CheckStatement(TextSpan Span, bool IsWarning, Expr Condition) : Statement(Span);
+
+/// <summary>
+/// A type annotation such as <c>text</c>, <c>float</c>, <c>text?</c>, <c>dec(2, round: even)</c> or
+/// <c>zl dec(2)</c>. With a unit, <see cref="Name"/> is the number type after it (number when none is written).
+/// </summary>
+public sealed record TypeExpr(TextSpan Span, string Name, IReadOnlyList<Argument> Arguments, bool Optional = false, UnitSyntax? Unit = null)
 {
     public override string ToString() => Span.Text;
 }

@@ -1,5 +1,0 @@
-syntax error: units such as 'zl' are not available yet
- --> errors/unit-not-yet.snw:1:14
-  |
-1 | price = 12.5 zl
-  |              ^^ units arrive in milestone 4

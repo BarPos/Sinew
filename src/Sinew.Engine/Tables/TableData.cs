@@ -16,6 +16,7 @@ public sealed class TableData
     private const string PeriodKey = "sinew.period";
     private const string PlacesKey = "sinew.places";
     private const string RoundKey = "sinew.round";
+    private const string UnitKey = "sinew.unit";
 
     private readonly Value[]?[] _values;
 
@@ -127,6 +128,16 @@ public sealed class TableData
             {
                 type = current;
             }
+            else if (type.Kind == ColumnKind.Number && current.Kind == ColumnKind.Number && type.Unit != current.Unit)
+            {
+                if (type.Unit is null || current.Unit is null || !type.Unit.SameDimension(current.Unit))
+                {
+                    throw SinewException.Runtime(
+                        $"column '{name}' mixes {type.Name} and {current.Name} values",
+                        null,
+                        "every value in a column has the same unit");
+                }
+            }
             else if (type.Kind != current.Kind || type.Period != current.Period)
             {
                 throw SinewException.Runtime(
@@ -149,6 +160,11 @@ public sealed class TableData
         {
             case ColumnKind.Number:
                 array = BuildDecimals(name, type, values);
+                if (type.Unit is not null)
+                {
+                    metadata[UnitKey] = type.Unit.Name;
+                }
+
                 if (type.Decimal is { Places: int places } dec)
                 {
                     metadata[PlacesKey] = places.ToString(CultureInfo.InvariantCulture);
@@ -280,6 +296,7 @@ public sealed class TableData
 
     private static IArrowArray BuildDecimals(string name, ColumnType type, Value[] values)
     {
+        values = InUnit(name, type, values);
         int scale = type.Decimal?.Places ?? 0;
         int integerDigits = 1;
         foreach (var v in values)
@@ -333,6 +350,32 @@ public sealed class TableData
         return wide.Build();
     }
 
+    /// <summary>Numbers in the column's unit: 500 g in a kg column is stored as 0.5.</summary>
+    private static Value[] InUnit(string name, ColumnType type, Value[] values)
+    {
+        Value[]? converted = null;
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i] is not NumberValue n || n.Unit == type.Unit)
+            {
+                continue;
+            }
+
+            if (n.Unit is null || type.Unit is null || !n.Unit.SameDimension(type.Unit))
+            {
+                throw SinewException.Runtime(
+                    $"column '{name}' is {type.Name}, but a value is {(n.Unit is null ? "a plain number" : "in " + n.Unit.Name)}",
+                    null,
+                    "every value in a column has the same unit");
+            }
+
+            converted ??= (Value[])values.Clone();
+            converted[i] = new NumberValue(n.Unit.ConvertTo(n.Value, type.Unit), type.Unit);
+        }
+
+        return converted ?? values;
+    }
+
     private static int IntegerDigits(decimal value)
     {
         value = Math.Abs(decimal.Truncate(value));
@@ -359,8 +402,8 @@ public sealed class TableData
 
             values[i] = array switch
             {
-                Decimal128Array d => new NumberValue(d.GetValue(i)!.Value),
-                Decimal256Array d => new NumberValue(d.GetValue(i)!.Value),
+                Decimal128Array d => new NumberValue(d.GetValue(i)!.Value, type.Unit),
+                Decimal256Array d => new NumberValue(d.GetValue(i)!.Value, type.Unit),
                 DoubleArray d => new FloatValue(d.GetValue(i)!.Value),
                 BooleanArray b => BoolValue.Of(b.GetValue(i)!.Value),
                 Date32Array d when type.Kind == ColumnKind.Period => new PeriodValue(type.Period, d.GetDateOnly(i)!.Value),

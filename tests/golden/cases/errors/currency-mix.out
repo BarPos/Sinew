@@ -1,0 +1,5 @@
+error: 10 zl + 5 eur adds different currencies, which never convert by themselves
+ --> errors/currency-mix.snw:3:1
+  |
+3 | total = 10 zl + 5 eur
+  | ^^^^^ convert it with exchange rates: (… | to zl using rates)

@@ -25,9 +25,15 @@ public sealed record BArg(string? Name, BExpr Value, TextSpan Span);
 
 public sealed record BCall(TextSpan Span, FunctionValue Function, IReadOnlyList<BArg> Arguments) : BExpr(Span);
 
-/// <summary>An aggregate (sum, count, …) or a window function (rank, lag, …) over the current group.</summary>
-public sealed record BAggregate(TextSpan Span, string Function, BExpr? Argument, IReadOnlyList<BExpr> Extra, bool Descending, bool IsWindow)
+/// <summary>
+/// An aggregate (sum, count, …) or a window function (rank, lag, …) over the current group.
+/// <see cref="SkipMissing"/> is set by <c>skip na</c>.
+/// </summary>
+public sealed record BAggregate(TextSpan Span, string Function, BExpr? Argument, IReadOnlyList<BExpr> Extra, bool Descending, bool IsWindow, bool SkipMissing = false)
     : BExpr(Span);
+
+/// <summary><c>date within last 31 days</c>, with the days worked out when the verb is built.</summary>
+public sealed record BWithin(TextSpan Span, BExpr Value, DateOnly From, DateOnly To) : BExpr(Span);
 
 public sealed record BString(TextSpan Span, IReadOnlyList<object> Parts) : BExpr(Span);
 
@@ -152,6 +158,12 @@ public sealed class Binder
                 return new BBinary(binary.Span, binary, Bind(binary.Left), Bind(binary.Right));
             case IsMissingExpr missing:
                 return new BIsMissing(missing.Span, Bind(missing.Value), missing.Negated);
+            case WithinExpr within:
+            {
+                var (from, to) = Checks.Range(_interpreter, _interpreter.Evaluate(within.Amount, _env), within);
+                return new BWithin(within.Span, Bind(within.Value), from, to);
+            }
+
             case MemberExpr member:
                 return new BMember(member.Span, member, Bind(member.Target));
             case IndexExpr index:
@@ -236,6 +248,11 @@ public sealed class Binder
             throw SinewException.Runtime($"unknown function '{name}'", callee.Span, Suggestions.DidYouMean(name, _env.AllNames()));
         }
 
+        if (value is VerbFunction { Fallback: { } scalar })
+        {
+            value = scalar; // fill is a verb on tables and a function on values
+        }
+
         if (value is VerbFunction)
         {
             throw SinewException.Runtime($"'{name}' is a table verb; use it after | in a pipeline, not inside another verb", callee.Span);
@@ -244,6 +261,15 @@ public sealed class Binder
         if (value is not FunctionValue function)
         {
             throw SinewException.Runtime($"'{name}' is a {value.TypeName}, not a function", callee.Span);
+        }
+
+        if (value is Charts.SyntaxFunction { Name: "to" })
+        {
+            // amount | to zl using rates: the unit and rates are fixed, the amount changes per row
+            var convert = UnitArithmetic.BindTo(_interpreter, _env, arguments, input is not null, span);
+            var valueExpr = input ?? arguments.FirstOrDefault(a => a.IsPositional)?.Value
+                ?? throw SinewException.Runtime("to needs a value and a unit", span, $"usage: {UnitArithmetic.ToUsage}");
+            return new BCall(span, convert, [new BArg(null, Bind(valueExpr), valueExpr.Span)]);
         }
 
         bool isBuiltin = _interpreter.Root.TryGet(name, out var root) && ReferenceEquals(root, value);
@@ -291,6 +317,12 @@ public sealed class Binder
         }
 
         all.AddRange(arguments);
+        bool skipMissing = all.RemoveAll(a => a.Kind == ArgumentKind.Named && a.Name == "skip") > 0;
+        if (skipMissing && isWindow)
+        {
+            throw SinewException.Runtime($"{name}() does not take skip na", nameSpan);
+        }
+
         if (all.Any(a => a.Kind != ArgumentKind.Positional))
         {
             throw SinewException.Runtime($"{name}() takes plain arguments", all.First(a => a.Kind != ArgumentKind.Positional).Span);
@@ -355,7 +387,7 @@ public sealed class Binder
             }
         }
 
-        return new BAggregate(span, name, argument, extra, descending, isWindow);
+        return new BAggregate(span, name, argument, extra, descending, isWindow, skipMissing);
     }
 
     public static bool IsConstant(BExpr expr) => expr switch
@@ -365,6 +397,7 @@ public sealed class Binder
         BUnary u => IsConstant(u.Operand),
         BBinary b => IsConstant(b.Left) && IsConstant(b.Right),
         BIsMissing m => IsConstant(m.Value),
+        BWithin w => IsConstant(w.Value),
         BCall c => c.Arguments.All(a => IsConstant(a.Value)),
         BString s => s.Parts.All(p => p is string || IsConstant((BExpr)p)),
         BList l => l.Items.All(IsConstant),
@@ -392,6 +425,9 @@ public sealed class Binder
                 break;
             case BIsMissing m:
                 CollectColumns(m.Value, into);
+                break;
+            case BWithin w:
+                CollectColumns(w.Value, into);
                 break;
             case BCall call:
                 foreach (var a in call.Arguments)
@@ -551,13 +587,15 @@ public static class Evaluator
                 return Operators.Apply(binary.Syntax, Evaluate(interpreter, binary.Left, frame, row), Evaluate(interpreter, binary.Right, frame, row));
             case BIsMissing missing:
                 return BoolValue.Of((Evaluate(interpreter, missing.Value, frame, row) is MissingValue) != missing.Negated);
+            case BWithin within:
+                return Checks.InRange(Evaluate(interpreter, within.Value, frame, row), (within.From, within.To), within.Value.Span);
             case BCall call:
             {
                 var arguments = new List<ArgumentValue>(call.Arguments.Count);
                 foreach (var argument in call.Arguments)
                 {
                     var value = Evaluate(interpreter, argument.Value, frame, row);
-                    if (value is MissingValue && call.Function is BuiltinFunction)
+                    if (value is MissingValue && call.Function is BuiltinFunction { AcceptsMissing: false })
                     {
                         return MissingValue.Instance;
                     }
@@ -637,6 +675,8 @@ public static class Evaluator
     private static object ComputeAggregate(Interpreter interpreter, BAggregate aggregate, Frame frame)
     {
         Value[]? values = aggregate.Argument is null ? null : EvaluateRows(interpreter, aggregate.Argument, frame);
+        Value[]? Present(Value[]? all) => aggregate.SkipMissing && all is not null ? [.. all.Where(v => v is not MissingValue)] : all;
+
         var extra = aggregate.Extra.Select(e => Evaluate(interpreter, e, frame, -1)).ToList();
         string what = aggregate.Argument is BColumn column ? $"column '{column.Name}'" : $"the values of {aggregate.Function}()";
 
@@ -647,11 +687,11 @@ public static class Evaluator
 
         if (aggregate.Function == "share")
         {
-            var groupTotal = Aggregates.Compute("sum", values, extra, frame.Count, what);
+            var groupTotal = Aggregates.Compute("sum", Present(values), extra, frame.Count, what);
             if (frame.Whole is { } whole)
             {
                 // summarize: this group's share of all rows
-                var all = EvaluateRows(interpreter, aggregate.Argument!, whole);
+                var all = Present(EvaluateRows(interpreter, aggregate.Argument!, whole));
                 return Percent(groupTotal, Aggregates.Compute("sum", all, extra, whole.Count, what), aggregate.Span);
             }
 
@@ -659,13 +699,13 @@ public static class Evaluator
             return values!.Select(v => Percent(v, groupTotal, aggregate.Span)).ToArray();
         }
 
-        return Aggregates.Compute(aggregate.Function, values, extra, frame.Count, what);
+        return Aggregates.Compute(aggregate.Function, Present(values), extra, frame.Count, what);
     }
 
     private static Value Percent(Value part, Value total, TextSpan span) => (part, total) switch
     {
         (NumberValue p, NumberValue t) when t.Value == 0 => throw SinewException.Runtime("share() of a total of zero", span),
-        (NumberValue p, NumberValue t) => new NumberValue(p.Value / t.Value * 100),
+        (NumberValue p, NumberValue t) => new NumberValue(p.Value / (p.Unit == t.Unit || t.Unit is null || p.Unit is null ? t.Value : t.Unit.ConvertTo(t.Value, p.Unit)) * 100),
         (FloatValue p, FloatValue t) => new FloatValue(p.Value / t.Value * 100),
         _ => MissingValue.Instance,
     };

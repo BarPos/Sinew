@@ -69,6 +69,30 @@ public static class TextConversion
         {
             case OptionalType optional:
                 return trimmed.Length == 0 ? MissingValue.Instance : Convert(text, optional.Inner, out problem);
+            case QuantityType quantity:
+            {
+                // 1500.50, or 1500.50 zl: the unit is optional, but must be the declared one
+                string number = trimmed;
+                string unitName = quantity.Unit.Name;
+                if (number.EndsWith(unitName, StringComparison.Ordinal) && number.Length > unitName.Length)
+                {
+                    number = number[..^unitName.Length].TrimEnd();
+                }
+
+                var converted = Convert(number, quantity.Number, out problem);
+                if (converted is NumberValue n)
+                {
+                    return n with { Unit = quantity.Unit };
+                }
+
+                if (problem is not null)
+                {
+                    problem = $"'{text}' is not an amount in {unitName}";
+                }
+
+                return null;
+            }
+
             case AnyType or PathType or SimpleType { TypeName: "text" }:
                 return new TextValue(text);
             case IntType:

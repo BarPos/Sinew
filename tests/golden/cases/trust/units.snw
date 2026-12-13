@@ -1,0 +1,24 @@
+# Units: same dimensions convert, division combines units, comparisons convert first.
+unit kg
+unit g = kg / 1000
+unit h
+unit min = h / 60
+
+show 250 g + 1 kg
+show 90 min > 1 h
+show 90 min + 1 h
+show 2 kg / 500 g
+show 1.5 h | to min
+show [1 kg, 500 g, 250 g] | sum
+show round(2.345 kg, 2)
+show type_of(3 kg)
+
+# 12 per kilogram, times 250 g: the grams are converted, so the result has no mass left
+unit zl = currency "PLN"
+price = 12 zl / 1 kg
+show price
+show 250 g * price
+
+# a declared unit converts on the way in and keeps its places
+weight: g dec(0) = 1.2345 kg
+show weight

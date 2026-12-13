@@ -26,6 +26,7 @@ public sealed class Interpreter
         Verbs.Register(Root);
         Questions.Register(Root);
         Charts.Charts.Register(Root);
+        UnitArithmetic.Register(Root);
         Globals = new Environment(Root);
         Preview = (value, _) => ValueText.Repr(value);
         Tables = new TableEngine(this);
@@ -65,6 +66,24 @@ public sealed class Interpreter
 
     /// <summary>Draws and saves pictures: show with a representation, and save. The renderer sets this.</summary>
     public IPictures? Pictures { get; set; }
+
+    /// <summary>The units declared with <c>unit</c>. Units have their own names, so <c>unit min</c> does not hide min().</summary>
+    public UnitScope Units { get; } = new();
+
+    /// <summary>The current time, for today(), now(), within and provenance. Tests fix it.</summary>
+    public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
+
+    /// <summary>The base currency from <c>[currency] base</c> in sinew.toml: its rate is 1.</summary>
+    public string? CurrencyBase { get; set; }
+
+    /// <summary>The exchange-rate file from <c>[currency] rates</c> in sinew.toml, used by <c>to zl</c> without <c>using</c>.</summary>
+    public string? CurrencyRatesFile { get; set; }
+
+    /// <summary>The exchange rates from sinew.toml, read the first time they are needed.</summary>
+    public Rates? ProjectRates { get; set; }
+
+    /// <summary>Resolves a written type, with the units declared so far.</summary>
+    public SinewType ResolveType(TypeExpr type) => TypeResolver.Resolve(type, Units);
 
     /// <summary>Runs a program and returns the value of its last expression statement.</summary>
     public Value Execute(ProgramSyntax program)
@@ -128,7 +147,7 @@ public sealed class Interpreter
                 var value = Evaluate(binding.Value, env);
                 if (binding.Type is not null)
                 {
-                    var type = TypeResolver.Resolve(binding.Type);
+                    var type = ResolveType(binding.Type);
                     value = Coerce(value, type, binding.Value.Span, $"'{binding.Name}'");
                 }
 
@@ -139,7 +158,7 @@ public sealed class Interpreter
             case FunctionStatement function:
             {
                 var types = function.Parameters
-                    .Select(p => p.Type is null ? null : TypeResolver.Resolve(p.Type))
+                    .Select(p => p.Type is null ? null : ResolveType(p.Type))
                     .ToList();
                 Bind(env, function.Name, function.NameSpan, new UserFunction(function, env, types));
                 return NothingValue.Instance;
@@ -147,6 +166,19 @@ public sealed class Interpreter
 
             case ShowStatement show:
                 return Show(show.Value, show.As, env);
+
+            case UnitStatement unit:
+                UnitArithmetic.Declare(Units, unit, AllowRebinding);
+                return NothingValue.Instance;
+
+            case CheckStatement check:
+                Checks.Run(this, check, env);
+                return NothingValue.Instance;
+
+            case ExpressionStatement { Expr: ExplainExpr explain }:
+                // explain and why print what they found; piped on (why t[1] | show) they are values
+                Output.WriteLine(ValueText.ToText(Evaluate(explain, env)));
+                return NothingValue.Instance;
 
             case ArgsStatement args:
                 throw SinewException.Syntax("the args block must come first", args.Span with { Length = 4 });
@@ -179,17 +211,23 @@ public sealed class Interpreter
                 throw SinewException.Runtime("expected a representation such as bars or histogram after 'as'", representation.Span);
             }
 
-            var value = Evaluate(valueExpr, env);
+            var value = Shown(Evaluate(valueExpr, env), valueExpr.Span);
             text = Pictures is { } pictures ? pictures.Show(value, label, name.Name, name.Span) : Preview(value, label);
         }
         else
         {
-            var value = Evaluate(valueExpr, env);
+            var value = Shown(Evaluate(valueExpr, env), valueExpr.Span);
             text = Pictures?.Show(value, label, null, null) ?? Preview(value, label);
         }
 
         Output.WriteLine(text);
         return NothingValue.Instance;
+    }
+
+    private Value Shown(Value value, TextSpan span)
+    {
+        RefuseMixedMoney(value, span);
+        return value;
     }
 
     /// <summary>The name a shown pipeline starts from: <c>show monthly | top 5</c> is labelled "monthly".</summary>
@@ -201,8 +239,22 @@ public sealed class Interpreter
         _ => null,
     };
 
+    /// <summary>A sum of different currencies can only be converted; keeping or showing it would hide the mix.</summary>
+    public static void RefuseMixedMoney(Value value, TextSpan span)
+    {
+        if (value is MixedMoneyValue mixed)
+        {
+            string target = mixed.Amounts[0].Unit!.Name;
+            throw SinewException.Runtime(
+                $"{ValueText.Repr(value)} adds different currencies, which never convert by themselves",
+                span,
+                $"convert it with exchange rates: (… | to {target} using rates)");
+        }
+    }
+
     private void Bind(Environment env, string name, TextSpan span, Value value)
     {
+        RefuseMixedMoney(value, span);
         if (env.ContainsLocal(name) && !(AllowRebinding && env == Globals))
         {
             throw SinewException.Runtime(
@@ -221,7 +273,7 @@ public sealed class Interpreter
         switch (expr)
         {
             case NumberExpr number:
-                return new NumberValue(number.Value);
+                return new NumberValue(number.Value, number.Unit is null ? null : TypeResolver.ResolveUnit(number.Unit, Units, inType: false));
             case BoolExpr boolean:
                 return BoolValue.Of(boolean.Value);
             case StringExpr text:
@@ -291,8 +343,23 @@ public sealed class Interpreter
 
             case IsMissingExpr missing:
                 return BoolValue.Of((Evaluate(missing.Value, env) is MissingValue) != missing.Negated);
+            case IsUniqueExpr unique:
+                return BoolValue.Of(Checks.IsUnique(Evaluate(unique.Value, env), unique.Value.Span));
+            case NoMissingExpr noMissing:
+                return Evaluate(noMissing.Value, env) switch
+                {
+                    ListValue list => BoolValue.Of(!list.Items.Any(v => v is MissingValue)),
+                    MissingValue => BoolValue.False,
+                    _ => BoolValue.True,
+                };
+            case WithinExpr within:
+                return Checks.Within(this, Evaluate(within.Value, env), Evaluate(within.Amount, env), within);
+            case ExplainExpr explain:
+                return explain.Why
+                    ? Provenance.Why(this, Evaluate(explain.Target, env), explain)
+                    : Provenance.Explain(this, Evaluate(explain.Target, env), explain);
             case TypeLiteralExpr type:
-                return new TypeValue(TypeResolver.Resolve(type.Type));
+                return new TypeValue(ResolveType(type.Type));
             case OrderExpr order:
                 throw SinewException.Syntax("desc and asc only work in sort, top and rank", order.Span);
 
@@ -331,7 +398,7 @@ public sealed class Interpreter
             throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "milestone 2 reads CSV files: read csv \"file.csv\"");
         }
 
-        var declared = read.Types.Select(t => new DeclaredColumn(t.Name, TypeResolver.Resolve(t.Type), t.Span)).ToList();
+        var declared = read.Types.Select(t => new DeclaredColumn(t.Name, ResolveType(t.Type), t.Span)).ToList();
         var options = CsvOptionsFrom(read.Options is null ? null : Evaluate(read.Options, env), read.Options?.Span ?? read.Span);
         CsvSource source;
         if (read.Source is null)
@@ -342,8 +409,9 @@ public sealed class Interpreter
             }
 
             source = CsvSource.FromText(stdin.ReadToEnd(), "stdin", options, declared, read.Span, Tables.Notes);
+            source.ReadAt = Clock();
             Tables.Stdin = null;
-            return new TableValue(new DataNode(read.Span, Tables.Execute(new ScanNode(read.Span, source))), Tables);
+            return new TableValue(new DataNode(read.Span, Tables.Execute(new ScanNode(read.Span, source))) { Source = source }, Tables);
         }
 
         var pathValue = Evaluate(read.Source, env);
@@ -359,11 +427,12 @@ public sealed class Interpreter
         }
 
         source = CsvSource.FromFile(full, Path.GetFileName(full), options, declared, read.Span, Tables.Notes);
+        source.ReadAt = Clock();
         _ = source.Schema; // detect and report the file's shape now, before anything else runs
         return new TableValue(new ScanNode(read.Span, source), Tables);
     }
 
-    private static CsvOptions CsvOptionsFrom(Value? value, TextSpan span)
+    internal static CsvOptions CsvOptionsFrom(Value? value, TextSpan span)
     {
         if (value is null)
         {
@@ -443,7 +512,7 @@ public sealed class Interpreter
     {
         return (unary.Op, operand) switch
         {
-            (UnaryOp.Negate, NumberValue n) => new NumberValue(-n.Value),
+            (UnaryOp.Negate, NumberValue n) => n.With(-n.Value),
             (UnaryOp.Negate, FloatValue f) => new FloatValue(-f.Value),
             (UnaryOp.Not, BoolValue b) => BoolValue.Of(!b.Value),
             (UnaryOp.Negate, _) => throw SinewException.Runtime($"cannot negate a {operand.TypeName}", unary.Operand.Span),
@@ -491,7 +560,7 @@ public sealed class Interpreter
                 throw new Binder(table.Engine.Interpreter, new Environment(), table.Schema).UnknownColumn(member.Name, member.NameSpan);
             }
 
-            return new ListValue([.. table.Data.Column(member.Name)]) { Column = member.Name };
+            return new ListValue([.. table.Data.Column(member.Name)]) { Column = member.Name, Table = table };
         }
 
         if (target is RecordValue record)
@@ -521,7 +590,10 @@ public sealed class Interpreter
             {
                 var data = table.Data;
                 int row = Position(n.Value, data.RowCount, index, "table", "rows");
-                return new RecordValue([.. data.Schema.Names.Select((name, c) => new KeyValuePair<string, Value>(name, data.Column(c)[row]))]);
+                return new RecordValue([.. data.Schema.Names.Select((name, c) => new KeyValuePair<string, Value>(name, data.Column(c)[row]))])
+                {
+                    Origin = (table, row),
+                };
             }
 
             case (TableValue table, TextValue name):
@@ -872,6 +944,28 @@ public sealed class Interpreter
         return (bound, spans, rest.ToImmutable());
     }
 
+    private static NumberValue CoerceQuantity(NumberValue n, QuantityType quantity, TextSpan span, string what)
+    {
+        if (n.Unit is null)
+        {
+            throw SinewException.Runtime($"{what} is {quantity.Name} but this is a plain number", span, $"write the unit, as in 5 {quantity.Unit.Name}");
+        }
+
+        if (!n.Unit.SameDimension(quantity.Unit))
+        {
+            throw SinewException.Runtime(
+                $"{what} is {quantity.Name} but this is an amount in {n.Unit.Name}",
+                span,
+                n.Unit.Currency is not null && quantity.Unit.Currency is not null
+                    ? $"convert it with exchange rates: x | to {quantity.Unit.Name} using rates"
+                    : null);
+        }
+
+        decimal value = n.Unit.ConvertTo(n.Value, quantity.Unit);
+        var number = (NumberValue)Coerce(new NumberValue(value), quantity.Number, span, what);
+        return number with { Unit = quantity.Unit };
+    }
+
     /// <summary>Checks a value against a declared type and applies dec() rounding.</summary>
     public static Value Coerce(Value value, SinewType type, TextSpan span, string what)
     {
@@ -885,6 +979,13 @@ public sealed class Interpreter
                 return Coerce(value, optional.Inner, span, what);
             case ColumnParameterType when value is ColumnRefValue:
                 return value;
+            case QuantityType quantity when value is NumberValue n:
+                return CoerceQuantity(n, quantity, span, what);
+            case DecimalType or IntType or FloatType when value is NumberValue { Unit: { } unit }:
+                throw SinewException.Runtime(
+                    $"{what} is {type.Name} but this is an amount in {unit.Name}",
+                    span,
+                    $"declare it as {unit.Name}{(type is DecimalType { Places: not null } ? " " + type.Name : "")}, or divide by 1 {unit.Name} for a plain number");
             case IntType when value is NumberValue n && n.Value == decimal.Truncate(n.Value):
                 return new NumberValue(decimal.Truncate(n.Value));
             case IntType when value is NumberValue:

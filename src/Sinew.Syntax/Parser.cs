@@ -18,9 +18,6 @@ public sealed class Parser
 
     private static readonly Dictionary<TokenKind, (string Feature, int Milestone)> PlannedKeywords = new()
     {
-        [TokenKind.Unit] = ("units", 4),
-        [TokenKind.Expect] = ("data checks with expect", 4),
-        [TokenKind.Warn] = ("data checks with warn", 4),
         [TokenKind.Use] = ("packages with use", 5),
         [TokenKind.Live] = ("live bindings", 6),
         [TokenKind.Watch] = ("watch", 6),
@@ -141,6 +138,10 @@ public sealed class Parser
                 return ParseArgsBlock();
             case TokenKind.Fn:
                 return ParseFunction();
+            case TokenKind.Unit:
+                return ParseUnitDeclaration();
+            case TokenKind.Expect or TokenKind.Warn:
+                return ParseCheck();
             case TokenKind.Show:
             {
                 Advance();
@@ -233,19 +234,33 @@ public sealed class Parser
         return new FunctionStatement(fnToken.Span.To(body.Span), Name(nameToken), nameToken.Span, parameters, body);
     }
 
+    /// <summary>The type names; any other name where a type is expected is a unit, as in <c>zl dec(2)</c>.</summary>
+    private static readonly HashSet<string> TypeNames =
+        ["any", "number", "decimal", "dec", "float", "int", "path", "column", "text", "bool", "date", "datetime", "list", "record", "function"];
+
+    private static readonly HashSet<string> NumberTypeNames = ["number", "decimal", "dec", "int"];
+
     private TypeExpr ParseType()
     {
-        var nameToken = Expect(TokenKind.Identifier, "a type such as number, text or dec(2)");
-        if (Check(TokenKind.Identifier) && Current.Text != "ask")
+        var nameToken = Expect(TokenKind.Identifier, "a type such as number, text, dec(2) or a unit");
+        UnitSyntax? unit = null;
+        var start = nameToken.Span;
+        if (!TypeNames.Contains(Name(nameToken)))
         {
-            throw SinewException.Syntax(
-                $"units such as '{nameToken.Text}' are not available yet",
-                nameToken.Span,
-                "units arrive in milestone 4; leave the unit out for now");
+            // zl, zl dec(2), zl/kg: a unit, then optionally the number type
+            unit = ParseUnitRest(nameToken);
+            if (Check(TokenKind.Identifier) && NumberTypeNames.Contains(Current.Text))
+            {
+                nameToken = Advance();
+            }
+            else
+            {
+                nameToken = new Token(TokenKind.Identifier, unit.Span with { Length = 0 }, "number", "number");
+            }
         }
 
         var arguments = new List<Argument>();
-        var span = nameToken.Span;
+        var span = start.To(nameToken.Span.Length == 0 ? unit!.Span : nameToken.Span);
         if (Check(TokenKind.LParen))
         {
             arguments = ParseParenthesizedArguments(out var close);
@@ -259,7 +274,71 @@ public sealed class Parser
             optional = true;
         }
 
-        return new TypeExpr(span, Name(nameToken), arguments, optional);
+        return new TypeExpr(span, Name(nameToken), arguments, optional, unit);
+    }
+
+    /// <summary>The rest of a unit after its first name: <c>/kg</c>, <c>*m</c>.</summary>
+    private UnitSyntax ParseUnitRest(Token first)
+    {
+        var factors = new List<UnitFactor> { new(Name(first), 1, first.Span) };
+        var span = first.Span;
+        while ((Check(TokenKind.Slash) || Check(TokenKind.Star)) && Peek(1).Kind == TokenKind.Identifier)
+        {
+            int power = Advance().Kind == TokenKind.Slash ? -1 : 1;
+            var name = Advance();
+            factors.Add(new UnitFactor(Name(name), power, name.Span));
+            span = span.To(name.Span);
+        }
+
+        return new UnitSyntax(span, factors);
+    }
+
+    /// <summary><c>unit kg</c>, <c>unit g = kg / 1000</c>, <c>unit zl = currency "PLN"</c>.</summary>
+    private UnitStatement ParseUnitDeclaration()
+    {
+        var unitToken = Advance();
+        var nameToken = Expect(TokenKind.Identifier, "a unit name", "write: unit kg, or unit zl = currency \"PLN\"");
+        if (!Match(TokenKind.Equal))
+        {
+            return new UnitStatement(unitToken.Span.To(nameToken.Span), Name(nameToken), nameToken.Span, null, null);
+        }
+
+        if (Check(TokenKind.Identifier) && Current.Text == "currency" && Peek(1).Kind == TokenKind.String)
+        {
+            Advance();
+            var codeToken = Advance();
+            var code = ParseStringLiteral(codeToken);
+            if (code is not StringExpr { Segments: [TextSegment { Text: var text }] } || text.Length != 3 || !text.All(char.IsAsciiLetterUpper))
+            {
+                throw SinewException.Syntax("a currency code is three capital letters", codeToken.Span, "for example: currency \"PLN\" or currency \"EUR\"");
+            }
+
+            return new UnitStatement(unitToken.Span.To(codeToken.Span), Name(nameToken), nameToken.Span, null, text);
+        }
+
+        var definition = ParseExpression(PipePower + 1);
+        return new UnitStatement(unitToken.Span.To(definition.Span), Name(nameToken), nameToken.Span, definition, null);
+    }
+
+    /// <summary><c>expect condition</c>, <c>warn condition</c>, <c>expect no missing in t.column</c>.</summary>
+    private CheckStatement ParseCheck()
+    {
+        var keyword = Advance();
+        Expr condition;
+        if (Check(TokenKind.Identifier) && Current.Text == "no" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "missing" && Peek(2).Kind == TokenKind.In)
+        {
+            var no = Advance();
+            Advance(); // missing
+            Advance(); // in
+            var value = ParseExpression(ComparePower + 1);
+            condition = new NoMissingExpr(no.Span.To(value.Span), value);
+        }
+        else
+        {
+            condition = ParseExpression();
+        }
+
+        return new CheckStatement(keyword.Span.To(condition.Span), keyword.Kind == TokenKind.Warn, condition);
     }
 
     private ArgsStatement ParseArgsBlock()
@@ -388,6 +467,17 @@ public sealed class Parser
                 continue;
             }
 
+            if (token.Kind == TokenKind.Identifier && token.Text == "within" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "last")
+            {
+                if (ComparePower < minPower)
+                {
+                    break;
+                }
+
+                left = ParseWithin(left);
+                continue;
+            }
+
             if (!TryGetInfix(token.Kind, out var op, out int power))
             {
                 break;
@@ -420,19 +510,72 @@ public sealed class Parser
         return left;
     }
 
-    private IsMissingExpr ParseIsMissing(Expr left)
+    private Expr ParseIsMissing(Expr left)
     {
         Advance(); // is
         bool negated = Match(TokenKind.Not);
         var word = Current;
+        if (!negated && word.Kind == TokenKind.Identifier && word.Text == "unique")
+        {
+            Advance();
+            return new IsUniqueExpr(left.Span.To(word.Span), left);
+        }
+
         if (word.Kind != TokenKind.Identifier || word.Text != "missing")
         {
-            throw Unexpected("'missing' after 'is'", "write: x is missing, or x is not missing");
+            throw Unexpected("'missing' after 'is'", "write: x is missing, x is not missing, or x is unique");
         }
 
         Advance();
         return new IsMissingExpr(left.Span.To(word.Span), left, negated);
     }
+
+    private static readonly Dictionary<string, string> Periods = new(StringComparer.Ordinal)
+    {
+        ["day"] = "day",
+        ["days"] = "day",
+        ["week"] = "week",
+        ["weeks"] = "week",
+        ["month"] = "month",
+        ["months"] = "month",
+        ["year"] = "year",
+        ["years"] = "year",
+    };
+
+    /// <summary><c>x within last 31 days</c>; the amount is a number or a $variable.</summary>
+    private WithinExpr ParseWithin(Expr left)
+    {
+        Advance(); // within
+        Advance(); // last
+        Expr amount;
+        if (Check(TokenKind.Number))
+        {
+            var number = Advance();
+            amount = new NumberExpr(number.Span, (decimal)number.Value!);
+        }
+        else if (Check(TokenKind.Dollar) && Peek(1).Kind == TokenKind.Identifier)
+        {
+            var dollar = Advance();
+            var name = Advance();
+            amount = new VariableExpr(dollar.Span.To(name.Span), Name(name));
+        }
+        else
+        {
+            throw Unexpected("a number after 'within last'", "write: date within last 31 days");
+        }
+
+        if (!Check(TokenKind.Identifier) || !Periods.TryGetValue(Current.Text, out string? period))
+        {
+            throw Unexpected("days, weeks, months or years", "write: date within last 31 days");
+        }
+
+        var end = Advance();
+        return new WithinExpr(left.Span.To(end.Span), left, amount, period);
+    }
+
+    /// <summary>After explain or why: true when the next token starts the value to explain.</summary>
+    private static bool StartsExplainTarget(TokenKind kind) => kind is
+        TokenKind.Identifier or TokenKind.Dollar or TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace;
 
     private static bool TryGetInfix(TokenKind kind, out BinaryOp op, out int power)
     {
@@ -468,10 +611,10 @@ public sealed class Parser
                 Advance();
                 if (Check(TokenKind.Identifier) && !FollowWords.Contains(Current.Text))
                 {
-                    throw SinewException.Syntax(
-                        $"units such as '{Current.Text}' are not available yet",
-                        Current.Span,
-                        "units arrive in milestone 4");
+                    // 12.5 zl: a quantity. The unit is one name; zl/kg is written 12 zl / 1 kg.
+                    var unitToken = Advance();
+                    var unit = new UnitSyntax(unitToken.Span, [new UnitFactor(Name(unitToken), 1, unitToken.Span)]);
+                    return new NumberExpr(token.Span.To(unitToken.Span), (decimal)token.Value!, unit);
                 }
 
                 return new NumberExpr(token.Span, (decimal)token.Value!);
@@ -491,6 +634,13 @@ public sealed class Parser
                 return new DateTimeExpr(token.Span, (DateTime)token.Value!);
             case TokenKind.Identifier when token.Text == "read" && Peek(1).Kind == TokenKind.Identifier:
                 return ParseRead();
+            case TokenKind.Identifier when token.Text is "explain" or "why" && StartsExplainTarget(Peek(1).Kind):
+            {
+                Advance();
+                var target = ParseExpression(UnaryPower);
+                return new ExplainExpr(token.Span.To(target.Span), token.Text == "why", target);
+            }
+
             case TokenKind.Identifier when token.Text == "ask" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "secret":
                 throw SinewException.Syntax(
                     "ask secret is not available yet",
@@ -575,7 +725,7 @@ public sealed class Parser
     private static readonly HashSet<string> JoinKinds = ["left", "anti", "inner"];
 
     /// <summary>Words that may follow a number without being its unit: top 3 by x, top: int = 3 ask "…", x desc.</summary>
-    private static readonly HashSet<string> FollowWords = ["ask", "desc", "asc", "on", "values", "with", "join"];
+    private static readonly HashSet<string> FollowWords = ["ask", "desc", "asc", "on", "values", "with", "join", "using", "within"];
 
     private Expr ParsePipeCall(Expr input)
     {
@@ -708,7 +858,7 @@ public sealed class Parser
         {
             TokenKind.By when !(first && verb == "group by") => "by",
             TokenKind.Expect => "expect",
-            TokenKind.Identifier when !first && Current.Text is "on" or "values" => Current.Text,
+            TokenKind.Identifier when !first && Current.Text is "on" or "values" or "using" => Current.Text,
             _ => null,
         };
         if (word is null)
@@ -796,6 +946,15 @@ public sealed class Parser
 
     private Argument ParseArgument(int minPower)
     {
+        // sum(amount, skip na): leave missing values out
+        if (Check(TokenKind.Identifier) && Current.Text == "skip" && Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "na")
+        {
+            var skip = Advance();
+            var na = Advance();
+            var span = skip.Span.To(na.Span);
+            return new Argument(span, "skip", new BoolExpr(span, true), ArgumentKind.Named);
+        }
+
         bool nameFirst = Check(TokenKind.Identifier) || Check(TokenKind.By);
 
         // total = sum(amount): a new column

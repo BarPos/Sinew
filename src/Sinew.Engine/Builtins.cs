@@ -1,4 +1,5 @@
 using System.Globalization;
+using Sinew.Syntax;
 using Sinew.Types;
 
 namespace Sinew.Engine;
@@ -24,9 +25,9 @@ public static class Builtins
 
         // math
         Add("round", ["x", "places?", "mode?"], Round);
-        Add("floor", ["x"], ctx => Number(ctx, 0) is { } d ? new NumberValue(decimal.Floor(d)) : new FloatValue(Math.Floor(Float(ctx, 0))));
-        Add("ceil", ["x"], ctx => Number(ctx, 0) is { } d ? new NumberValue(decimal.Ceiling(d)) : new FloatValue(Math.Ceiling(Float(ctx, 0))));
-        Add("abs", ["x"], ctx => Number(ctx, 0) is { } d ? new NumberValue(Math.Abs(d)) : new FloatValue(Math.Abs(Float(ctx, 0))));
+        Add("floor", ["x"], ctx => Number(ctx, 0) is { } d ? Same(ctx, decimal.Floor(d)) : new FloatValue(Math.Floor(Float(ctx, 0))));
+        Add("ceil", ["x"], ctx => Number(ctx, 0) is { } d ? Same(ctx, decimal.Ceiling(d)) : new FloatValue(Math.Ceiling(Float(ctx, 0))));
+        Add("abs", ["x"], ctx => Number(ctx, 0) is { } d ? Same(ctx, Math.Abs(d)) : new FloatValue(Math.Abs(Float(ctx, 0))));
         Add("clamp", ["x", "low", "high"], Clamp);
         Add("sqrt", ["x"], ctx =>
         {
@@ -93,8 +94,8 @@ public static class Builtins
         });
 
         // time
-        Add("today", [], _ => new DateValue(DateOnly.FromDateTime(DateTime.Now)));
-        Add("now", [], _ => new DateTimeValue(DateTime.Now));
+        Add("today", [], ctx => new DateValue(DateOnly.FromDateTime(ctx.Interpreter.Clock())));
+        Add("now", [], ctx => new DateTimeValue(ctx.Interpreter.Clock()));
         foreach (var kind in Enum.GetValues<PeriodKind>())
         {
             string name = kind.ToString().ToLowerInvariant();
@@ -108,6 +109,9 @@ public static class Builtins
         }
 
         env.Define("missing", MissingValue.Instance);
+
+        // missing values: x | fill 0 gives 0 where x is missing
+        env.Define("fill", new BuiltinFunction("fill", ["x", "value"], Fill) { AcceptsMissing = true });
 
         return env;
     }
@@ -134,24 +138,47 @@ public static class Builtins
 
         if (Number(ctx, 0) is { } d)
         {
-            return new NumberValue(Rounding.Round(d, places, mode));
+            return Same(ctx, Rounding.Round(d, places, mode));
         }
 
         return new FloatValue(Math.Round(Float(ctx, 0), Math.Min(places, 15), Rounding.ToMidpointRounding(mode)));
+    }
+
+    /// <summary>A result in the unit of the first argument: round(12.345 zl, 2) is 12.35 zl.</summary>
+    private static NumberValue Same(CallContext ctx, decimal value) => new(value, (ctx[0] as NumberValue)?.Unit);
+
+    private static Value Fill(CallContext ctx) => (ctx[0], ctx[1]) switch
+    {
+        (MissingValue, var value) => value!,
+        (ListValue list, var value) => new ListValue([.. list.Items.Select(v => v is MissingValue ? value! : v)]) { Column = list.Column },
+        (var x, _) => x!,
+    };
+
+    /// <summary>A bound of clamp, in the unit of x.</summary>
+    private static decimal? InUnitOf(CallContext ctx, int index)
+    {
+        var unit = ((NumberValue)ctx[0]!).Unit;
+        return ctx[index] switch
+        {
+            NumberValue n when n.Unit == unit => n.Value,
+            NumberValue n when n.Unit is not null && n.Unit.SameDimension(unit) => n.Unit.ConvertTo(n.Value, unit!),
+            NumberValue n => throw ctx.Error($"this is {n.TypeName}, but x is {ctx[0]!.TypeName}", index),
+            _ => Number(ctx, index),
+        };
     }
 
     private static Value Clamp(CallContext ctx)
     {
         if (Number(ctx, 0) is { } x)
         {
-            decimal low = Number(ctx, 1) ?? throw ctx.Error("low must be a number like x", 1);
-            decimal high = Number(ctx, 2) ?? throw ctx.Error("high must be a number like x", 2);
+            decimal low = InUnitOf(ctx, 1) ?? throw ctx.Error("low must be a number like x", 1);
+            decimal high = InUnitOf(ctx, 2) ?? throw ctx.Error("high must be a number like x", 2);
             if (low > high)
             {
                 throw ctx.Error("low is greater than high");
             }
 
-            return new NumberValue(Math.Clamp(x, low, high));
+            return Same(ctx, Math.Clamp(x, low, high));
         }
 
         double fx = Float(ctx, 0);
@@ -160,6 +187,7 @@ public static class Builtins
 
     private static Value ToFloat(CallContext ctx) => ctx[0] switch
     {
+        NumberValue { Unit: { } unit } => throw NoUnits(ctx, "float", unit),
         NumberValue n => new FloatValue((double)n.Value),
         FloatValue f => f,
         TextValue t when double.TryParse(t.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) => new FloatValue(d),
@@ -207,9 +235,13 @@ public static class Builtins
         var other => throw ctx.Error($"expected a number, got a {other!.TypeName}", index),
     };
 
+    private static SinewException NoUnits(CallContext ctx, string function, Sinew.Types.Unit unit)
+        => ctx.Error($"{function}() takes a plain number, not an amount in {unit.Name}", 0, $"divide by 1 {unit.Name} first: {function}(x / 1 {unit.Name})");
+
     /// <summary>For functions that always return float (sqrt, log, trigonometry), a decimal argument is fine.</summary>
     private static double AnyNumberAsDouble(CallContext ctx, int index) => ctx[index] switch
     {
+        NumberValue { Unit: { } unit } => throw ctx.Error($"this function takes a plain number, not an amount in {unit.Name}", index, $"divide by 1 {unit.Name} first: x / 1 {unit.Name}"),
         FloatValue f => f.Value,
         NumberValue n => (double)n.Value,
         var other => throw ctx.Error($"expected a number, got a {other!.TypeName}", index),

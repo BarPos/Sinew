@@ -1,0 +1,3 @@
+unit kg
+unit zl = currency "PLN"
+show 12 zl + 3 kg

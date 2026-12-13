@@ -1,0 +1,2 @@
+notes = read csv "../data/notes.csv" as { score: number }
+show notes

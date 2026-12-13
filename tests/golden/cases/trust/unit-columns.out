@@ -1,0 +1,11 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+by_status · 3 rows × 4 columns · from sales.csv
+status       total  biggest  orders
+text            zl       zl  number
+--------  --------  -------  ------
+paid      10005.42   780.31      20
+pending    1193.89   738.19       2
+refunded    908.74   535.29       2
+total · 3 values · min 908.74 · median 1,193.89 · max 10,005.42
+█▁▁
+true

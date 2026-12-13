@@ -381,7 +381,8 @@ public static class PlotBuilder
         {
             if (layer.Mark != Mark.Rule && enc.TryGetValue(channel, out var e) && !e.IsConstant)
             {
-                return e.Title;
+                // a column in zl is titled "total (zl)"
+                return e.Rows?.OfType<NumberValue>().FirstOrDefault()?.Unit is { } unit ? $"{e.Title} ({unit.Name})" : e.Title;
             }
         }
 

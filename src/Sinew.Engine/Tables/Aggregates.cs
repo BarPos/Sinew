@@ -1,4 +1,5 @@
 using Sinew.Syntax;
+using Sinew.Types;
 
 namespace Sinew.Engine.Tables;
 
@@ -55,7 +56,7 @@ public static class Aggregates
             }
         }
 
-        var (decimals, floats) = Numbers(name, values, what);
+        var (decimals, floats, unit) = Numbers(name, values, what);
         if (floats is not null)
         {
             return FloatAggregate(name, floats, extra);
@@ -66,13 +67,13 @@ public static class Aggregates
         {
             case "sum":
             case "share":
-                return new NumberValue(Sum(decimals));
+                return new NumberValue(Sum(decimals), unit);
             case "mean":
-                return n == 0 ? MissingValue.Instance : new NumberValue(Sum(decimals) / n);
+                return n == 0 ? MissingValue.Instance : new NumberValue(Sum(decimals) / n, unit);
             case "median":
-                return n == 0 ? MissingValue.Instance : new NumberValue(Quantile(decimals, 0.5m));
+                return n == 0 ? MissingValue.Instance : new NumberValue(Quantile(decimals, 0.5m), unit);
             case "quantile":
-                return n == 0 ? MissingValue.Instance : new NumberValue(Quantile(decimals, Probability(extra)));
+                return n == 0 ? MissingValue.Instance : new NumberValue(Quantile(decimals, Probability(extra)), unit);
             case "stdev":
             {
                 if (n < 2)
@@ -143,7 +144,7 @@ public static class Aggregates
 
             case "running_sum":
             {
-                var (decimals, floats) = Numbers(name, values!, what);
+                var (decimals, floats, unit) = Numbers(name, values!, what);
                 decimal total = 0;
                 double floatTotal = 0;
                 for (int i = 0; i < rowCount; i++)
@@ -156,7 +157,7 @@ public static class Aggregates
                     else
                     {
                         total += decimals[i];
-                        result[i] = new NumberValue(total);
+                        result[i] = new NumberValue(total, unit);
                     }
                 }
 
@@ -196,35 +197,45 @@ public static class Aggregates
 
     private static void NoMissing(string name, Value[] values, string what)
     {
-        if (values.Any(v => v is MissingValue))
+        int missing = values.Count(v => v is MissingValue);
+        if (missing > 0)
         {
+            string column = what.StartsWith("column '", StringComparison.Ordinal) ? what[8..^1] : "x";
             throw SinewException.Runtime(
-                $"{what} has missing values, so {name}() cannot be computed honestly",
+                $"{what} has {Schema.Plural(missing, "missing value")}, so {name}() needs to be told what to do with them",
                 null,
-                "drop them first with where x is not missing; rules for missing values arrive in milestone 4");
+                name == "running_sum"
+                    ? $"fill them first: derive {column} = {column} | fill 0"
+                    : $"leave them out with {name}({column}, skip na), or fill them first: derive {column} = {column} | fill 0");
         }
     }
 
-    private static (decimal[] Decimals, double[]? Floats) Numbers(string name, Value[] values, string what)
+    private static (decimal[] Decimals, double[]? Floats, Unit? Unit) Numbers(string name, Value[] values, string what)
     {
         NoMissing(name, values, what);
         if (values.Length > 0 && values.All(v => v is FloatValue))
         {
-            return ([], [.. values.Select(v => ((FloatValue)v).Value)]);
+            return ([], [.. values.Select(v => ((FloatValue)v).Value)], null);
         }
 
+        var unit = values.Length > 0 && values[0] is NumberValue first ? first.Unit : null;
         var result = new decimal[values.Length];
         for (int i = 0; i < values.Length; i++)
         {
             result[i] = values[i] switch
             {
-                NumberValue n => n.Value,
+                NumberValue n when n.Unit == unit => n.Value,
+                NumberValue n when n.Unit is not null && n.Unit.SameDimension(unit) => n.Unit.ConvertTo(n.Value, unit!),
+                NumberValue n => throw SinewException.Runtime(
+                    $"{what} mixes {(unit?.Name ?? "plain numbers")} and {(n.Unit?.Name ?? "plain numbers")}, so {name}() cannot add them up",
+                    null,
+                    n.Unit?.Currency is not null && unit?.Currency is not null ? $"convert them first: x | to {unit.Name} using rates" : null),
                 FloatValue => throw SinewException.Runtime($"{what} mixes float and number values", null, "convert explicitly with float(x) or decimal(x)"),
                 var other => throw SinewException.Runtime($"{name}() needs numbers, but {what} holds {other.TypeName} values", null),
             };
         }
 
-        return (result, null);
+        return (result, null, unit);
     }
 
     private static Value FloatAggregate(string name, double[] values, IReadOnlyList<Value> extra)

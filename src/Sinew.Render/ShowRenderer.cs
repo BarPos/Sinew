@@ -25,6 +25,7 @@ public static class ShowRenderer
     {
         NothingValue => "",
         TableValue table => RenderTable(table, label),
+        ExplainValue { Rows: { } rows } explain => RenderTable(rows, explain.RowsLabel),
         _ => ValueText.Repr(value),
     };
 
@@ -117,6 +118,7 @@ public static class ShowRenderer
     {
         string text = value switch
         {
+            NumberValue n => ValueText.FormatNumber(n.Value), // the unit is in the type row
             DateValue d => d.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             DateTimeValue dt => ValueText.Repr(dt)[1..].Replace('T', ' '),
             _ => ValueText.ToText(value),

@@ -1,0 +1,30 @@
+note: notes.csv: 4 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+notes · 1 row × 4 columns · from notes.csv
+  rows  scores   total    mean
+number  number  number  number
+------  ------  ------  ------
+     4       2    10.5    5.25
+notes · 4 rows × 2 columns · from notes.csv
+name   score
+text  number
+----  ------
+Ada      7.0
+Ben      0.0
+Cleo     3.5
+Dev      0.0
+notes · 1 row × 1 column · from notes.csv
+ total
+number
+------
+  10.5
+notes · 4 rows × 2 columns · from notes.csv
+name  doubled
+text   number
+----  -------
+Ada      14.0
+Ben       0.0
+Cleo      7.0
+Dev       0.0
+10.5
+score · 4 values · min 1 · median 2.25 · max 7
+█▁▄▁

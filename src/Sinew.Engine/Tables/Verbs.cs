@@ -47,7 +47,32 @@ public sealed class VerbCall
         => new(Interpreter, Env, schema ?? Input.Schema, mode, Input.GroupKeys.IsDefault ? [] : Input.GroupKeys);
 
     public TableValue Result(PlanNode plan, ImmutableArray<string> groupKeys = default)
-        => new(plan, Input.Engine, groupKeys.IsDefault ? [] : groupKeys);
+    {
+        string text = Label();
+        if (!groupKeys.IsDefaultOrEmpty)
+        {
+            // group by makes no step of its own; the verb after it shows it
+            return new(plan, Input.Engine, groupKeys) { GroupedBy = text, GroupedFrom = Input.Plan };
+        }
+
+        if (!ReferenceEquals(plan, Input.Plan) && plan.Label is null)
+        {
+            plan.Label = text;
+            plan.VerbInput = Input.GroupedFrom ?? Input.Plan;
+            plan.GroupLabel = Input.GroupedBy;
+        }
+
+        return new(plan, Input.Engine, []);
+    }
+
+    /// <summary>The verb as written, on one line: from its name to the end of its arguments.</summary>
+    private string Label()
+    {
+        int start = NameSpan.Start;
+        int end = Span.End;
+        string text = Span.Source.Text[start..Math.Max(start, end)];
+        return string.Join(' ', text.Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
 
     public SinewException Error(string message, TextSpan? span = null, string? hint = null)
         => SinewException.Runtime(message, span ?? Span, hint ?? $"usage: {Verb.Usage}");
@@ -128,6 +153,7 @@ public static class Verbs
         Verb("unpivot", "unpivot region by month values total", Unpivot);
         Verb("distinct", "distinct customer_id", Distinct);
         Verb("window", "window rank = rank(total desc)", Window);
+        Verb("fill", "fill amount = 0 zl, region = \"unknown\"", Fill);
         Verb("head", "head 5", ctx => HeadTail(ctx, head: true));
         Verb("tail", "tail 5", ctx => HeadTail(ctx, head: false));
 
@@ -140,8 +166,8 @@ public static class Verbs
             string[] parameters = name switch
             {
                 "count" => ["values?"],
-                "quantile" => ["values", "p"],
-                _ => ["values"],
+                "quantile" => ["values", "p", "skip?"],
+                _ => ["values", "skip?"],
             };
             env.Define(name, new BuiltinFunction(name, parameters, ctx => AggregateOutsideVerb(name, ctx)));
         }
@@ -177,10 +203,11 @@ public static class Verbs
             throw ctx.Error($"{name}() needs a list or a column such as t.amount, got a {input.TypeName}", 0);
         }
 
-        var extra = ctx.Arguments.Skip(1).Where(a => a is not null).Select(a => a!).ToList();
+        var extra = name == "quantile" && ctx[1] is { } p ? new List<Value> { p } : [];
+        bool skip = name != "count" && ctx.Arguments[^1] is BoolValue { Value: true };
         try
         {
-            return Aggregates.ComputeOnList(name, list, extra);
+            return Aggregates.ComputeOnList(name, skip ? list with { Items = [.. list.Items.Where(v => v is not MissingValue)] } : list, extra);
         }
         catch (SinewException ex) when (ex.Span is null)
         {
@@ -227,14 +254,58 @@ public static class Verbs
                 throw call.Error($"'{name}' is selected twice", argument.Span, null);
             }
 
-            outputs.Add(new OutputColumn(name, binder.Bind(argument.Value), ResolveType(argument)));
+            outputs.Add(new OutputColumn(name, binder.Bind(argument.Value), ResolveType(call, argument)));
         }
 
         return call.Result(new ComputeNode(call.Span, call.Plan, outputs));
     }
 
-    private static SinewType? ResolveType(Argument argument)
-        => argument.Type is null ? null : TypeResolver.Resolve(argument.Type);
+    private static SinewType? ResolveType(VerbCall call, Argument argument)
+        => argument.Type is null ? null : call.Interpreter.ResolveType(argument.Type);
+
+    /// <summary>
+    /// <c>t | fill amount = 0 zl</c> fills the missing cells of one column, so it is never missing;
+    /// <c>t | fill 0 zl</c> fills every column the value fits (here: every column in zl).
+    /// </summary>
+    private static Value Fill(VerbCall call)
+    {
+        call.RequireUngrouped();
+        call.Allow(positional: true, assign: true);
+        if (call.Arguments.Count == 0)
+        {
+            throw call.Error("fill needs the value for missing cells: fill 0, or fill amount = 0");
+        }
+
+        PlanNode plan = call.Plan;
+        foreach (var argument in call.Arguments)
+        {
+            var binder = call.Binder(schema: plan.Schema);
+            List<string> columns;
+            if (argument.Kind == ArgumentKind.Assign)
+            {
+                columns = [binder.RequireColumn(new NameExpr(argument.Span with { Length = argument.Name!.Length }, argument.Name!))];
+            }
+            else
+            {
+                var value = call.Constant(argument.Value);
+                var type = ColumnType.Of(value);
+                columns = [.. plan.Schema.Columns.Where(c => c.Type.Kind == type.Kind && (c.Type.Unit is null ? type.Unit is null : c.Type.Unit.SameDimension(type.Unit))).Select(c => c.Name)];
+                if (columns.Count == 0)
+                {
+                    throw call.Error($"no column holds {(type.Unit?.Name ?? value.TypeName)} values like {ValueText.Repr(value)}", argument.Span,
+                        "name the column: fill amount = 0");
+                }
+            }
+
+            foreach (string column in columns)
+            {
+                var fillWith = new PipeExpr(argument.Span, new NameExpr(argument.Span, column), new NameExpr(argument.Span, "fill"), [new Argument(argument.Value.Span, null, argument.Value)]);
+                plan = DeriveOne(call, plan, column, fillWith, argument.Kind == ArgumentKind.Assign ? ResolveType(call, argument) : null, argument.Span);
+            }
+        }
+
+        return call.Result(plan);
+    }
 
     private static Value Derive(VerbCall call)
     {
@@ -248,7 +319,7 @@ public static class Verbs
         PlanNode plan = call.Plan;
         foreach (var argument in call.Arguments)
         {
-            plan = DeriveOne(call, plan, argument.Name!, argument.Value, ResolveType(argument), argument.Span);
+            plan = DeriveOne(call, plan, argument.Name!, argument.Value, ResolveType(call, argument), argument.Span);
         }
 
         return call.Result(plan);
@@ -293,7 +364,7 @@ public static class Verbs
             {
                 // group by month(date): the key becomes a column named month
                 column = call.NameFor(argument, binder);
-                plan = DeriveOne(call, plan, column, argument.Value, ResolveType(argument), argument.Span);
+                plan = DeriveOne(call, plan, column, argument.Value, ResolveType(call, argument), argument.Span);
             }
 
             if (keys.Contains(column))
@@ -326,7 +397,7 @@ public static class Verbs
                 throw call.Error($"the result already has a column named '{name}'", argument.Span, "pick another name with name = …");
             }
 
-            outputs.Add(new OutputColumn(name, binder.Bind(argument.Value), ResolveType(argument)));
+            outputs.Add(new OutputColumn(name, binder.Bind(argument.Value), ResolveType(call, argument)));
         }
 
         return call.Result(new AggregateNode(call.Span, call.Plan, keys, outputs));
@@ -346,7 +417,7 @@ public static class Verbs
         {
             var binder = call.Binder(schema: plan.Schema);
             string name = call.NameFor(argument, binder);
-            plan = new WindowNode(argument.Span, plan, keys, new OutputColumn(name, binder.Bind(argument.Value), ResolveType(argument)));
+            plan = new WindowNode(argument.Span, plan, keys, new OutputColumn(name, binder.Bind(argument.Value), ResolveType(call, argument)));
         }
 
         return call.Result(plan);

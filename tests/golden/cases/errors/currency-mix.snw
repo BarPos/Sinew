@@ -1,0 +1,4 @@
+unit zl = currency "PLN"
+unit eur = currency "EUR"
+total = 10 zl + 5 eur
+show total

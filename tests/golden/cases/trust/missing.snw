@@ -1,0 +1,8 @@
+# count() counts rows, count(score) the values that are there; skip na and fill say what to do with blanks.
+notes = read csv "../data/notes.csv"
+show notes | summarize rows = count(), scores = count(score), total = sum(score, skip na), mean = mean(score, skip na) as table
+show notes | fill score = 0 as table
+show notes | derive score = score | fill 0 | summarize total = sum(score) as table
+show notes | derive doubled = fill(score, 0) * 2 | select name, doubled as table
+show sum(notes.score, skip na)
+show notes.score | fill 1
