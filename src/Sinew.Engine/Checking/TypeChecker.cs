@@ -7,7 +7,7 @@ using Sinew.Types;
 namespace Sinew.Engine.Checking;
 
 /// <summary>
-/// Checks a program before it runs, so a mistake such as adding kilograms to złoty stops the run before
+/// Checks a program before it runs, so a mistake such as adding kilograms to zloty stops the run before
 /// any data is read. It reads only the first lines of CSV files, for their column names.
 /// </summary>
 /// <remarks>
@@ -426,6 +426,11 @@ public sealed class TypeChecker
             case BinaryOp.And or BinaryOp.Or or BinaryOp.In:
                 return SimpleT.Bool;
             case BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.Less or BinaryOp.LessEqual or BinaryOp.Greater or BinaryOp.GreaterEqual:
+                if ((left as MixedT ?? right as MixedT) is { } mixedCompared)
+                {
+                    throw Operators.MixedComparison(binary, mixedCompared.First);
+                }
+
                 if (left is NumberT x && right is NumberT y)
                 {
                     SameUnit(binary, x, y, "compare");
@@ -441,8 +446,7 @@ public sealed class TypeChecker
 
         if (left is not NumberT a || right is not NumberT b)
         {
-            bool money = left is SimpleT { Name: "mixed currencies" } || right is SimpleT { Name: "mixed currencies" };
-            return money && binary.Op is BinaryOp.Add or BinaryOp.Subtract ? SimpleT.MixedMoney : UnknownT.Instance;
+            return (left as MixedT ?? right as MixedT) is { } mixed && binary.Op is BinaryOp.Add or BinaryOp.Subtract ? mixed : UnknownT.Instance;
         }
 
         if (a.Kind != b.Kind && a.Kind != NumberKind.Unknown && b.Kind != NumberKind.Unknown)
@@ -463,7 +467,7 @@ public sealed class TypeChecker
             case BinaryOp.Add or BinaryOp.Subtract:
                 if (a.Certain && b.Certain && a.Unit is { Currency: not null } && b.Unit is { Currency: not null } && !a.Unit.SameDimension(b.Unit))
                 {
-                    return SimpleT.MixedMoney;
+                    return new MixedT(a.Unit);
                 }
 
                 return SameUnit(binary, a, b, binary.Op == BinaryOp.Add ? "add" : "subtract");
@@ -710,7 +714,7 @@ public sealed class TypeChecker
         return input switch
         {
             ListT => new ListT(new NumberT(target)),
-            NumberT or SimpleT { Name: "mixed currencies" } or UnknownT => new NumberT(target),
+            NumberT or MixedT or UnknownT => new NumberT(target),
             _ => UnknownT.Instance,
         };
     }
@@ -918,6 +922,11 @@ public sealed class TypeChecker
 
     private CType Typed(CType type, Argument argument)
     {
+        if (type is MixedT mixed && argument.Name is { } column)
+        {
+            throw Operators.MixedColumn(column, mixed.First, argument.Span);
+        }
+
         if (argument.Type is null)
         {
             return type;

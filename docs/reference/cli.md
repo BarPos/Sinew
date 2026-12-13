@@ -1,5 +1,7 @@
 ---
 title: Command line
+parent: Reference
+nav_order: 8
 ---
 
 # Command line

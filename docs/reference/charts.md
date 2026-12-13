@@ -1,5 +1,7 @@
 ---
 title: Charts
+parent: Reference
+nav_order: 3
 ---
 
 # Charts
