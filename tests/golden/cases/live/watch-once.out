@@ -1,0 +1,14 @@
+note: a.csv: 3 rows, 3 columns; delimiter ',', decimal point, UTF-8, header row
+note: b.csv: 2 rows, 3 columns; delimiter ',', decimal point, UTF-8, header row
+errors · 2 rows × 2 columns · from a.csv, b.csv
+message         n
+text       number
+---------  ------
+disk full       1
+timeout         2
+a.csv  (sha256 9c905a591c53…, read 2026-12-13 11:40, 3 rows)
+b.csv  (sha256 ca79d30ff8ed…, read 2026-12-13 11:40, 2 rows)
+  → together (2 sources)                   5 rows
+  → where level == "ERROR"                 5 → 3 rows
+  → group by message                       2 groups
+  → summarize n = count()

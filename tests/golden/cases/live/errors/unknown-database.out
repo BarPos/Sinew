@@ -1,0 +1,5 @@
+error: unknown database 'clinic'
+ --> live/errors/unknown-database.snw:1:14
+  |
+1 | t = read sql clinic "select 1"
+  |              ^^^^^^ name it in sinew.toml: [databases] clinic = "${DB_URL}", with DB_URL in .env

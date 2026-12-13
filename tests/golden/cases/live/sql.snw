@@ -1,0 +1,7 @@
+# SQLite through the operating system's SQLite library; parameters are named @name
+visits = read sql "sqlite:data/clinic.db" "select day, clinic, patients, revenue, wait_minutes from visits where day >= @since order by id" with { since: 2026-11-02 }
+show visits
+explain visits
+
+north = read sql "data/clinic.db" "select count(*) as days, sum(patients) as patients from visits where clinic = @clinic" with { clinic: "North" }
+show north as table

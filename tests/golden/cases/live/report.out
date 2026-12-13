@@ -1,0 +1,35 @@
+note: read clinic.xlsx sheet "March" B3:F7: 4 rows, 5 columns
+Clinic revenue, March 2026
+══════════════════════════
+
+Revenue rose 27.4% to 3,885.25 in 2026-03-02, from 3,050.5 in 2026-03-01. By
+clinic, the largest rise was North (+449.75, +24.4%).
+
+daily · bars: revenue by date
+● North  ○ South
+2026-03-01  ██████████████████████████████████████████▊ ● 1,840.50
+            ████████████████████████████▏ ○ 1,210.00
+2026-03-02  █████████████████████████████████████████████████████▏ ● 2,290.25
+            █████████████████████████████████████ ○ 1,595.00
+
+By clinic
+─────────
+
+Revenue per clinic and day.
+
+daily · 4 rows × 3 columns · from clinic.xlsx [March]
+date        clinic  revenue
+date        text     number
+----------  ------  -------
+2026-03-01  North   1840.50
+2026-03-01  South   1210.00
+2026-03-02  North   2290.25
+2026-03-02  South   1595.00
+
+Sources:
+  clinic.xlsx [March]  (sha256 93fbbdef5683…, read 2026-12-13 11:40, 4 rows)
+note: saved out/march.html (report "Clinic revenue, March 2026")
+note: saved out/march.md (report "Clinic revenue, March 2026", with march-1.svg)
+[saved out/march-1.svg]
+[saved out/march.html]
+[saved out/march.md]

@@ -1,0 +1,5 @@
+# Under sinew run, watch reads once and live binds once; sinew watch keeps them up to date
+watch "data/logs/*.csv" as logs
+live errors = logs | where level == "ERROR" | group by message | summarize n = count()
+show errors as table
+explain errors

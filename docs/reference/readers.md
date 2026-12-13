@@ -1,0 +1,109 @@
+---
+title: Reading data
+parent: Reference
+nav_order: 12
+---
+
+# Reading data
+
+Sinew reads CSV files, Excel workbooks and SQL databases into tables. Whatever the source, the result is an ordinary table: every verb works on it, and `explain` shows where its rows came from, with a SHA-256 of what was read.
+
+| Source | How | Notes |
+| --- | --- | --- |
+| CSV | `read csv "sales.csv"` | detects the delimiter, decimal comma, encoding and header ([verbs](verbs.md)) |
+| Excel | `read xlsx "book.xlsx" sheet "March"` | one sheet per read, with an optional cell range |
+| PostgreSQL | `read sql db "select …"` | through Npgsql, built into `sinew` |
+| SQLite | `read sql "sqlite:data/app.db" "select …"` | through the SQLite library that comes with the operating system |
+| Watched files and queries | `watch "logs/*.csv" as logs` | read again when they change ([live data](live.md)) |
+
+SQL Server and Oracle are not built in. They are planned as plugins; until then, export the data to CSV or Excel.
+
+## Excel
+
+`read xlsx` reads one sheet: the first one, or the one named after `sheet`. The first row of the sheet's used area is the header; when the table starts lower down, or the sheet holds more than one table, give the cells with `range`.
+
+```sinew
+summary = read xlsx "data/clinic.xlsx"
+march = read xlsx "data/clinic.xlsx" sheet "March" range "B3:F7"
+show march
+```
+
+`sheet` and `range` can also be written as options: `read xlsx "book.xlsx" with { sheet: "March", range: "B3:F7" }`.
+
+What each cell becomes:
+
+| Cell | Value |
+| --- | --- |
+| a number | an exact decimal, as Excel stores it |
+| a number formatted as a date or time | a date, or a datetime when it has a time of day |
+| text | text; an empty cell is missing |
+| TRUE or FALSE | a bool |
+| a formula | the value Excel calculated when the file was last saved |
+| an error such as `#N/A` | missing |
+
+A column that mixes numbers and text (a total row with a label, say) becomes text, as the spreadsheet shows it; choose a `range` without that row to keep the numbers. Column types can be declared as with CSV: `read xlsx "book.xlsx" as { revenue: zl dec(2) }`.
+
+Only `.xlsx` workbooks are read. Save older `.xls` files as `.xlsx` first. Sinew does not need Excel installed.
+
+## SQL databases
+
+`read sql` takes a database and a query, and returns the rows:
+
+```sinew
+visits = read sql "sqlite:data/clinic.db" "select day, clinic, patients, revenue from visits order by id"
+show visits | group by clinic | summarize patients = sum(patients) as table
+```
+
+### Naming the database
+
+Passwords never belong in a script. A database is named in one of three ways:
+
+| Write | Means |
+| --- | --- |
+| `read sql clinic "…"` | the database named `clinic` under `[databases]` in `sinew.toml` |
+| `read sql secret("DB_URL") "…"` | the connection in the secret `DB_URL` (from `.env` or the environment) |
+| `read sql "sqlite:data/app.db" "…"` | a SQLite file; a path ending in `.db`, `.sqlite` or `.sqlite3` works too |
+
+In `sinew.toml`, a database is a connection string. `${NAME}` in it is filled from secrets, so the password stays in `.env`:
+
+```toml
+[databases]
+clinic = "postgres://reports:${CLINIC_PASSWORD}@db.example.com/clinic"
+warehouse = "${WAREHOUSE_URL}"
+local = "data/clinic.db"          # a SQLite file, relative to this sinew.toml
+```
+
+A connection written in the script with a password in it is refused, and so is a `[databases]` entry with a password written out.
+
+PostgreSQL connections are written as a URL (`postgres://user:password@host:5432/database?sslmode=require`) or in Npgsql's form (`Host=…;Database=…;Username=…`). SQLite files are opened read-only, so a query never changes them, and a file that does not exist is an error rather than a new, empty database.
+
+### Parameters
+
+Values go into a query as parameters, never by pasting text into it. Name them with `@` in the query and give them after `with`:
+
+```sinew
+recent = read sql "sqlite:data/clinic.db" "select * from visits where day >= @since and clinic = @clinic" with { since: @2026-11-02, clinic: "North" }
+show recent | select day, patients, revenue as table
+```
+
+Parameters can be numbers, text, bools, dates, datetimes, secrets or `missing`.
+
+### Types
+
+| Database type | Sinew type |
+| --- | --- |
+| integers, `numeric`, `decimal`, `money` | exact decimals |
+| `real`, `double precision`, `float` | floats |
+| `text`, `varchar`, `char` | text |
+| `boolean` | bool |
+| `date` | date |
+| `timestamp`, `timestamptz` | datetime (`timestamptz` in UTC) |
+| `NULL` | missing |
+
+SQLite stores each value with its own type, so Sinew also looks at the values: a computed column such as `sum(revenue)`, which SQLite returns as whole numbers for some rows and fractions for others, is read as exact decimals, and text in a column declared `DATE` or `DATETIME` becomes dates.
+
+The query and the rows it returned are hashed for provenance; the connection string is never recorded. `explain` names the database (`clinic`, or `secret DB_URL`) and the start of the query:
+
+```sinew
+explain visits
+```

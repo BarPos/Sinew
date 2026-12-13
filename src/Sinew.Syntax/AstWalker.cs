@@ -84,6 +84,19 @@ public static class AstWalker
             case IfExpr ifExpr:
                 yield return ifExpr.Condition;
                 break;
+            case ReadExpr read:
+                foreach (var part in new[] { read.Source, read.Query, read.Sheet, read.Range, read.Options })
+                {
+                    if (part is not null)
+                    {
+                        yield return part;
+                    }
+                }
+
+                break;
+            case ReportExpr report:
+                yield return report.Title;
+                break;
         }
     }
 
@@ -115,6 +128,9 @@ public static class AstWalker
                 ExpressionStatement expression => [expression.Expr],
                 CheckStatement check => [check.Condition],
                 ArgsStatement args => args.Arguments.Where(a => a.Default is not null).Select(a => a.Default!),
+                WatchStatement watch => watch.Every is null ? [watch.Source] : [watch.Source, watch.Every],
+                TextStatement text => [text.Value],
+                SectionStatement section => [section.Title, section.Body],
                 _ => [],
             };
             foreach (var root in roots)
@@ -136,6 +152,13 @@ public static class AstWalker
             {
                 case BlockExpr block:
                     foreach (var e in AllExpressions(block.Statements))
+                    {
+                        yield return e;
+                    }
+
+                    break;
+                case ReportExpr report:
+                    foreach (var e in AllExpressions(report.Body.Statements))
                     {
                         yield return e;
                     }

@@ -1,0 +1,10 @@
+# Excel: the first sheet by default, or a named sheet and a cell range
+summary = read xlsx "data/clinic.xlsx"
+show summary
+
+march = read xlsx "data/clinic.xlsx" sheet "March" range "B3:F7"
+show march
+explain march
+
+by_clinic = march | group by clinic | summarize visits = sum(visits), revenue = sum(revenue)
+show by_clinic as table

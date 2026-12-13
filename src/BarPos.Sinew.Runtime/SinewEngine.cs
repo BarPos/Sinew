@@ -280,6 +280,11 @@ public sealed class SinewEngine : IDisposable
         Settings = workspace.Settings;
         _interpreter.CurrencyBase = Settings.CurrencyBase;
         _interpreter.CurrencyRatesFile = Settings.CurrencyRates;
+        foreach (var (name, connection) in Settings.Databases)
+        {
+            _interpreter.Databases[name] = connection;
+        }
+
         if (global::Sinew.Types.Rounding.TryParseMode(Settings.Round, out var mode))
         {
             _interpreter.DefaultRounding = mode;
@@ -466,6 +471,28 @@ public sealed class SinewEngine : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(Run(code, sourceName));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="code"/> with live bindings, as <c>sinew watch</c> does: <c>watch</c> sources are
+    /// followed and <c>live</c> bindings recomputed when they change. Output is kept per statement in the
+    /// returned <see cref="SinewLive"/>; call its Poll method to pick up changes.
+    /// </summary>
+    public SinewLive RunLive(string code, string sourceName = "<input>")
+    {
+        var session = new global::Sinew.Engine.Live.LiveSession(_interpreter);
+        var result = Run(code, sourceName);
+        return new SinewLive(session, result);
+    }
+
+    /// <summary>
+    /// Follows watched sources across runs, as the REPL does: each later run's output is written as usual, and
+    /// <see cref="SinewLive.Poll"/> recomputes watched tables and live bindings without printing old output again.
+    /// </summary>
+    internal SinewLive StartInteractiveLive()
+    {
+        var session = new global::Sinew.Engine.Live.LiveSession(_interpreter) { Echo = true, BindingsOnly = true, Debounce = TimeSpan.Zero, RequireStable = false };
+        return new SinewLive(session, new SinewResult(null, "", null));
     }
 
     /// <summary>Reads and runs a .snw file. Error messages name the file as <paramref name="displayName"/> when given.</summary>

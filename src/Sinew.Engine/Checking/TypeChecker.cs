@@ -107,6 +107,33 @@ public sealed class TypeChecker
                 return SimpleT.Missing;
             }
 
+            case WatchStatement watch:
+            {
+                CType table = watch.Source switch
+                {
+                    ReadExpr read => Read(read, scope),
+                    StringExpr { Segments: [TextSegment path] } literal when path.Text.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) && path.Text.IndexOfAny(['*', '?']) < 0
+                        => Read(new ReadExpr(literal.Span, "csv", literal.Span, literal, [], null), scope),
+                    var other => Ignore(Expression(other, scope)),
+                };
+                if (watch.Every is not null)
+                {
+                    Live.Watching.Interval(watch.Every);
+                }
+
+                scope.Define(watch.Name, table);
+                return SimpleT.Missing;
+            }
+
+            case TextStatement text:
+                RefuseMixedMoney(Expression(text.Value, scope), text.Value.Span);
+                return SimpleT.Missing;
+
+            case SectionStatement section:
+                Expression(section.Title, scope);
+                Statements(section.Body.Statements, new CheckScope(scope));
+                return SimpleT.Missing;
+
             case FunctionStatement function:
                 foreach (var parameter in function.Parameters.Where(p => p.Type is not null))
                 {
@@ -357,6 +384,10 @@ public sealed class TypeChecker
 
             case BlockExpr block:
                 return Statements(block.Statements, new CheckScope(scope));
+            case ReportExpr report:
+                Expression(report.Title, scope);
+                Statements(report.Body.Statements, new CheckScope(scope));
+                return UnknownT.Instance;
             default:
                 return UnknownT.Instance;
         }
@@ -764,11 +795,23 @@ public sealed class TypeChecker
 
     // ----- Tables -----
 
+    private static CType Ignore(CType _) => UnknownT.Instance;
+
     private CType Read(ReadExpr read, CheckScope scope)
     {
-        if (read.Source is not null)
+        // read sql db "…": db may name a database in sinew.toml rather than a variable
+        bool databaseName = read.Format == "sql" && read.Source is NameExpr name && !scope.TryGet(name.Name, out _);
+        if (read.Source is not null && !databaseName)
         {
             Expression(read.Source, scope);
+        }
+
+        foreach (var clause in new[] { read.Query, read.Sheet, read.Range })
+        {
+            if (clause is not null)
+            {
+                Expression(clause, scope);
+            }
         }
 
         if (read.Options is not null)

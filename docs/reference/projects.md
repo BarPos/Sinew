@@ -106,6 +106,14 @@ Settings are resolved from the most specific source: a value written in code bea
 | `[paths]` | `packages` | `.sinew/packages` | where packages are unpacked |
 | `[paths]` | `build` | `.sinew/build` | where `sinew build` and `sinew pack` write |
 
+`[databases]` names databases for `read sql` and `watch sql`: each key is a name, each value a connection string in which `${NAME}` is filled from [secrets](#secrets). A SQLite path is relative to the `sinew.toml`. See [SQL databases](readers.md#naming-the-database).
+
+```toml
+[databases]
+clinic = "postgres://reports:${CLINIC_PASSWORD}@db.example.com/clinic"
+local  = "data/clinic.db"
+```
+
 Paths are relative to the `sinew.toml` that sets them. A key Sinew does not know is reported as a warning when the program runs, so a misspelt setting is not silently ignored.
 
 ## Tasks

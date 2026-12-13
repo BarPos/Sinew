@@ -7,7 +7,7 @@
 
 **Sinew is a small language for data analysis and drawing the results.**
 
-It loads tabular data, shapes it with pipelines, and turns it into charts, tables and text summaries. It is made for people who live between spreadsheets and scripts: analysts, admins and engineers who have CSV exports and logs and need a report out of them. Sinew ships as a single native program for Windows, macOS and Linux, and it can be embedded in any .NET application.
+It loads tabular data, shapes it with pipelines, and turns it into charts, tables and text summaries. It is made for people who live between spreadsheets and scripts: analysts, admins and engineers who have CSV exports, spreadsheets, database queries and logs and need a report out of them. Sinew ships as a single native program for Windows, macOS and Linux, and it can be embedded in any .NET application.
 
 **[Documentation](https://barpos.github.io/Sinew)** · **[Tutorials](https://barpos.github.io/Sinew/tutorials/)** · **[Reference](https://barpos.github.io/Sinew/reference/)** · **[Releases](https://github.com/BarPos/Sinew/releases)** · **[Packages](https://github.com/BarPos/SinewPackages)**
 
@@ -89,6 +89,7 @@ See [Embedding in C#](https://barpos.github.io/Sinew/reference/embedding.html).
 ```sh
 sinew                         # open the REPL
 sinew run report.snw          # run a program
+sinew watch dashboard.snw     # run, then redraw whenever a watched file or query changes
 sinew run report.snw --help   # see the arguments a program takes
 sinew check report.snw        # type-check without running
 sinew test                    # run golden tests and expect checks
@@ -102,13 +103,16 @@ sinew new project reports     # start a project with a sinew.toml
 - **Units and currencies.** Write `unit kg`, `unit g = kg / 1000` or `unit eur = currency "EUR"`. Amounts of the same kind convert, different kinds never mix, and `to … using rates` converts money with rates from code or `sinew.toml`.
 - **Checks you can trust.** A type checker runs before any data is read, so a misspelt column or a unit mistake stops the run before a file is loaded. `expect` and `warn` check the data, missing values need an explicit `skip na` or `fill`, `explain` shows where a value came from and `why` shows which input rows made a row.
 - **Charts as values.** `chart(...)` plus layers (`line`, `points`, `area`, `bars`, `rule`, `text`, `errorbar`, `heat`), with titles, themes, scales and facets. `save` writes SVG, PNG, an HTML page, CSV or Markdown, and `show` draws charts right in the terminal with Unicode characters, picking a sensible picture from the shape of the data.
+- **More sources.** `read xlsx` reads a sheet (or a cell range) of an Excel workbook without Excel installed. `read sql` queries PostgreSQL and SQLite with `@name` parameters; databases are named in `sinew.toml` so passwords stay in `.env`.
+- **Reports.** `report "Title" do … end` collects `text`, pictures and `section`s into one document, and `describe` writes plain sentences computed from the data. Saved as HTML, a report is one self-contained page with hover values and a footer listing every source with its SHA-256.
+- **Live data.** `watch` follows files, folders of files and queries; `live` bindings recompute only what depends on a change; and `sinew watch` turns a program into a terminal dashboard that redraws, and rewrites its saved reports, when the data changes.
 - **Scripts that feel like tools.** An `args` block gives a program typed arguments and a generated `--help`. `ask`, `confirm` and `choose` ask questions, and `--no-input` makes runs safe for CI.
 - **Projects and packages.** `sinew.toml` holds a project's settings, packages and named tasks. Secrets live in `.env` files and never show their value. `sinew add`, `install` and `upgrade` fetch packages from the [SinewPackages](https://github.com/BarPos/SinewPackages) registry, locked with SHA-256 checks in `sinew.lock`, and C# plugins extend the language without making `sinew` more than one file.
 
 ## Learn more
 
 - [Getting started](https://barpos.github.io/Sinew/getting-started.html): Sinew in five minutes.
-- [Tutorials](https://barpos.github.io/Sinew/tutorials/): a monthly sales report, money in several currencies, cleaning messy data, and a script with arguments and tests.
+- [Tutorials](https://barpos.github.io/Sinew/tutorials/): a monthly sales report, money in several currencies, cleaning messy data, a script with arguments and tests, and a live dashboard.
 - [Examples](https://barpos.github.io/Sinew/examples.html): short answers to common tasks such as top N, shares, running totals and pivots.
 - [Reference](https://barpos.github.io/Sinew/reference/): every verb, function, chart mark and command. Every example in it runs as a test.
 - [`examples/`](examples): programs you can run straight from this repository.

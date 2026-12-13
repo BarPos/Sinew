@@ -16,4 +16,7 @@ has_children: true
 - [Command line](cli.md): `sinew run`, `check`, `test`, `new`, `update`, output and exit codes.
 - [Projects and settings](projects.md): `sinew.toml`, solutions, settings, tasks and secrets.
 - [Packages and plugins](packages.md): `use`, `sinew add`, `install`, `upgrade`, the lockfile, plugins and publishing.
+- [Reading data](readers.md): CSV, Excel workbooks with `read xlsx`, and PostgreSQL and SQLite with `read sql`.
+- [Reports](reports.md): `report`, `text`, `section` and `describe`; reports saved as HTML with a sources footer, or as Markdown.
+- [Live data](live.md): `watch`, `live` bindings and the `sinew watch` dashboard.
 - [Embedding in C#](embedding.md): running Sinew from a .NET program with `BarPos.Sinew.Runtime`.

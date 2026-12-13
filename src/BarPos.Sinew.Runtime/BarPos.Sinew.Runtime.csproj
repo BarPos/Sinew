@@ -14,9 +14,17 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);SinewIncludeInternalAssemblies</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
-  <!-- The internal assemblies need Apache.Arrow (tables) and Tomlyn (sinew.toml), so the package depends on them. -->
+  <!--
+    The internal assemblies need Apache.Arrow (tables), Tomlyn (sinew.toml), Npgsql (PostgreSQL) and
+    Microsoft.Data.Sqlite with the SQLitePCLRaw providers for the system SQLite library, so the package
+    depends on them.
+  -->
   <ItemGroup>
     <PackageReference Include="Apache.Arrow" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="SQLitePCLRaw.provider.sqlite3" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" />
     <PackageReference Include="Tomlyn" />
   </ItemGroup>
 

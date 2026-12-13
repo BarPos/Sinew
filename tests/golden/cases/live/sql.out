@@ -1,0 +1,17 @@
+note: read clinic.db: 5 rows, 5 columns
+visits · 5 rows × 5 columns · from clinic.db: select day, clinic, patients, revenue, wait_minutes from …
+day         clinic  patients  revenue  wait_minutes
+date        text      number   number         float
+----------  ------  --------  -------  ------------
+2026-11-01  North         12  1840.50          14.5
+2026-11-01  South          9  1210.00          22.0
+2026-11-02  North         15  2290.25          11.0
+2026-11-02  South         11  1595.00          18.5
+2026-11-03  North         14  2105.75          12.5
+clinic.db: select day, clinic, patients, revenue, wait_minutes from …  (sha256 f712f87cb693…, read 2026-12-13 11:40, 5 rows)
+note: read clinic.db: 1 row, 2 columns
+north · 1 row × 2 columns · from clinic.db: select count(*) as days, sum(patients) as patients from v…
+  days  patients
+number    number
+------  --------
+     3        41

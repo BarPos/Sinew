@@ -1,0 +1,22 @@
+note: read clinic.xlsx sheet "Summary" A1:B2: 1 row, 2 columns
+summary · 1 row × 2 columns · from clinic.xlsx [Summary]
+month  visits
+text   number
+-----  ------
+March      47
+note: read clinic.xlsx sheet "March" B3:F7: 4 rows, 5 columns
+march · 4 rows × 5 columns · from clinic.xlsx [March]
+date        clinic  visits  revenue  note
+date        text    number   number  text?
+----------  ------  ------  -------  ---------
+2026-03-01  North       12  1840.50  first day
+2026-03-01  South        9  1210.00  missing
+2026-03-02  North       15  2290.25  missing
+2026-03-02  South       11  1595.00  missing
+clinic.xlsx [March]  (sha256 93fbbdef5683…, read 2026-12-13 11:40, 4 rows)
+by_clinic · 2 rows × 3 columns · from clinic.xlsx [March]
+clinic  visits  revenue
+text    number   number
+------  ------  -------
+North       27  4130.75
+South       20  2805.00

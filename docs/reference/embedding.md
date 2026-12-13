@@ -48,6 +48,28 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `CheckTypes` | type-check each program before it runs (the default) |
 | `TerminalWidth`, `TerminalColor` | how charts drawn as text look |
 
+## Live programs
+
+`RunLive` runs a program the way `sinew watch` does: `watch` sources are followed and `live` bindings recomputed when they change. Call `Poll` a few times a second; it reads what changed and returns a summary, or null when nothing did.
+
+```csharp
+var live = engine.RunLive(File.ReadAllText("dashboard.snw"), "dashboard.snw");
+if (!live.Result.Success) { Console.Error.WriteLine(live.Result.Error!.Formatted); return; }
+
+while (!stopping)
+{
+    if (live.Poll() is { } update)
+    {
+        Redraw(live.Output);                // or live.Blocks: each statement's output, or its error
+        Log($"{string.Join(", ", update.Changed)} changed; {update.Rerun} lines ran again");
+    }
+
+    await Task.Delay(250);
+}
+```
+
+`live.Refresh()` reads every watched source now, whether it changed or not. A program with no `watch` lines has nothing to poll (`live.HasSources` is false).
+
 ## Questions
 
 Without a `UserInput`, the engine behaves as if there is no terminal: `ask` and `choose` return their defaults, `confirm` returns `false`, and a question without a default stops the run. To answer questions, pass an `IUserInput`:

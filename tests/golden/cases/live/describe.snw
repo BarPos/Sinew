@@ -1,0 +1,15 @@
+# describe states facts computed from the data: the latest value, the change, the range and the largest movers
+unit zl = currency "PLN"
+sales   = read csv "../data/sales.csv" as { amount: zl dec(2), date: date }
+regions = read csv "../data/regions.csv"
+
+monthly =
+  sales
+  | where status == "paid"
+  | join regions on region_id
+  | group by month(date), region
+  | summarize total = sum(amount)
+
+print(describe(monthly.total, by: month))
+print(describe(monthly.total, by: month, across: region))
+print(describe(monthly.total))

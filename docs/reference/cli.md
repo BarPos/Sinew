@@ -12,6 +12,7 @@ nav_order: 8
 | `sinew run [file.snw] [-- arguments]` | runs a file, or the entry of the project in this folder |
 | `sinew run file.snw --help` | shows the arguments a script takes |
 | `sinew run --env prod` | also reads secrets from `.env.prod` ([more](projects.md#secrets)) |
+| `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |
@@ -28,6 +29,8 @@ nav_order: 8
 | `sinew --version` | prints the version |
 
 `add`, `install` and `upgrade` take `--yes` to allow plugins without asking, for CI.
+
+`sinew watch` takes the same options as `sinew run`. At a terminal it shows a dashboard that redraws in place; with output redirected it appends each update. Ctrl+C stops it.
 
 `sinew run --no-input` never asks questions: `ask` and `choose` use their defaults, and a question without one stops the run.
 

@@ -15,6 +15,7 @@ internal static class Repl
         }
 
         var engine = SinewEngine.Create(new SinewOptions { Output = Console.Out, AllowRebinding = true, TerminalWidth = Program.TerminalWidth, TerminalColor = Program.TerminalColor });
+        var live = engine.StartInteractiveLive();
         var buffer = new StringBuilder();
         int inputNumber = 1;
 
@@ -39,6 +40,12 @@ internal static class Repl
                 }
 
                 return 0;
+            }
+
+            if (buffer.Length == 0 && live.HasSources && live.Poll() is { Changed.Count: > 0 } update)
+            {
+                // watched files changed since the last input: their tables and the live bindings are fresh again
+                Console.Error.WriteLine($"note: {string.Join(", ", update.Changed)} changed; watched tables and live values were read again");
             }
 
             if (buffer.Length == 0)

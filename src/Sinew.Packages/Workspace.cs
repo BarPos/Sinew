@@ -45,6 +45,12 @@ public sealed class Settings
     /// <summary>Where sinew build caches checked programs, as a full path.</summary>
     public string? BuildPath { get; private set; }
 
+    /// <summary>
+    /// <c>[databases]</c>: names for <c>read sql name "…"</c>, as connection strings in which <c>${NAME}</c>
+    /// is filled from secrets. A SQLite path is made absolute from the sinew.toml that names it.
+    /// </summary>
+    public Dictionary<string, string> Databases { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Problems such as unknown keys; they do not stop a run.</summary>
     public List<string> Warnings { get; } = [];
 
@@ -56,6 +62,17 @@ public sealed class Settings
     {
         foreach (var (table, value) in file.Root)
         {
+            if (table == "databases" && value is TomlTable databases)
+            {
+                foreach (var (name, raw) in databases)
+                {
+                    Databases[name] = Database(file, name, raw);
+                    Sources["databases." + name] = file.Path;
+                }
+
+                continue;
+            }
+
             if (value is not TomlTable values || !KnownKeys.TryGetValue(table, out var keys))
             {
                 continue;
@@ -72,6 +89,26 @@ public sealed class Settings
                 Set(file, table, key, raw);
             }
         }
+    }
+
+    private static string Database(ProjectFile file, string name, object? raw)
+    {
+        string where = $"{file.Path}: [databases] {name}";
+        string text = raw as string ?? throw new FormatException($"{where} must be a connection string in quotes, such as \"${{DB_URL}}\"");
+        string lower = text.ToLowerInvariant();
+        bool literalPassword = !text.Contains("${", StringComparison.Ordinal) &&
+            (lower.Contains("password=", StringComparison.Ordinal) || lower.Contains("pwd=", StringComparison.Ordinal) ||
+             (Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.UserInfo.Contains(':', StringComparison.Ordinal)));
+        if (literalPassword)
+        {
+            throw new FormatException($"{where} holds a password; put it in .env and write ${{NAME}} here, such as \"postgres://app:${{DB_PASSWORD}}@db.local/clinic\"");
+        }
+
+        string path = text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text[7..] : text;
+        bool sqliteFile = !path.Contains('=', StringComparison.Ordinal) && !path.Contains("${", StringComparison.Ordinal) &&
+            (text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ||
+             new[] { ".db", ".sqlite", ".sqlite3", ".db3" }.Any(e => lower.EndsWith(e, StringComparison.Ordinal)));
+        return sqliteFile && path != ":memory:" ? "sqlite:" + Path.GetFullPath(Path.Combine(file.Directory, path)) : text;
     }
 
     private void Set(ProjectFile file, string table, string key, object? raw)
