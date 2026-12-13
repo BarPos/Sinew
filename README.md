@@ -8,7 +8,7 @@ fn net(x) = x * 0.77
 
 show 0.1 + 0.2 == 0.3       # true: numbers are exact decimals by default
 show price | net            # 7.7077
-print("Net: {round(price | net, 2)} zł")
+print("Net: {round(price | net, 2)}")
 ```
 
 ## Status
