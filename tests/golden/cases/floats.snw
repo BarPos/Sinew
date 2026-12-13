@@ -1,0 +1,7 @@
+# float is opt-in; decimals and floats never mix silently.
+x: float = 0.1
+y: float = 0.2
+show x + y
+show sqrt(2)
+show decimal(x) + 0.2
+show x + 0.2

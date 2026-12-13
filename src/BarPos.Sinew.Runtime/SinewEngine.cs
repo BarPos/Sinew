@@ -1,0 +1,202 @@
+using System.Collections;
+using Sinew.Engine;
+using Sinew.Render;
+using Sinew.Syntax;
+
+namespace BarPos.Sinew.Runtime;
+
+/// <summary>Options for <see cref="SinewEngine.Create"/>.</summary>
+public sealed class SinewOptions
+{
+    /// <summary>The folder of a Sinew project whose settings and packages to use (from milestone 5).</summary>
+    public string? ProjectPath { get; init; }
+
+    /// <summary>Where print and show write. When null, output is captured into <see cref="SinewResult.Output"/>.</summary>
+    public TextWriter? Output { get; init; }
+
+    /// <summary>Lets top-level names be bound again, as in the REPL. Programs bind each name once.</summary>
+    public bool AllowRebinding { get; init; }
+}
+
+/// <summary>An error from a Sinew program, with its position.</summary>
+public sealed class SinewError
+{
+    internal SinewError(SinewException exception)
+    {
+        Message = exception.Message;
+        Hint = exception.Hint;
+        Kind = exception.Kind.ToString().ToLowerInvariant();
+        IsIncompleteInput = exception.IsIncompleteInput;
+        Formatted = DiagnosticFormatter.Format(exception);
+        if (exception.Span is { } span)
+        {
+            (Line, Column) = span.Source.GetPosition(span.Start);
+            SourceName = span.Source.Name;
+        }
+    }
+
+    /// <summary>"syntax", "type" or "runtime".</summary>
+    public string Kind { get; }
+
+    /// <summary>What went wrong.</summary>
+    public string Message { get; }
+
+    /// <summary>A suggested fix, when there is one.</summary>
+    public string? Hint { get; }
+
+    /// <summary>The file or input name the error points into.</summary>
+    public string? SourceName { get; }
+
+    /// <summary>1-based line, or 0 when the error has no position.</summary>
+    public int Line { get; }
+
+    /// <summary>1-based column, or 0 when the error has no position.</summary>
+    public int Column { get; }
+
+    /// <summary>True when the input stopped in the middle of an expression or block.</summary>
+    public bool IsIncompleteInput { get; }
+
+    /// <summary>The full message with the source line and a caret under the failing token.</summary>
+    public string Formatted { get; }
+
+    /// <inheritdoc/>
+    public override string ToString() => Formatted;
+}
+
+/// <summary>The outcome of running Sinew code.</summary>
+public sealed class SinewResult
+{
+    internal SinewResult(Value? value, string output, SinewError? error)
+    {
+        RawValue = value;
+        Output = output;
+        Error = error;
+    }
+
+    /// <summary>True when the code ran without an error.</summary>
+    public bool Success => Error is null;
+
+    /// <summary>Text written by print and show, when no output writer was given.</summary>
+    public string Output { get; }
+
+    /// <summary>The error that stopped the run, or null.</summary>
+    public SinewError? Error { get; }
+
+    /// <summary>The value of the last expression, converted to .NET: decimal, double, string, bool, DateOnly, DateTime, lists and dictionaries.</summary>
+    public object? Value => RawValue is null ? null : ToClr(RawValue);
+
+    /// <summary>The value of the last expression as the REPL shows it, or null when there is nothing to show.</summary>
+    public string? Display => RawValue is null ? null : ShowRenderer.Echo(RawValue);
+
+    internal Value? RawValue { get; }
+
+    private static object? ToClr(Value value) => value switch
+    {
+        NumberValue n => n.Value,
+        FloatValue f => f.Value,
+        TextValue t => t.Value,
+        BoolValue b => b.Value,
+        DateValue d => d.Value,
+        DateTimeValue dt => dt.Value,
+        ListValue l => l.Items.Select(ToClr).ToList(),
+        RecordValue r => r.Fields.ToDictionary(f => f.Key, f => ToClr(f.Value)),
+        NothingValue => null,
+        _ => ValueText.Repr(value),
+    };
+}
+
+/// <summary>
+/// Runs Sinew code from a .NET program. One engine keeps its bindings between runs, like a REPL session.
+/// </summary>
+public sealed class SinewEngine
+{
+    private readonly Interpreter _interpreter;
+    private readonly SinewOptions _options;
+
+    private SinewEngine(SinewOptions options)
+    {
+        _options = options;
+        _interpreter = new Interpreter(options.Output ?? TextWriter.Null)
+        {
+            AllowRebinding = options.AllowRebinding,
+            Preview = ShowRenderer.Render,
+        };
+    }
+
+    /// <summary>Creates an engine with its own set of bindings.</summary>
+    public static SinewEngine Create(SinewOptions? options = null) => new(options ?? new SinewOptions());
+
+    /// <summary>The engine version, year.month.day.build.commit.</summary>
+    public static string Version { get; } =
+        typeof(SinewEngine).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()?.InformationalVersion ?? "0.0.0.0.dev";
+
+    /// <summary>Makes a .NET value available to Sinew code as <c>$name</c> (or plain <c>name</c>).</summary>
+    public void SetVariable(string name, object? value) => _interpreter.Globals.Define(name, FromClr(value));
+
+    /// <summary>Parses and runs <paramref name="code"/>.</summary>
+    public SinewResult Run(string code, string sourceName = "<input>")
+    {
+        var captured = _options.Output is null ? new StringWriter() : null;
+        if (captured is not null)
+        {
+            _interpreter.Output = captured;
+        }
+
+        try
+        {
+            var program = Parser.ParseProgram(new SourceText(code, sourceName));
+            var value = _interpreter.Execute(program);
+            return new SinewResult(value, captured?.ToString() ?? "", null);
+        }
+        catch (SinewException ex)
+        {
+            return new SinewResult(null, captured?.ToString() ?? "", new SinewError(ex));
+        }
+    }
+
+    /// <summary>Parses and runs <paramref name="code"/>. Asynchronous readers arrive with tables.</summary>
+    public Task<SinewResult> RunAsync(string code, string sourceName = "<input>", CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Run(code, sourceName));
+    }
+
+    /// <summary>Reads and runs a .snw file. Error messages name the file as <paramref name="displayName"/> when given.</summary>
+    public SinewResult RunFile(string path, string? displayName = null)
+        => Run(File.ReadAllText(path), displayName ?? path);
+
+    /// <summary>Parses without running, to report syntax errors.</summary>
+    public static SinewError? Check(string code, string sourceName = "<input>")
+    {
+        try
+        {
+            Parser.ParseProgram(new SourceText(code, sourceName));
+            return null;
+        }
+        catch (SinewException ex)
+        {
+            return new SinewError(ex);
+        }
+    }
+
+    private static Value FromClr(object? value) => value switch
+    {
+        null => NothingValue.Instance,
+        Value v => v,
+        decimal d => new NumberValue(d),
+        int i => new NumberValue(i),
+        long l => new NumberValue(l),
+        double d => new FloatValue(d),
+        float f => new FloatValue(f),
+        string s => new TextValue(s),
+        bool b => BoolValue.Of(b),
+        DateOnly d => new DateValue(d),
+        DateTime dt => new DateTimeValue(dt),
+        IDictionary dict => new RecordValue([.. dict.Keys.Cast<object>().Select(k => new KeyValuePair<string, Value>(k.ToString()!, FromClr(dict[k])))]),
+        IEnumerable items => new ListValue([.. items.Cast<object?>().Select(FromClr)]),
+        _ => throw new ArgumentException($"cannot pass a {value.GetType().Name} to Sinew", nameof(value)),
+    };
+}

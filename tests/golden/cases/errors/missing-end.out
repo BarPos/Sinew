@@ -1,0 +1,5 @@
+syntax error: this block has no matching 'end'
+ --> errors/missing-end.snw:1:9
+  |
+1 | fn f(x) do
+  |         ^^ close it with 'end'

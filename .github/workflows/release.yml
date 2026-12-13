@@ -1,0 +1,221 @@
+name: Release
+
+# Started by hand only. Computes the version year.month.day.buildnumber.shortgithash,
+# builds Native AOT binaries, packs the NuGet packages, creates the GitHub release with
+# zips and SHA256SUMS, optionally pushes to nuget.org, and publishes the docs for public releases.
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create the GitHub release as a draft, so you can read it before it goes public
+        type: boolean
+        default: true
+      push_nuget:
+        description: Push BarPos.Sinew.Runtime and BarPos.Sinew.Sdk to nuget.org
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      numeric: ${{ steps.version.outputs.numeric }}
+      commit: ${{ steps.version.outputs.commit }}
+      full: ${{ steps.version.outputs.full }}
+    steps:
+      - name: Compute version
+        id: version
+        shell: bash
+        run: |
+          # UTC date without leading zeros, e.g. 2027.1.5
+          date=$(date -u +%Y.%-m.%-d)
+          numeric="$date.${{ github.run_number }}"
+          commit="${GITHUB_SHA::7}"
+          full="$numeric.$commit"
+          echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "### Sinew $full" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet test --configuration Release
+
+  binaries:
+    name: Binary (${{ matrix.rid }})
+    needs: [version, test]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+          - rid: osx-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      FULL_VERSION: ${{ needs.version.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish Native AOT
+        shell: bash
+        run: >
+          dotnet publish src/Sinew.Cli
+          --configuration Release
+          --runtime ${{ matrix.rid }}
+          --output publish
+          -p:SinewNumericVersion=${{ needs.version.outputs.numeric }}
+          -p:SinewCommit=${{ needs.version.outputs.commit }}
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          exe=publish/sinew
+          if [ "${{ runner.os }}" = "Windows" ]; then exe=publish/sinew.exe; fi
+          version=$("$exe" --version | tr -d '\r')
+          echo "sinew --version: $version"
+          test "$version" = "$FULL_VERSION"
+          result=$(echo '0.1 + 0.2 == 0.3' | "$exe" | tr -d '\r')
+          test "$result" = "true"
+
+      - name: Zip
+        shell: bash
+        run: |
+          name="sinew-$FULL_VERSION-${{ matrix.rid }}"
+          mkdir stage
+          if [ "${{ runner.os }}" = "Windows" ]; then cp publish/sinew.exe stage/; else cp publish/sinew stage/; fi
+          cp LICENSE README.md stage/
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            (cd stage && 7z a -tzip "../$name.zip" . > /dev/null)
+          else
+            (cd stage && zip -r "../$name.zip" .)
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-${{ matrix.rid }}
+          path: sinew-*.zip
+          if-no-files-found: error
+
+  build:
+    name: NuGet packages
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        shell: bash
+        run: |
+          for project in BarPos.Sinew.Sdk BarPos.Sinew.Runtime; do
+            dotnet pack "src/$project" --configuration Release --output nupkgs \
+              -p:SinewNumericVersion=${{ needs.version.outputs.numeric }} \
+              -p:SinewCommit=${{ needs.version.outputs.commit }}
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nupkgs
+          path: nupkgs/*.nupkg
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [version, binaries, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FULL_VERSION: ${{ needs.version.outputs.full }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum *.zip > SHA256SUMS && cat SHA256SUMS
+
+      - name: Create release
+        run: >
+          gh release create "v$FULL_VERSION"
+          dist/*.zip dist/SHA256SUMS
+          --title "Sinew $FULL_VERSION"
+          --target "$GITHUB_SHA"
+          --generate-notes
+          ${{ inputs.draft && '--draft' || '' }}
+
+  publish-nuget:
+    if: ${{ inputs.push_nuget }}
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    environment: nugget
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkgs
+          path: nupkgs
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: NuGet login
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push
+        run: >
+          dotnet nuget push "nupkgs/*.nupkg"
+          --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
+  docs:
+    # Docs describe a version someone can download, so a draft release does not publish them.
+    if: ${{ !inputs.draft }}
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

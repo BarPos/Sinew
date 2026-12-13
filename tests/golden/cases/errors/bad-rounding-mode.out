@@ -1,0 +1,5 @@
+type error: unknown rounding mode
+ --> errors/bad-rounding-mode.snw:1:18
+  |
+1 | x: dec(2, round: nerest) = 1.005
+  |                  ^^^^^^ did you mean 'nearest'?

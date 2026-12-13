@@ -1,0 +1,16 @@
+person = { name: "Ala", age: 31, city: "Kraków" }
+items = [10, 20, 30]
+
+show person
+show person.name
+show person["city"]
+show items[1]
+show items[-1]
+show len(items)
+show items + [40]
+show 20 in items
+show "ra" in "Kraków"
+show @2026-12-13 < @2027-01-01
+show type_of(@2026-12-13T08:30)
+print("{person.name} is {person.age}, total {items[1] + items[2]}")
+print("braces: \{literal\}")

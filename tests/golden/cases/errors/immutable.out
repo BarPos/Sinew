@@ -1,0 +1,5 @@
+error: 'total' is already bound
+ --> errors/immutable.snw:2:1
+  |
+2 | total = 2
+  | ^^^^^ values are immutable: pick a new name

@@ -1,0 +1,5 @@
+error: unknown name 'amout'
+ --> errors/unknown-name.snw:2:6
+  |
+2 | show amout * 2
+  |      ^^^^^ did you mean 'amount'?
