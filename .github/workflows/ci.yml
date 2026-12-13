@@ -80,7 +80,9 @@ jobs:
   aot-platforms:
     # The same Native AOT build and smoke test as release.yml, for every released platform, so a
     # platform that stops building shows up on the pull request and not halfway through a release.
-    name: Native AOT (${{ matrix.rid }})
+    # Skipped on plain branch pushes. The name has no matrix value in it, so GitHub adds the platform
+    # itself, and the skipped entry reads "Native AOT build" rather than an unfilled template.
+    name: Native AOT build
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
