@@ -1,6 +1,6 @@
-{name: "Ala", age: 31, city: "Kraków"}
-"Ala"
-"Kraków"
+{name: "Anna", age: 31, city: "London"}
+"Anna"
+"London"
 10
 30
 3
@@ -9,5 +9,5 @@ true
 true
 true
 "datetime"
-Ala is 31, total 30
+Anna is 31, total 30
 braces: {literal}

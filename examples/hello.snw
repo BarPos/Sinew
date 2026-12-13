@@ -12,7 +12,7 @@ fn net(x) = x * 0.77
 fn with_fee(x, fee) = x + fee
 
 total: dec(2) = price | net | with_fee(fee)
-print("Total: {total} zł")
+print("Total: {total}")
 
 # Blocks and if
 fn label(amount) do

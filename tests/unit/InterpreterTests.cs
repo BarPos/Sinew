@@ -81,7 +81,7 @@ public class InterpreterTests
     {
         Assert.Equal("1", Eval("[1, 2, 3][1]"));
         Assert.Equal("3", Eval("[1, 2, 3][-1]"));
-        Assert.Equal("\"Ala\"", Eval("{ name: \"Ala\", age: 31 }.name"));
+        Assert.Equal("\"Anna\"", Eval("{ name: \"Anna\", age: 31 }.name"));
         Assert.Contains("start at 1", Error("[1][0]").Message);
     }
 

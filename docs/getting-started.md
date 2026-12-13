@@ -15,7 +15,7 @@ true
 77.00
 ```
 
-Numbers are exact decimals, so sums of money come out to the grosz. `dec(places, round: mode)` fixes the number of places and the rounding rule: `nearest` (the default), `even`, `up`, `down` or `zero`.
+Numbers are exact decimals, so sums of money come out exact to the cent. `dec(places, round: mode)` fixes the number of places and the rounding rule: `nearest` (the default), `even`, `up`, `down` or `zero`.
 
 Create a project and run it:
 
