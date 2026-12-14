@@ -1,7 +1,7 @@
 ---
 title: Embedding in C#
 parent: Reference
-nav_order: 11
+nav_order: 16
 ---
 
 # Embedding in C#
@@ -11,6 +11,14 @@ The interpreter ships as the NuGet package `BarPos.Sinew.Runtime`, so any .NET p
 ```sh
 dotnet add package BarPos.Sinew.Runtime
 ```
+
+The package targets .NET 10. Each release is also published to GitHub Packages; to install from there, add the feed (GitHub asks for a token with the `read:packages` scope, even for public packages):
+
+```sh
+dotnet nuget add source https://nuget.pkg.github.com/BarPos/index.json --name barpos --username <your GitHub login> --password <token>
+```
+
+Versions are dates, such as `2026.12.13.4`, the same as the `sinew` release they come from.
 
 ```csharp
 using BarPos.Sinew.Runtime;
@@ -47,6 +55,25 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `Output`, `Notes` | where `print` and `show` write, and where readers' notes go; by default output is collected in `result.Output` |
 | `CheckTypes` | type-check each program before it runs (the default) |
 | `TerminalWidth`, `TerminalColor` | how charts drawn as text look |
+| `AllowRebinding` | lets a name be bound again, as in the REPL; programs bind each name once |
+
+## The engine
+
+| Member | Does |
+| --- | --- |
+| `SinewEngine.Create(options)` | a new engine with its own bindings |
+| `Run(code, sourceName)`, `RunAsync(…)` | runs code and returns a `SinewResult`; `sourceName` appears in error messages |
+| `RunFile(path)` | reads a file and runs it; relative paths in it start from `BaseDirectory`, as for `Run` |
+| `RunLive(code, sourceName)` | runs a program that watches its sources ([below](#live-programs)) |
+| `SetVariable(name, value)` | makes a .NET value available to Sinew code as `name` or `$name` |
+| `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv` or `Markdown` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
+| `CheckCode(code)` | type-checks without running, with this engine's project and bindings; returns the first error or null |
+| `SinewEngine.Check(code, sourceName, baseDirectory)` | the same, with no engine, as `sinew check` does |
+| `SinewEngine.Version` | the version, such as `2026.12.13.4.02da81d` |
+
+A `SinewResult` has `Success`, `Output` (what `print` and `show` wrote, when no `Output` writer was given), `Error`, `Value` (the last value as .NET: `decimal`, `double`, `string`, `bool`, `DateOnly`, `DateTime`, lists and dictionaries), `AsTable()` (the last value as an Arrow record batch, or null), `Display` (the last value as the REPL shows it) and `ShowedHelp` (the script printed its `--help` instead of running).
+
+A `SinewError` has `Kind` (`syntax`, `type`, `runtime`, or `check` for a failed `expect`), `Message`, `Hint`, `SourceName`, `Line`, `Column` and `Formatted`, the message with the source line and a caret, as `sinew` prints it. `IsIncompleteInput` is true when the code only stopped because it ends early, such as a `do` without its `end`, which a REPL can use to ask for another line.
 
 ## Live programs
 

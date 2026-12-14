@@ -330,7 +330,7 @@ public static class Program
     {
         writer ??= Console.Out;
         writer.WriteLine($"""
-            Sinew {SinewEngine.Version}: load tables, shape them with pipelines, turn them into pictures.
+            Sinew {SinewEngine.Version}: a small language for data analysis and drawing the results.
 
             Usage:
               sinew                         open the REPL
@@ -338,7 +338,7 @@ public static class Program
               sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
               sinew run file.snw --help     show the arguments a script takes
               sinew watch [file.snw]        run, then redraw whenever a watched file or query changes
-              sinew check [file.snw]...     check syntax, types and units without reading data
+              sinew check [file.snw]...     check syntax, types and units without running
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew task [name]             run a task from [tasks], or list them

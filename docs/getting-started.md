@@ -1,6 +1,6 @@
 ---
 title: Getting started
-nav_order: 2
+nav_order: 3
 ---
 
 # Getting started
@@ -159,7 +159,7 @@ sinew run monthly.snw --help
 
 Everything after `--` goes to the script. Arguments are converted and checked before anything else runs. A script without an `args` block sees its arguments in `args.raw`.
 
-`ask`, `confirm` and `choose` ask the person running the script, and ask again until the answer fits its type. An argument can fall back to a question: `since: date ask "Start date"`. Without a terminal (in CI, with input piped in, or with `sinew run --no-input`) nothing is asked: `ask` and `choose` use their defaults, `confirm` is false, and a question with no default stops the run. Piped data is read with `read csv stdin`.
+`ask`, `confirm` and `choose` ask the person running the script ([more](reference/arguments.md)), and ask again until the answer fits its type. An argument can fall back to a question: `since: date ask "Start date"`. Without a terminal (in CI, with input piped in, or with `sinew run --no-input`) nothing is asked: `ask` and `choose` use their defaults, `confirm` is false, and a question with no default stops the run. Piped data is read with `read csv stdin`.
 
 ## Projects
 
@@ -183,10 +183,10 @@ use money_tools
 print(money_tools.gross(100))
 ```
 
-On a fresh clone, `sinew install` restores the packages. Secrets such as passwords go in a `.env` file that is never committed, and are read with `secret("DB_URL")`. See [Projects and settings](reference/projects.md) and [Packages and plugins](reference/packages.md).
+On a fresh clone, `sinew install` restores the packages. `sinew add owner/repo` adds a package published from a GitHub repository instead of the registry. Secrets such as passwords go in a `.env` file that is never committed, and are read with `secret("DB_URL")`. The [project tutorial](tutorials/projects-and-packages.md) walks through all of it; see also [Projects and settings](reference/projects.md) and [Packages and plugins](reference/packages.md).
 
 ## Next steps
 
-- Follow a [tutorial](tutorials/index.md): build a monthly report, handle money in several currencies, clean messy data, or write a script with tests.
+- Follow a [tutorial](tutorials/index.md): build a monthly report, handle money in several currencies, clean messy data, write a script with tests, build a live dashboard, or set up a project with packages.
 - Browse the [examples](examples.md) for ready-made answers to common questions.
-- Look things up in the [reference](reference/index.md).
+- Look things up in the [reference](reference/index.md), starting with [the language](reference/language.md).

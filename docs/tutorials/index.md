@@ -1,6 +1,6 @@
 ---
 title: Tutorials
-nav_order: 3
+nav_order: 4
 has_children: true
 ---
 
@@ -15,5 +15,6 @@ Each tutorial builds one real thing from start to finish, explaining every step.
 | [Cleaning messy data](clean-data.md) | missing values, duplicates, `fill`, `skip na`, `expect`, `warn`, `explain` and `why` |
 | [A script with arguments and tests](scripts-and-tests.md) | `args` blocks, `--help`, questions, and `sinew test` |
 | [A live dashboard](live-dashboard.md) | `watch`, `live`, `read sql`, `read xlsx`, reports with `describe`, and `sinew watch` |
+| [A project with packages](projects-and-packages.md) | `sinew new project`, `sinew add`, `sinew.lock`, `use`, tasks, secrets, CI, and publishing your own package from GitHub |
 
 Start with the first one if you are new to Sinew; the others can be read in any order.

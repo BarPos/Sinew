@@ -1,7 +1,7 @@
 ---
 title: Command line
 parent: Reference
-nav_order: 8
+nav_order: 13
 ---
 
 # Command line
@@ -10,7 +10,8 @@ nav_order: 8
 | --- | --- |
 | `sinew` or `sinew repl` | opens the REPL |
 | `sinew run [file.snw] [-- arguments]` | runs a file, or the entry of the project in this folder |
-| `sinew run file.snw --help` | shows the arguments a script takes |
+| `sinew file.snw [-- arguments]` | the same as `sinew run file.snw` |
+| `sinew run file.snw --help` | shows the arguments a script takes ([more](arguments.md#generated-help)) |
 | `sinew run --env prod` | also reads secrets from `.env.prod` ([more](projects.md#secrets)) |
 | `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
@@ -25,14 +26,17 @@ nav_order: 8
 | `sinew upgrade [package]...` | moves packages to the newest versions their ranges allow |
 | `sinew pack [--registry folder] [--url address]` | builds a package archive and its registry entry ([more](packages.md#publishing)) |
 | `sinew secrets check [--env name]` | lists the secrets the code uses and which are missing |
-| `sinew update [--check]` | updates sinew itself to the latest release |
-| `sinew --version` | prints the version |
+| `sinew update [--check]` | updates sinew itself to the latest release ([more](../install.md#update)) |
+| `sinew --version`, `-v` | prints the version |
+| `sinew --help`, `-h`, `sinew help` | lists the commands |
 
 `add`, `install` and `upgrade` take `--yes` to allow plugins without asking, for CI.
 
 `sinew watch` takes the same options as `sinew run`. At a terminal it shows a dashboard that redraws in place; with output redirected it appends each update. Ctrl+C stops it.
 
-`sinew run --no-input` never asks questions: `ask` and `choose` use their defaults, and a question without one stops the run.
+`sinew run --no-input` never asks questions: `ask` and `choose` use their defaults, `confirm` is false, and a question without a default stops the run ([more](arguments.md#without-a-terminal)).
+
+`sinew run --help` and `sinew watch --help`, without a file, describe the command's own options.
 
 ## Output
 
@@ -46,6 +50,10 @@ Values from `show` go to standard output. Notes, such as what `read csv` detecte
 | `SINEW_NO_UPDATE_CHECK=1` | no daily check for a newer release |
 | `CI` | no update notice |
 | `SINEW_REGISTRY` | another package registry: an address, or a local folder |
+| `GITHUB_TOKEN` or `GH_TOKEN` | a token for GitHub's API, used when Sinew lists the releases of a [GitHub package](packages.md#packages-from-github); without one GitHub allows 60 requests an hour |
+| `TERM=dumb` | no colour in terminal charts, as with `NO_COLOR` |
+
+The install scripts read `SINEW_INSTALL_SCOPE` and `SINEW_VERSION`; see [Install](../install.md).
 
 ## Exit codes
 

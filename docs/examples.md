@@ -1,6 +1,6 @@
 ---
 title: Examples
-nav_order: 4
+nav_order: 5
 ---
 
 # Examples
@@ -442,3 +442,56 @@ show sales | top_share(amount, by: status, n: 2) as table
 ```
 
 A parameter typed `column` takes a column name, so your function reads like a built-in verb.
+
+## Scripts and projects
+
+### Ask a question, with a default for CI
+
+```sinew
+n = ask("How many rows?", type: int, default: 3)
+show sales | top n by amount | select id, customer, amount as table
+```
+
+At a terminal the script asks, and Enter takes the default; in CI or with `--no-input` it uses the default without asking. See [arguments and questions](reference/arguments.md).
+
+### Take a file and options on the command line
+
+<!-- no-run -->
+```sinew
+args do
+  file: path = "data/sales.csv"   # the export to read
+  top: int = 5                    # how many rows to show
+end
+
+sales = read csv file as { amount: dec(2) }
+show sales | top top by amount as table
+```
+
+```sh
+sinew run best.snw -- data/archive.csv --top 3
+sinew run best.snw --help
+```
+
+### Use a function from a package
+
+```sh
+sinew add money-tools
+```
+
+<!-- no-run -->
+```sinew
+use money_tools (gross, vat as tax)
+print(gross(100), tax(123))
+```
+
+`use money_tools` alone keeps the package's name in front: `money_tools.gross(100)`. See [packages](reference/packages.md).
+
+### A password that never shows
+
+<!-- no-run -->
+```sinew
+key = secret("API_KEY")     # from .env, or the API_KEY environment variable
+print("calling with {key}") # calling with ****
+```
+
+See [secrets](reference/projects.md#secrets).

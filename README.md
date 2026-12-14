@@ -112,9 +112,10 @@ sinew new project reports     # start a project with a sinew.toml
 ## Learn more
 
 - [Getting started](https://barpos.github.io/Sinew/getting-started.html): Sinew in five minutes.
-- [Tutorials](https://barpos.github.io/Sinew/tutorials/): a monthly sales report, money in several currencies, cleaning messy data, a script with arguments and tests, and a live dashboard.
+- [Install and update](https://barpos.github.io/Sinew/install.html): install options, the six platforms, updating and uninstalling.
+- [Tutorials](https://barpos.github.io/Sinew/tutorials/): a monthly sales report, money in several currencies, cleaning messy data, a script with arguments and tests, a live dashboard, and a project with packages.
 - [Examples](https://barpos.github.io/Sinew/examples.html): short answers to common tasks such as top N, shares, running totals and pivots.
-- [Reference](https://barpos.github.io/Sinew/reference/): every verb, function, chart mark and command. Every example in it runs as a test.
+- [Reference](https://barpos.github.io/Sinew/reference/): the language, every verb, function, chart mark and command. Every example in it runs as a test.
 - [`examples/`](examples): programs you can run straight from this repository.
 
 ## Building from source
@@ -144,7 +145,7 @@ Golden tests live in `tests/golden/cases`: each `.snw` file runs and its output 
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Please open an [issue](https://github.com/BarPos/Sinew/issues) before starting anything bigger than a small fix, and read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the rules for pull requests. To publish a package, open a pull request on [SinewPackages](https://github.com/BarPos/SinewPackages).
+Bug reports, ideas and pull requests are welcome. Please open an [issue](https://github.com/BarPos/Sinew/issues) before starting anything bigger than a small fix, and read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the rules for pull requests. To publish a package, open a pull request on [SinewPackages](https://github.com/BarPos/SinewPackages), or publish it from your own repository, starting from the [SinewCustomPackage](https://github.com/BarPos/SinewCustomPackage) template.
 
 To report a security problem, please don't open a public issue: see [SECURITY.md](SECURITY.md).
 
