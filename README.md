@@ -108,7 +108,7 @@ sinew new project reports     # start a project with a sinew.toml
 - **Reports.** `report "Title" do … end` collects `text`, pictures and `section`s into one document, and `describe` writes plain sentences computed from the data. Saved as HTML, a report is one self-contained page with hover values and a footer listing every source with its SHA-256.
 - **Live data.** `watch` follows files, folders of files and queries; `live` bindings recompute only what depends on a change; and `sinew watch` turns a program into a terminal dashboard that redraws, and rewrites its saved reports, when the data changes.
 - **Scripts that feel like tools.** An `args` block gives a program typed arguments and a generated `--help`. `ask`, `confirm` and `choose` ask questions, and `--no-input` makes runs safe for CI.
-- **Projects and packages.** `sinew.toml` holds a project's settings, packages and named tasks. Secrets live in `.env` files and never show their value. `sinew add`, `install` and `upgrade` fetch packages from the [SinewPackages](https://github.com/BarPos/SinewPackages) registry, locked with SHA-256 checks in `sinew.lock`, and C# plugins extend the language without making `sinew` more than one file.
+- **Projects and packages.** `sinew.toml` holds a project's settings, packages and named tasks. Secrets live in `.env` files and never show their value. `sinew add`, `install` and `upgrade` fetch packages from the [SinewPackages](https://github.com/BarPos/SinewPackages) registry, locked with SHA-256 checks in `sinew.lock`, and C# plugins extend the language without making `sinew` more than one file. Plugins in the registry add SQL Server, MySQL, Oracle and DuckDB to `read sql`, and read .ods, XML, fixed-width, .dbf, Stata and SPSS files.
 
 ## Learn more
 

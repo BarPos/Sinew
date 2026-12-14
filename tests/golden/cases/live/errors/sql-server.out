@@ -1,5 +1,5 @@
-error: this looks like a SQL Server or Oracle connection, and Sinew has PostgreSQL and SQLite built in
+error: this looks like a SQL Server connection, and Sinew has PostgreSQL and SQLite built in
  --> live/errors/sql-server.snw:1:14
   |
 1 | t = read sql "Server=db;Initial Catalog=clinic;Integrated Security=true" "select 1"
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ SQL Server and Oracle are planned as plugins; for now export the data to CSV, or use PostgreSQL or SQLite
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ add the sqlserver plugin (sinew add sqlserver, then use sqlserver) and start the connection with sqlserver:, as in sqlserver:Server=…;Database=…

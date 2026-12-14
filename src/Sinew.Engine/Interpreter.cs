@@ -103,6 +103,12 @@ public sealed class Interpreter
     public Dictionary<string, Func<string, RecordValue?, TextSpan, TableData>> Readers { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Output formats that plugins add for save, by file extension without the dot.</summary>
+    /// <summary>
+    /// Databases that plugins add, by connection scheme: <c>read sql db "…"</c> whose connection starts with
+    /// <c>sqlserver:</c> goes to the plugin that registered <c>sqlserver</c>.
+    /// </summary>
+    public Dictionary<string, SqlProvider> SqlProviders { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, Action<Value, string, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -696,10 +702,16 @@ public sealed class Interpreter
             var optionValue = read.Options is null ? null : Evaluate(read.Options, env);
             if (optionValue is not (null or RecordValue))
             {
-                throw SinewException.Runtime("options after the source must be a record, such as {pages: 2}", read.Options!.Span);
+                throw SinewException.Runtime("the options after 'with' must be a record, as in with { pages: 2 }", read.Options!.Span);
             }
 
             var data = reader(pluginSource, optionValue as RecordValue, read.Span);
+            if (read.Types.Count > 0)
+            {
+                var names = data.Schema.Names.ToList();
+                data = TableData.FromColumns(names, Declare(names, [.. Enumerable.Range(0, names.Count).Select(data.Column)], read.Types), data.Sources);
+            }
+
             return new TableValue(new DataNode(read.Span, data), Tables);
         }
 
@@ -940,7 +952,7 @@ public sealed class Interpreter
     /// </summary>
     private TableValue ReadSql(ReadExpr read, Environment env)
     {
-        var (connection, label) = SqlConnection(read.Source!, env);
+        var (text, label, connectionSpan) = SqlConnectionText(read.Source!, env);
         var queryValue = Evaluate(read.Query!, env);
         if (queryValue is not TextValue query)
         {
@@ -951,14 +963,32 @@ public sealed class Interpreter
         if (read.Options is not null)
         {
             parameters = Evaluate(read.Options, env) as RecordValue
-                ?? throw SinewException.Runtime("the parameters after 'with' must be a record, as in with { since: 2026-11-01 }", read.Options.Span);
+                ?? throw SinewException.Runtime("the parameters after 'with' must be a record, as in with { since: @2026-11-01 }", read.Options.Span);
         }
 
         string oneLine = string.Join(' ', query.Value.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        string name = $"{label}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
-        var node = SqlSource.Read(connection, name, query.Value, parameters, Clock(), read.Span);
+        string name = $"{(label.Length > 0 ? label : "database")}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
+        DataNode node;
+        if (SqlSource.Scheme(text) is { } scheme && SqlProviders.TryGetValue(scheme, out var provider))
+        {
+            var rows = provider.Query(text.Trim(), query.Value, parameters, read.Span);
+            node = SqlSource.WithProvenance(rows, name, query.Value, Clock(), read.Span);
+        }
+        else
+        {
+            var connection = SqlSource.Parse(text, Tables.BaseDirectory, connectionSpan, SqlProviders.Keys);
+            if (label.Length == 0)
+            {
+                label = connection.Provider == SqlSource.Provider.Sqlite && !text.Contains('=', StringComparison.Ordinal)
+                    ? Path.GetFileName(text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text[7..] : text)
+                    : "database";
+                name = $"{label}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
+            }
+
+            node = SqlSource.Read(connection, name, query.Value, parameters, Clock(), read.Span);
+        }
         var data = node.Result!;
-        Tables.Notes.WriteLine($"note: read {label}: {Schema.Plural(data.RowCount, "row")}, {Schema.Plural(data.Schema.Count, "column")}");
+        Tables.Notes.WriteLine($"note: read {(label.Length > 0 ? label : "database")}: {Schema.Plural(data.RowCount, "row")}, {Schema.Plural(data.Schema.Count, "column")}");
         if (read.Types.Count > 0)
         {
             var names = data.Schema.Names.ToList();
@@ -969,7 +999,8 @@ public sealed class Interpreter
         return new TableValue(node, Tables);
     }
 
-    private (SqlSource.Connection Connection, string Label) SqlConnection(Expr source, Environment env)
+    /// <summary>The connection text behind <c>read sql db</c>, with secrets filled in, and a label for messages ("" when it comes from the text).</summary>
+    private (string Text, string Label, TextSpan Span) SqlConnectionText(Expr source, Environment env)
     {
         if (source is NameExpr name && !env.TryGet(name.Name, out _))
         {
@@ -983,15 +1014,14 @@ public sealed class Interpreter
                         : $"name it in sinew.toml: [databases] {name.Name} = \"${{DB_URL}}\", with DB_URL in .env");
             }
 
-            string expanded = ExpandSecrets(template, name.Span);
-            return (SqlSource.Parse(expanded, Tables.BaseDirectory, name.Span), name.Name);
+            return (ExpandSecrets(template, name.Span), name.Name, name.Span);
         }
 
         var value = Evaluate(source, env);
         switch (value)
         {
             case SecretValue secret:
-                return (SqlSource.Parse(secret.Secret, Tables.BaseDirectory, source.Span), $"secret {secret.Name}");
+                return (secret.Secret, $"secret {secret.Name}", source.Span);
             case TextValue text:
                 if (SqlSource.HoldsPassword(text.Value))
                 {
@@ -1001,11 +1031,7 @@ public sealed class Interpreter
                         "put the connection in .env and use secret(\"DB_URL\"), or name it in sinew.toml under [databases]");
                 }
 
-                var connection = SqlSource.Parse(text.Value, Tables.BaseDirectory, source.Span);
-                string label = connection.Provider == SqlSource.Provider.Sqlite && !text.Value.Contains('=', StringComparison.Ordinal)
-                    ? Path.GetFileName(text.Value.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text.Value[7..] : text.Value)
-                    : "database";
-                return (connection, label);
+                return (text.Value, "", source.Span);
             default:
                 throw SinewException.Runtime(
                     $"read sql needs a database, got a {value.TypeName}",

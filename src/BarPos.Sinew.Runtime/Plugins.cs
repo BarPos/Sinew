@@ -243,6 +243,39 @@ internal static class PluginModule
             };
         }
 
+        foreach (var database in description["databases"] as JsonArray ?? [])
+        {
+            string databaseName = (string?)database!["name"] ?? process.Name;
+            foreach (var schemeNode in database["schemes"] as JsonArray ?? [])
+            {
+                string scheme = ((string?)schemeNode ?? "").ToLowerInvariant();
+                if (scheme.Length == 0)
+                {
+                    continue;
+                }
+
+                interpreter.SqlProviders[scheme] = new SqlProvider(databaseName, (connection, query, parameters, querySpan) =>
+                {
+                    try
+                    {
+                        var result = process.Request("query", new JsonObject
+                        {
+                            ["connection"] = connection,
+                            ["query"] = query,
+                            ["parameters"] = PluginProtocol.ToJson(parameters is null ? new Dictionary<string, object?>() : PluginValues.ToClr(parameters)),
+                        });
+                        return PluginProtocol.FromJson(result) is SinewTable table
+                            ? PluginValues.ToTableData(table, databaseName)
+                            : throw SinewException.Runtime($"the plugin {process.Name} did not return a table for the query", querySpan);
+                    }
+                    catch (SinewPluginException ex)
+                    {
+                        throw SinewException.Runtime($"{databaseName}: {ex.Message}", querySpan);
+                    }
+                });
+            }
+        }
+
         return new ModuleValue(moduleName, [.. members]);
     }
 }

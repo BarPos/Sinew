@@ -182,11 +182,11 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             }
         }
 
-        // a package's own tests and examples can use it by name
-        if (workspace.Project is { Kind: "package", Name: { } own } project && list.All(p => p.Name != own))
+        // a package's own tests and examples can use it by name; a plugin's use its build in bin/<platform>/
+        if (workspace.Project is { Kind: "package" or "plugin", Name: { } own } project && list.All(p => p.Name != own))
         {
             SemanticVersion.TryParse(project.Version, out var version);
-            list.Add(new InstalledPackage(own, PackageKinds.Sinew, project.Directory, version));
+            list.Add(new InstalledPackage(own, project.Kind == "plugin" ? PackageKinds.Plugin : PackageKinds.Sinew, project.Directory, version));
         }
 
         foreach (var package in lockFile?.Packages ?? [])

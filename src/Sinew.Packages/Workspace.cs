@@ -125,6 +125,15 @@ public sealed class Settings
             throw new FormatException($"{where} holds a password; put it in .env and write ${{NAME}} here, such as \"postgres://app:${{DB_PASSWORD}}@db.local/clinic\"");
         }
 
+        if (text.StartsWith("duckdb:", StringComparison.OrdinalIgnoreCase))
+        {
+            // a DuckDB file (the duckdb plugin): relative to the sinew.toml that names it, like SQLite files
+            string duckFile = text[7..];
+            return duckFile.Length == 0 || duckFile == ":memory:" || duckFile.Contains("${", StringComparison.Ordinal) || duckFile.StartsWith("//", StringComparison.Ordinal) || duckFile.Contains('=', StringComparison.Ordinal)
+                ? text
+                : "duckdb:" + Path.GetFullPath(Path.Combine(file.Directory, duckFile));
+        }
+
         string path = text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text[7..] : text;
         bool sqliteFile = !path.Contains('=', StringComparison.Ordinal) && !path.Contains("${", StringComparison.Ordinal) &&
             (text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ||

@@ -108,6 +108,19 @@ public static class PluginHost
                 return null;
             }
 
+            case "query":
+            {
+                string connection = (string?)request["connection"] ?? "";
+                int colon = connection.IndexOf(':', StringComparison.Ordinal);
+                string scheme = colon > 0 ? connection[..colon].ToLowerInvariant() : "";
+                var database = registry.Databases.FirstOrDefault(d => d.Schemes.Contains(scheme, StringComparer.OrdinalIgnoreCase))
+                    ?? throw new SinewPluginException($"the plugin has no database for '{scheme}:' connections");
+                var parameters = request["parameters"] is JsonObject values
+                    ? values.ToDictionary(o => o.Key, o => PluginProtocol.FromJson(o.Value), StringComparer.Ordinal)
+                    : [];
+                return PluginProtocol.ToJson(database.Query(connection, (string?)request["query"] ?? "", parameters));
+            }
+
             default:
                 throw new SinewPluginException($"unknown request '{method}'; the plugin may be older than this sinew");
         }
@@ -121,7 +134,7 @@ public static class PluginHost
     private static JsonObject Describe(Registrations registry, ISinewPlugin plugin) => new()
     {
         ["name"] = plugin.Name,
-        ["contract"] = SdkInfo.ContractVersion,
+        ["contract"] = registry.Databases.Count > 0 ? 2 : 1,
         ["functions"] = new JsonArray([.. registry.Functions.Select(f => (JsonNode)new JsonObject
         {
             ["name"] = f.Name,
@@ -129,6 +142,11 @@ public static class PluginHost
         })]),
         ["readers"] = new JsonArray([.. registry.Readers.Select(r => (JsonNode)JsonValue.Create(r.Format))]),
         ["renderers"] = new JsonArray([.. registry.Renderers.Select(r => (JsonNode)JsonValue.Create(r.Extension))]),
+        ["databases"] = new JsonArray([.. registry.Databases.Select(d => (JsonNode)new JsonObject
+        {
+            ["name"] = d.Name,
+            ["schemes"] = new JsonArray([.. d.Schemes.Select(s => (JsonNode)JsonValue.Create(s.ToLowerInvariant()))]),
+        })]),
     };
 
     private sealed class Registrations : IPluginRegistry
@@ -139,11 +157,15 @@ public static class PluginHost
 
         public List<IRenderer> Renderers { get; } = [];
 
+        public List<IDatabase> Databases { get; } = [];
+
         public void AddFunction(IFunction function) => Functions.Add(function);
 
         public void AddReader(IReader reader) => Readers.Add(reader);
 
         public void AddRenderer(IRenderer renderer) => Renderers.Add(renderer);
+
+        public void AddDatabase(IDatabase database) => Databases.Add(database);
     }
 }
 
