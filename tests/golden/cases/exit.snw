@@ -1,0 +1,4 @@
+# exit ends the script; the code becomes the exit code of sinew run
+print("before")
+if 1 > 0 do exit(0) end
+print("after")

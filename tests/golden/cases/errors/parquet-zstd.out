@@ -1,0 +1,5 @@
+error: orders-zstd.parquet uses zstd, which Sinew cannot read yet
+ --> errors/parquet-zstd.snw:1:5
+  |
+1 | t = read parquet "../data/orders-zstd.parquet"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ write the file with snappy or gzip compression and a flat schema, or save it as Arrow and use read arrow

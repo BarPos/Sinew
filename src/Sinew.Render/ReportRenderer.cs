@@ -41,6 +41,9 @@ internal static class ReportRenderer
                 sb.Append('\n');
                 switch (item)
                 {
+                    case TextItem { Printed: true } printed:
+                        sb.Append(printed.Text).Append('\n');
+                        break;
                     case TextItem text:
                         sb.Append(Wrap(text.Text, width)).Append('\n');
                         break;
@@ -103,6 +106,9 @@ internal static class ReportRenderer
         {
             switch (item)
             {
+                case TextItem { Printed: true } printed:
+                    sb.Append("<pre>").Append(Esc(printed.Text)).Append("</pre>\n");
+                    break;
                 case TextItem text:
                     foreach (string paragraph in text.Text.Split("\n\n"))
                     {
@@ -176,6 +182,9 @@ internal static class ReportRenderer
             {
                 switch (item)
                 {
+                    case TextItem { Printed: true } printed:
+                        sb.Append("```\n").Append(printed.Text).Append("\n```\n\n");
+                        break;
                     case TextItem text:
                         sb.Append(text.Text).Append("\n\n");
                         break;

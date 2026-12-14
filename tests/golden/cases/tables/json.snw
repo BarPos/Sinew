@@ -1,0 +1,14 @@
+# read json: objects become rows, nested objects record columns and arrays list columns
+orders = read json "../data/orders.json" with { path: "data.orders" }
+show orders
+show schema(orders)
+
+# unnest: a record's fields become columns, a list's items become rows
+flat = orders | unnest customer | unnest items | unnest items
+show flat | select id, customer_name, items_sku, items_qty
+show orders | unnest | select id, customer_name, customer_city
+
+# read ndjson: one object per line; blank lines are skipped
+events = read ndjson "../data/events.ndjson"
+show events
+print(events.level | filter(l => l == "error") | len)

@@ -504,3 +504,34 @@ public static class Optimizer
         return inputs.SequenceEqual(node.Inputs) ? node : node.WithInputs(inputs);
     }
 }
+
+/// <summary>
+/// A step whose output rows each come from one input row, such as sample and unnest. <see cref="Origins"/>
+/// records that row for why. When <paramref name="schema"/> is null the new columns depend on the data, so
+/// the schema runs the input.
+/// </summary>
+public sealed class RowMapNode(
+    TextSpan span,
+    PlanNode input,
+    TableEngine engine,
+    Func<TableData, (TableData Data, int[] Origins)> map,
+    Func<Schema, Schema>? schema) : PlanNode(span, [input])
+{
+    public Func<TableData, (TableData Data, int[] Origins)> Map { get; } = map;
+
+    /// <summary>After a run: for each output row, the input row it came from.</summary>
+    public int[]? Origins { get; set; }
+
+    public TableData Apply(TableData input)
+    {
+        var (data, origins) = Map(input);
+        Origins = origins;
+        return data;
+    }
+
+    protected override Schema ComputeSchema() => schema is null ? engine.Execute(this).Schema : schema(Inputs[0].Schema);
+
+    public override PlanNode WithInputs(IReadOnlyList<PlanNode> inputs) => new RowMapNode(Span, inputs[0], engine, Map, schema);
+
+    public override IReadOnlyList<HashSet<string>?> Requirements(HashSet<string>? required) => [null];
+}

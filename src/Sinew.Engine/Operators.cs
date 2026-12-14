@@ -34,6 +34,13 @@ public static class Operators
                 return Uncertainty.Arithmetic(expr, a, b);
             }
 
+            if ((a is DurationValue || b is DurationValue || (a is DateTimeValue && b is DateTimeValue)) &&
+                expr.Op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply or BinaryOp.Divide or BinaryOp.Modulo &&
+                Durations.Apply(expr, a, b) is { } timed)
+            {
+                return timed;
+            }
+
             return expr.Op switch
             {
                 BinaryOp.Add => Add(expr, a, b),
@@ -275,6 +282,7 @@ public static class Operators
         (BoolValue x, BoolValue y) => x.Value == y.Value,
         (DateValue x, DateValue y) => x.Value == y.Value,
         (DateTimeValue x, DateTimeValue y) => x.Value == y.Value,
+        (DurationValue x, DurationValue y) => x.Value == y.Value,
         (PeriodValue x, PeriodValue y) => x == y,
         (ColumnRefValue x, ColumnRefValue y) => x.Column == y.Column,
         (MissingValue, MissingValue) => true,
@@ -315,6 +323,7 @@ public static class Operators
         (TextValue x, TextValue y) => string.CompareOrdinal(x.Value, y.Value),
         (DateValue x, DateValue y) => x.Value.CompareTo(y.Value),
         (DateTimeValue x, DateTimeValue y) => x.Value.CompareTo(y.Value),
+        (DurationValue x, DurationValue y) => x.Value.CompareTo(y.Value),
         (PeriodValue x, PeriodValue y) when x.Kind == y.Kind => x.Start.CompareTo(y.Start),
         _ => throw Mismatch(expr, a, b, "compare"),
     };

@@ -1,0 +1,32 @@
+note: read orders.parquet: 6 rows, 7 columns
+orders · 6 rows × 7 columns · from orders.parquet
+    id  day         region   amount    price  paid     at
+number  date        text    number?  number?  bool?    datetime
+------  ----------  ------  -------  -------  -------  ----------------
+     1  2026-11-02  north    120.50    10.00  true     2026-11-02 09:00
+     2  2026-11-02  south     80.00     8.50  false    2026-11-02 16:13
+     3  2026-11-03  north   missing  missing  true     2026-11-02 23:26
+     4  2026-11-05  east      42.25     4.25  missing  2026-11-03 06:39
+     5  2026-11-06  south    310.00    31.00  true     2026-11-03 13:52
+     6  2026-11-09  north     99.99     9.99  true     2026-11-03 21:05
+652.74 [10.00, 8.50, missing, 4.25, 31.00, 9.99]
+note: read orders-v2.parquet: 6 rows, 7 columns
+true true ["north", "south", "north", "east", "south", "north"]
+note: read tickets.arrow: 3 rows, 4 columns
+tickets · 3 rows × 4 columns · from tickets.arrow
+    id  tags        owner                         took
+number  list?       record?                       duration?
+------  ----------  ----------------------------  ----------
+     1  ["a", "b"]  {name: "Ala", team: "ops"}    1 h 30 min
+     2  []          {name: "Bob", team: missing}  45 s
+     3  missing     missing                       missing
+tickets · 4 rows × 5 columns · from tickets.arrow
+    id  tags     owner_name  owner_team  took
+number  text?    text?       text?       duration?
+------  -------  ----------  ----------  ----------
+     1  a        Ala         ops         1 h 30 min
+     1  b        Ala         ops         1 h 30 min
+     2  missing  Bob         missing     45 s
+     3  missing  missing     missing     missing
+note: read tickets.arrows: 3 rows, 4 columns
+[1 h 30 min, 45 s, missing]

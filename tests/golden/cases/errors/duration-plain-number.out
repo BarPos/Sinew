@@ -1,0 +1,5 @@
+error: cannot add a duration and a number
+ --> errors/duration-plain-number.snw:1:9
+  |
+1 | d = 2 h + 5
+  |         ^ durations add to datetimes, dates and other durations, multiply by plain numbers, and d / 1 h gives a number of hours

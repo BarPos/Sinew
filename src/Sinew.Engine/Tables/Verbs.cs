@@ -155,6 +155,9 @@ public static class Verbs
         Verb("window", "window rank = rank(total desc)", Window);
         Verb("fill", "fill amount = 0 zl, region = \"unknown\"", Fill);
         Verb("complete", "complete month(date) fill total = 0", Complete);
+        Verb("rename", "rename total = amount, day = date", Rename);
+        Verb("sample", "sample 100, or sample 0.1, seed: 42", Sample);
+        Verb("unnest", "unnest address, tags", Unnest);
         Verb("head", "head 5", ctx => HeadTail(ctx, head: true));
         Verb("tail", "tail 5", ctx => HeadTail(ctx, head: false));
 
@@ -474,6 +477,211 @@ public static class Verbs
         var keys = SortKeys(call, call.Named("by"), defaultDescending: true);
         var groups = call.Input.IsGrouped ? call.Input.GroupKeys : [];
         return call.Result(new TopNode(call.Span, call.Plan, count, keys, groups));
+    }
+
+    /// <summary><c>t | rename total = amount</c>: new name = old name; the other columns stay as they are.</summary>
+    private static Value Rename(VerbCall call)
+    {
+        call.RequireUngrouped();
+        call.Allow(positional: false, assign: true);
+        if (call.Arguments.Count == 0)
+        {
+            throw call.Error("rename needs a new name and a column: rename total = amount");
+        }
+
+        var binder = call.Binder();
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var argument in call.Arguments)
+        {
+            string old = binder.RequireColumn(argument.Value, "the column to rename");
+            if (!renames.TryAdd(old, argument.Name!))
+            {
+                throw call.Error($"'{old}' is renamed twice", argument.Span, null);
+            }
+        }
+
+        var outputs = call.Input.Schema.Columns
+            .Select(c => new OutputColumn(renames.GetValueOrDefault(c.Name, c.Name), new BColumn(call.Span, c.Name)))
+            .ToList();
+        var clash = outputs.GroupBy(o => o.Name).FirstOrDefault(g => g.Count() > 1);
+        if (clash is not null)
+        {
+            throw call.Error($"the result would have two columns named '{clash.Key}'", null, "rename the other one too, or drop it with select");
+        }
+
+        return call.Result(new ComputeNode(call.Span, call.Plan, outputs));
+    }
+
+    /// <summary>
+    /// <c>t | sample 100</c> keeps 100 rows picked at random, <c>sample 0.1</c> a tenth of them, in their
+    /// order. <c>seed: 42</c> picks the same rows every run.
+    /// </summary>
+    private static Value Sample(VerbCall call)
+    {
+        call.RequireUngrouped();
+        call.Allow(positional: true, assign: false, "seed");
+        var positional = call.Positional();
+        if (positional.Count != 1)
+        {
+            throw call.Error("sample needs how many rows to keep: a count such as 100, or a share such as 0.1",
+                positional.Count > 1 ? positional[1].Span : null);
+        }
+
+        var amount = call.Constant(positional[0].Value);
+        if (amount is not NumberValue { Unit: null, Value: var n } || n <= 0 || (n >= 1 && n != decimal.Truncate(n)) || n > int.MaxValue)
+        {
+            throw call.Error("sample takes a whole number of rows (1 or more) or a share between 0 and 1", positional[0].Span);
+        }
+
+        int? seed = null;
+        if (call.Named("seed") is [var seedArgument])
+        {
+            seed = call.Constant(seedArgument.Value) is NumberValue { Unit: null, Value: var s } && s == decimal.Truncate(s) && Math.Abs(s) <= int.MaxValue
+                ? (int)s
+                : throw call.Error("seed must be a whole number", seedArgument.Span);
+        }
+
+        var plan = new RowMapNode(call.Span, call.Plan, call.Input.Engine, data =>
+        {
+            int count = n < 1 ? (int)Math.Round(data.RowCount * n, MidpointRounding.AwayFromZero) : (int)Math.Min(n, data.RowCount);
+            var random = seed is int value ? new Random(value) : Random.Shared;
+            int[] all = [.. Enumerable.Range(0, data.RowCount)];
+            for (int i = 0; i < count; i++)
+            {
+                int j = random.Next(i, all.Length);
+                (all[i], all[j]) = (all[j], all[i]);
+            }
+
+            int[] rows = [.. all.Take(count).Order()];
+            return (data.Take(rows), rows);
+        }, schema => schema);
+        return call.Result(plan);
+    }
+
+    /// <summary>
+    /// <c>t | unnest address</c> turns the fields of a record column into columns (address_city, …);
+    /// <c>unnest tags</c> gives each item of a list column a row of its own. Without columns it unnests every
+    /// record column.
+    /// </summary>
+    private static Value Unnest(VerbCall call)
+    {
+        call.RequireUngrouped();
+        call.Allow(positional: true, assign: false);
+        var binder = call.Binder();
+        var columns = call.Positional().Select(a => (Name: binder.RequireColumn(a.Value), a.Span)).ToList();
+        foreach (var (name, span) in columns)
+        {
+            var kind = call.Input.Schema[name].Type.Kind;
+            if (kind is not (ColumnKind.Record or ColumnKind.List or ColumnKind.Unknown))
+            {
+                throw call.Error($"unnest takes record and list columns, but '{name}' is {call.Input.Schema[name].Type.Name}", span,
+                    "records become columns and lists become rows; JSON objects and arrays read as these");
+            }
+        }
+
+        bool all = columns.Count == 0;
+        var names = columns.Select(c => c.Name).ToList();
+        var plan = new RowMapNode(call.Span, call.Plan, call.Input.Engine, data =>
+        {
+            var targets = all
+                ? [.. data.Schema.Columns.Where(c => c.Type.Kind == ColumnKind.Record).Select(c => c.Name)]
+                : names;
+            int[] origins = [.. Enumerable.Range(0, data.RowCount)];
+            foreach (string target in targets)
+            {
+                if (!data.Schema.Has(target))
+                {
+                    throw SinewException.Runtime($"unknown column '{target}' after unnesting", call.Span);
+                }
+
+                (data, var step) = data.Schema[target].Type.Kind == ColumnKind.List
+                    ? UnnestList(data, target)
+                    : UnnestRecord(data, target);
+                origins = [.. step.Select(r => origins[r])];
+            }
+
+            return (data, origins);
+        }, null);
+        return call.Result(plan);
+    }
+
+    private static (TableData Data, int[] Origins) UnnestRecord(TableData data, string column)
+    {
+        var values = data.Column(column);
+        if (values.Any(v => v is not (RecordValue or MissingValue)))
+        {
+            throw SinewException.Runtime($"unnest needs records or lists in '{column}', but it holds {values.First(v => v is not (RecordValue or MissingValue)).TypeName} values", null);
+        }
+
+        var fields = new List<string>();
+        foreach (var value in values)
+        {
+            if (value is RecordValue record)
+            {
+                foreach (var field in record.Fields)
+                {
+                    if (!fields.Contains(field.Key))
+                    {
+                        fields.Add(field.Key);
+                    }
+                }
+            }
+        }
+
+        var names = new List<string>();
+        var columns = new List<Value[]>();
+        for (int c = 0; c < data.Schema.Count; c++)
+        {
+            string name = data.Schema.Columns[c].Name;
+            if (name != column)
+            {
+                names.Add(name);
+                columns.Add(data.Column(c));
+                continue;
+            }
+
+            foreach (string field in fields)
+            {
+                names.Add(column + "_" + field);
+                columns.Add([.. values.Select(v => v is RecordValue r && r.TryGet(field, out var f) ? f : MissingValue.Instance)]);
+            }
+        }
+
+        return (TableData.FromColumns(names, columns, data.Sources, rowCount: data.RowCount), [.. Enumerable.Range(0, data.RowCount)]);
+    }
+
+    private static (TableData Data, int[] Origins) UnnestList(TableData data, string column)
+    {
+        var values = data.Column(column);
+        var origins = new List<int>();
+        var items = new List<Value>();
+        for (int r = 0; r < values.Length; r++)
+        {
+            if (values[r] is ListValue { Items.Length: > 0 } list)
+            {
+                foreach (var item in list.Items)
+                {
+                    origins.Add(r);
+                    items.Add(item);
+                }
+            }
+            else
+            {
+                // an empty list or a missing value keeps its row, with a missing item
+                origins.Add(r);
+                items.Add(MissingValue.Instance);
+            }
+        }
+
+        int[] rows = [.. origins];
+        var taken = new List<Value[]>();
+        for (int c = 0; c < data.Schema.Count; c++)
+        {
+            taken.Add(data.Schema.Columns[c].Name == column ? [.. items] : [.. rows.Select(r => data.Column(c)[r])]);
+        }
+
+        var types = data.Schema.Columns.Select(c => c.Name == column ? null : (ColumnType?)c.Type).ToList();
+        return (TableData.FromColumns([.. data.Schema.Names], taken, data.Sources, types, rows.Length), rows);
     }
 
     private static Value HeadTail(VerbCall call, bool head)

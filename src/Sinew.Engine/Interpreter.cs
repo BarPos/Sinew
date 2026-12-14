@@ -26,6 +26,8 @@ public sealed class Interpreter
         Output = output;
         Root = Builtins.CreateEnvironment();
         Verbs.Register(Root);
+        Stats.Register(Root);
+        Library.Register(Root);
         Questions.Register(Root);
         Charts.Charts.Register(Root);
         UnitArithmetic.Register(Root);
@@ -165,6 +167,63 @@ public sealed class Interpreter
         }
 
         return ExecuteStatements(statements, Globals);
+    }
+
+    /// <summary>
+    /// Runs a program as one report, for <c>sinew serve</c>: what it shows, prints and writes with text becomes the
+    /// report's parts, in order. A program that shows a report of its own gives that report.
+    /// </summary>
+    public ReportValue ExecuteAsReport(ProgramSyntax program, string title)
+    {
+        _reports.Push([]);
+        _printIntoReport = true;
+        List<ReportItem> items;
+        try
+        {
+            Execute(program);
+        }
+        finally
+        {
+            items = _reports.Pop();
+            _printIntoReport = false;
+            _lastPrint = null;
+        }
+
+        if (items is [ShowItem { Value: ReportValue only }])
+        {
+            return only;
+        }
+
+        return new ReportValue(
+            title,
+            [.. items.Select(i => i is ShowItem { Value: ReportValue inner } ? new SectionItem(inner.Title, inner.Items) : i)],
+            Clock());
+    }
+
+    private bool _printIntoReport;
+    private TextItem? _lastPrint;
+
+    /// <summary>Under <c>sinew serve</c>, print adds its line to the report; lines printed one after another stay together.</summary>
+    internal bool TryPrintIntoReport(string line)
+    {
+        if (!_printIntoReport || _reports.Count == 0)
+        {
+            return false;
+        }
+
+        var items = _reports.Peek();
+        if (_lastPrint is not null && items.Count > 0 && ReferenceEquals(items[^1], _lastPrint))
+        {
+            _lastPrint = new TextItem(_lastPrint.Text + "\n" + line, Printed: true);
+            items[^1] = _lastPrint;
+        }
+        else
+        {
+            _lastPrint = new TextItem(line, Printed: true);
+            items.Add(_lastPrint);
+        }
+
+        return true;
     }
 
     /// <summary>Runs a package's file in <paramref name="scope"/>; its top-level names become the package's.</summary>
@@ -450,6 +509,8 @@ public sealed class Interpreter
     {
         switch (expr)
         {
+            case NumberExpr number when Durations.FromLiteral(number, Units) is { } duration:
+                return duration;
             case NumberExpr number:
                 return new NumberValue(number.Value, number.Unit is null ? null : TypeResolver.ResolveUnit(number.Unit, Units, inType: false));
             case BoolExpr boolean:
@@ -610,6 +671,11 @@ public sealed class Interpreter
             return ReadSql(read, env);
         }
 
+        if (read.Format is "json" or "ndjson" or "parquet" or "arrow")
+        {
+            return ReadFile(read, env);
+        }
+
         if (read.Format != "csv" && Readers.TryGetValue(read.Format, out var reader))
         {
             if (read.Source is null)
@@ -639,15 +705,12 @@ public sealed class Interpreter
 
         if (read.Format != "csv")
         {
-            string when = read.Format switch
-            {
-                "parquet" => "arrives in version 2",
-                "json" => "is not built in yet",
-                _ => Readers.Count == 0
-                    ? "is not a format Sinew knows"
-                    : "is not a format Sinew or its plugins know (plugins read: " + string.Join(", ", Readers.Keys) + ")",
-            };
-            throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan, "Sinew reads csv, xlsx and sql: read csv \"file.csv\"");
+            string when = Readers.Count == 0
+                ? "is not a format Sinew knows"
+                : "is not a format Sinew or its plugins know (plugins read: " + string.Join(", ", Readers.Keys) + ")";
+            throw SinewException.Runtime($"read {read.Format} {when}", read.FormatSpan,
+                Suggestions.DidYouMean(read.Format, ["csv", "xlsx", "sql", "json", "ndjson", "parquet", "arrow"]) ??
+                "Sinew reads csv, xlsx, sql, json, ndjson, parquet and arrow: read csv \"file.csv\"");
         }
 
         var declared = read.Types.Select(t => new DeclaredColumn(t.Name, ResolveType(t.Type), t.Span)).ToList();
@@ -683,6 +746,106 @@ public sealed class Interpreter
         source.ReadAt = Clock();
         _ = source.Schema; // detect and report the file's shape now, before anything else runs
         return new TableValue(new ScanNode(read.Span, source), Tables);
+    }
+
+    /// <summary>
+    /// <c>read json "orders.json"</c>, <c>read ndjson</c>, <c>read parquet</c> and <c>read arrow</c>: files read
+    /// whole into memory. JSON also reads stdin and takes <c>with { path: "data.items" }</c>.
+    /// </summary>
+    private TableValue ReadFile(ReadExpr read, Environment env)
+    {
+        bool json = read.Format is "json" or "ndjson";
+        string? jsonPath = null;
+        if (read.Options is not null)
+        {
+            if (Evaluate(read.Options, env) is not RecordValue options)
+            {
+                throw SinewException.Runtime("the options after 'with' must be a record, as in with { path: \"data.items\" }", read.Options.Span);
+            }
+
+            foreach (var (key, field) in options.Fields)
+            {
+                if (json && key == "path")
+                {
+                    jsonPath = RequireText(field, read.Options.Span, "path");
+                    continue;
+                }
+
+                throw SinewException.Runtime($"read {read.Format} has no option '{key}'", read.Options.Span,
+                    json ? "options: path, the part of the document that holds the rows, as in with { path: \"data.items\" }" : $"read {read.Format} takes no options");
+            }
+        }
+
+        byte[] bytes;
+        string name;
+        if (read.Source is null)
+        {
+            if (!json)
+            {
+                throw SinewException.Runtime($"read {read.Format} needs a file name", read.Span, $"write: read {read.Format} \"data.{read.Format}\"");
+            }
+
+            if (Tables.Stdin is not { } stdin)
+            {
+                throw SinewException.Runtime("nothing was piped into this script", read.Span, "pipe a file in: sinew run script.snw < data.json");
+            }
+
+            bytes = System.Text.Encoding.UTF8.GetBytes(stdin.ReadToEnd());
+            Tables.Stdin = null;
+            name = "stdin";
+        }
+        else
+        {
+            var pathValue = Evaluate(read.Source, env);
+            if (pathValue is not TextValue path)
+            {
+                throw SinewException.Runtime($"read {read.Format} needs a file name, got a {pathValue.TypeName}", read.Source.Span);
+            }
+
+            string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
+            if (!File.Exists(full))
+            {
+                throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
+            }
+
+            bytes = File.ReadAllBytes(full);
+            name = Path.GetFileName(full);
+        }
+
+        IReadOnlyList<string> names;
+        IReadOnlyList<Value[]> columns;
+        int rows;
+        switch (read.Format)
+        {
+            case "parquet":
+                (names, columns, rows) = Formats.ParquetSource.Read(bytes, name, read.Span);
+                break;
+            case "arrow":
+                (names, columns, rows) = Formats.ArrowSource.Read(bytes, name, read.Span);
+                break;
+            default:
+            {
+                bool lines = read.Format == "ndjson" || name.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
+                var result = Formats.JsonSource.Read(Formats.JsonSource.Decode(bytes), lines, jsonPath, name, read.Span);
+                (names, columns, rows) = (result.Names, result.Columns, result.Rows);
+                break;
+            }
+        }
+
+        var info = new SourceInfo(name, SourceInfo.Hash(bytes), Clock(), rows);
+        Tables.Notes.WriteLine($"note: read {name}: {Schema.Plural(rows, "row")}, {Schema.Plural(names.Count, "column")}");
+        var declared = Declare(names, columns, read.Types);
+        TableData data;
+        try
+        {
+            data = TableData.FromColumns(names, declared, [name], rowCount: rows);
+        }
+        catch (SinewException ex) when (ex.Span is null)
+        {
+            throw new SinewException(ex.Kind, ex.Message, read.Span, ex.Hint);
+        }
+
+        return new TableValue(new DataNode(read.Span, data) { Origins = [info] }, Tables);
     }
 
     /// <summary><c>read xlsx "book.xlsx" [sheet "March"] [range "B3:F40"]</c>, or the same with { sheet:, range: }.</summary>
@@ -967,6 +1130,7 @@ public sealed class Interpreter
             (UnaryOp.Negate, NumberValue n) => n.With(-n.Value),
             (UnaryOp.Negate, UncertainValue u) => Uncertainty.Negate(u),
             (UnaryOp.Negate, FloatValue f) => new FloatValue(-f.Value),
+            (UnaryOp.Negate, DurationValue d) => new DurationValue(-d.Value),
             (UnaryOp.Not, BoolValue b) => BoolValue.Of(!b.Value),
             (UnaryOp.Negate, _) => throw SinewException.Runtime($"cannot negate a {operand.TypeName}", unary.Operand.Span),
             _ => throw SinewException.Runtime($"'not' needs a bool, got a {operand.TypeName}", unary.Operand.Span),

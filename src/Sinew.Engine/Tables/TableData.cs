@@ -17,6 +17,7 @@ public sealed class TableData
     private const string PlacesKey = "sinew.places";
     private const string RoundKey = "sinew.round";
     private const string UnitKey = "sinew.unit";
+    private const string DurationKey = "sinew.duration";
 
     private readonly Value[]?[] _values;
 
@@ -126,7 +127,7 @@ public sealed class TableData
                 throw SinewException.Runtime(
                     $"column '{name}' would hold a {value.TypeName}",
                     null,
-                    "columns hold numbers, text, bools, dates, datetimes and periods");
+                    "columns hold numbers, text, bools, dates, datetimes, durations, periods, records and lists");
             }
 
             if (type is null)
@@ -197,6 +198,48 @@ public sealed class TableData
                 if (type.Unit is not null)
                 {
                     metadata[UnitKey] = type.Unit.Name;
+                }
+
+                array = builder.Build();
+                break;
+            }
+
+            case ColumnKind.Duration:
+            {
+                var builder = new Int64Array.Builder().Reserve(values.Length);
+                foreach (var v in values)
+                {
+                    if (v is DurationValue d)
+                    {
+                        builder.Append(d.Value.Ticks);
+                    }
+                    else
+                    {
+                        Expect<DurationValue>(name, type, v);
+                        builder.AppendNull();
+                    }
+                }
+
+                metadata[DurationKey] = "ticks";
+                array = builder.Build();
+                break;
+            }
+
+            case ColumnKind.Record or ColumnKind.List:
+            {
+                // Arrow holds the printed form; the values themselves stay cached in the table
+                var builder = new StringArray.Builder().Reserve(values.Length);
+                foreach (var v in values)
+                {
+                    if (v is RecordValue or ListValue)
+                    {
+                        builder.Append(ValueText.Repr(v));
+                    }
+                    else
+                    {
+                        Expect<MissingValue>(name, type, v);
+                        builder.AppendNull();
+                    }
                 }
 
                 array = builder.Build();
@@ -436,6 +479,7 @@ public sealed class TableData
                 Decimal128Array d => new NumberValue(d.GetValue(i)!.Value, type.Unit),
                 Decimal256Array d => new NumberValue(d.GetValue(i)!.Value, type.Unit),
                 DoubleArray d => new FloatValue(d.GetValue(i)!.Value),
+                Int64Array d when type.Kind == ColumnKind.Duration => new DurationValue(new TimeSpan(d.GetValue(i)!.Value)),
                 BooleanArray b => BoolValue.Of(b.GetValue(i)!.Value),
                 Date32Array d when type.Kind == ColumnKind.Period => new PeriodValue(type.Period, d.GetDateOnly(i)!.Value),
                 Date32Array d => new DateValue(d.GetDateOnly(i)!.Value),

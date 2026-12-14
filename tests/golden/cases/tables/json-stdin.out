@@ -1,0 +1,7 @@
+note: read stdin: 3 rows, 2 columns
+rows · 2 rows × 2 columns · from stdin
+     n  tag
+number  text?
+------  -------
+     2  b
+     3  missing

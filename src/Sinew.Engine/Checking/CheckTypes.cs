@@ -24,6 +24,7 @@ public abstract record CType
         BoolValue => SimpleT.Bool,
         DateValue => SimpleT.Date,
         DateTimeValue => SimpleT.DateTime,
+        DurationValue => SimpleT.Duration,
         MissingValue => SimpleT.Missing,
         MixedMoneyValue mixed => new MixedT(mixed.Amounts[0].Unit!),
         ListValue list => new ListT(Join(list.Items.Take(100).Select(Of))),
@@ -46,6 +47,7 @@ public abstract record CType
         ColumnKind.Bool => SimpleT.Bool,
         ColumnKind.Date => SimpleT.Date,
         ColumnKind.DateTime => SimpleT.DateTime,
+        ColumnKind.Duration => SimpleT.Duration,
         _ => UnknownT.Instance,
     };
 
@@ -69,6 +71,7 @@ public abstract record CType
             SimpleType { TypeName: "bool" } => SimpleT.Bool,
             SimpleType { TypeName: "date" } => SimpleT.Date,
             SimpleType { TypeName: "datetime" } => SimpleT.DateTime,
+            SimpleType { TypeName: "duration" } => SimpleT.Duration,
             _ => UnknownT.Instance,
         };
     }
@@ -154,6 +157,7 @@ public sealed record SimpleT(string TypeName) : CType
     public static readonly SimpleT Date = new("date");
     public static readonly SimpleT DateTime = new("datetime");
     public static readonly SimpleT Missing = new("missing");
+    public static readonly SimpleT Duration = new("duration");
 
     public override string Name => TypeName;
 }

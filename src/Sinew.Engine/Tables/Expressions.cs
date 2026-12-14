@@ -30,7 +30,11 @@ public sealed record BCall(TextSpan Span, FunctionValue Function, IReadOnlyList<
 /// <see cref="SkipMissing"/> is set by <c>skip na</c>.
 /// </summary>
 public sealed record BAggregate(TextSpan Span, string Function, BExpr? Argument, IReadOnlyList<BExpr> Extra, bool Descending, bool IsWindow, bool SkipMissing = false)
-    : BExpr(Span);
+    : BExpr(Span)
+{
+    /// <summary>The second column of corr(x, y) and linfit(x, y).</summary>
+    public BExpr? Second { get; init; }
+}
 
 /// <summary><c>date within last 31 days</c>, with the days worked out when the verb is built.</summary>
 public sealed record BWithin(TextSpan Span, BExpr Value, DateOnly From, DateOnly To) : BExpr(Span);
@@ -276,7 +280,8 @@ public sealed class Binder
         }
 
         bool isBuiltin = _interpreter.Root.TryGet(name, out var root) && ReferenceEquals(root, value);
-        if (isBuiltin && (Aggregates.Names.Contains(name) || Aggregates.WindowNames.Contains(name)))
+        if (isBuiltin && (Aggregates.Names.Contains(name) || Aggregates.WindowNames.Contains(name) ||
+                          Stats.PairNames.Contains(name) || Stats.RowNames.Contains(name)))
         {
             return BindAggregate(name, calleeName.Span, arguments, span, input);
         }
@@ -302,7 +307,8 @@ public sealed class Binder
 
     private BAggregate BindAggregate(string name, TextSpan nameSpan, IReadOnlyList<Argument> arguments, TextSpan span, Expr? input)
     {
-        bool isWindow = Aggregates.WindowNames.Contains(name);
+        bool isWindow = Aggregates.WindowNames.Contains(name) || Stats.RowNames.Contains(name);
+        bool isPair = Stats.PairNames.Contains(name);
         if (_inAggregate)
         {
             throw SinewException.Runtime($"{name}() cannot be used inside another aggregate", nameSpan);
@@ -321,6 +327,14 @@ public sealed class Binder
 
         all.AddRange(arguments);
         bool skipMissing = all.RemoveAll(a => a.Kind == ArgumentKind.Named && a.Name == "skip") > 0;
+        Argument? width = null;
+        if (name == "bins")
+        {
+            // bins(amount, width: 100 zl): bins of a fixed size
+            width = all.FirstOrDefault(a => a.Kind == ArgumentKind.Named && a.Name == "width");
+            all.RemoveAll(a => a.Kind == ArgumentKind.Named && a.Name is "width");
+        }
+
         if (skipMissing && isWindow)
         {
             throw SinewException.Runtime($"{name}() does not take skip na", nameSpan);
@@ -342,7 +356,11 @@ public sealed class Binder
             throw SinewException.Runtime($"{name}() needs a column, as in {name}(amount)", span);
         }
 
-        int maxArguments = name is "quantile" or "lag" or "lead" ? 2 : 1;
+        int maxArguments = name is "quantile" or "lag" or "lead" or "outliers" or "bins" || isPair ? 2 : 1;
+        if (isPair && all.Count < 2)
+        {
+            throw SinewException.Runtime($"{name}() needs two columns, as in {name}(x, y)", span);
+        }
         if (all.Count > maxArguments)
         {
             if (name is "min" or "max")
@@ -381,7 +399,32 @@ public sealed class Binder
             }
         }
 
-        var extra = all.Skip(1).Select(a => Bind(a.Value)).ToList();
+        var extra = isPair ? [] : all.Skip(1).Select(a => Bind(a.Value)).ToList();
+        if (name == "bins")
+        {
+            if (extra.Count == 0)
+            {
+                extra.Add(new BConst(span, MissingValue.Instance));
+            }
+
+            extra.Add(width is null ? new BConst(span, MissingValue.Instance) : Bind(width.Value));
+        }
+
+        BExpr? second = null;
+        if (isPair)
+        {
+            // corr(x, y): the second column is read per row like the first
+            _inAggregate = true;
+            try
+            {
+                second = Bind(all[1].Value);
+            }
+            finally
+            {
+                _inAggregate = false;
+            }
+        }
+
         foreach (var e in extra)
         {
             if (!IsConstant(e))
@@ -390,7 +433,7 @@ public sealed class Binder
             }
         }
 
-        return new BAggregate(span, name, argument, extra, descending, isWindow, skipMissing);
+        return new BAggregate(span, name, argument, extra, descending, isWindow, skipMissing) { Second = second };
     }
 
     public static bool IsConstant(BExpr expr) => expr switch
@@ -443,6 +486,11 @@ public sealed class Binder
                 if (agg.Argument is not null)
                 {
                     CollectColumns(agg.Argument, into);
+                }
+
+                if (agg.Second is not null)
+                {
+                    CollectColumns(agg.Second, into);
                 }
 
                 break;
@@ -682,6 +730,14 @@ public static class Evaluator
 
         var extra = aggregate.Extra.Select(e => Evaluate(interpreter, e, frame, -1)).ToList();
         string what = aggregate.Argument is BColumn column ? $"column '{column.Name}'" : $"the values of {aggregate.Function}()";
+
+        if (aggregate.Second is { } secondExpr)
+        {
+            var second = EvaluateRows(interpreter, secondExpr, frame);
+            return aggregate.Function == "corr"
+                ? Stats.Corr(values!, second, aggregate.SkipMissing, "the columns")
+                : Stats.LinFit(values!, second, aggregate.SkipMissing, "the columns");
+        }
 
         if (aggregate.IsWindow)
         {

@@ -274,3 +274,12 @@ public sealed class CallContext
     public SinewException Error(string message, int? argument = null, string? hint = null)
         => SinewException.Runtime(message, argument is int i ? SpanOf(i) : Span, hint);
 }
+
+/// <summary>
+/// A span of time, <c>90 min</c> or <c>3 h</c>. Durations add to datetimes and dates, and the difference of
+/// two datetimes is one. Divide by a unit of time for a plain number: <c>d / 1 h</c>.
+/// </summary>
+public sealed record DurationValue(TimeSpan Value) : Value
+{
+    public override string TypeName => "duration";
+}

@@ -14,6 +14,7 @@ nav_order: 13
 | `sinew run file.snw --help` | shows the arguments a script takes ([more](arguments.md#generated-help)) |
 | `sinew run --env prod` | also reads secrets from `.env.prod` ([more](projects.md#secrets)) |
 | `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
+| `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |
@@ -37,6 +38,12 @@ nav_order: 13
 `sinew run --no-input` never asks questions: `ask` and `choose` use their defaults, `confirm` is false, and a question without a default stops the run ([more](arguments.md#without-a-terminal)).
 
 `sinew run --help` and `sinew watch --help`, without a file, describe the command's own options.
+
+## sinew serve
+
+`sinew serve report.snw` runs the script as one report: what it shows, prints and writes with `text` becomes a page, with charts drawn as pictures and tables as tables. A script that shows a report of its own serves that report. The page is at `http://localhost:4747` (`--port` picks another port; `--open` opens it in the browser). When the script or any file in its folder changes, Sinew runs it again, and the page reloads by itself; when the run stops with an error, the page shows the error until the next save.
+
+The server listens only on this computer. Questions take their defaults, as with `--no-input`, and `--env` and `-- arguments` work as with `sinew run`. Ctrl+C stops it.
 
 ## Output
 
@@ -63,3 +70,5 @@ The install scripts read `SINEW_INSTALL_SCOPE` and `SINEW_VERSION`; see [Install
 | 0 | the script finished |
 | 1 | the script stopped with an error, a check failed, or a test failed |
 | 2 | the command line was wrong |
+
+A script can choose its own code with `exit(code)`: `if len(errors) > 0 do exit(3) end` stops it there, and `sinew run` exits with 3.

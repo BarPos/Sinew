@@ -19,7 +19,12 @@ public static class Builtins
         // io
         Add("print", ["...values"], ctx =>
         {
-            ctx.Interpreter.Output.WriteLine(string.Join(" ", ctx.Rest.Select(ValueText.ToText)));
+            string line = string.Join(" ", ctx.Rest.Select(ValueText.ToText));
+            if (!ctx.Interpreter.TryPrintIntoReport(line))
+            {
+                ctx.Interpreter.Output.WriteLine(line);
+            }
+
             return NothingValue.Instance;
         });
 

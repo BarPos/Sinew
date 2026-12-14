@@ -40,38 +40,8 @@ public sealed class Settings
         _ => Sources.ContainsKey("settings.locale") ? LocaleUsesDecimalComma(Locale) : null,
     };
 
-    /// <summary>Languages whose numbers are written with a decimal comma, such as 12,5.</summary>
-    private static readonly HashSet<string> CommaLanguages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "az", "be", "bg", "bs", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fi", "fo", "fr", "gl", "hr", "hu", "hy",
-        "id", "is", "it", "ka", "kk", "ky", "lt", "lv", "mk", "nb", "nl", "nn", "no", "pl", "pt", "ro", "ru", "sk", "sl",
-        "sq", "sr", "sv", "tr", "uk", "uz", "vi",
-    };
-
-    /// <summary>Places that write a decimal point although their language usually uses a comma.</summary>
-    private static readonly HashSet<string> PointRegions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "de-CH", "de-LI", "it-CH", "es-MX", "es-US", "es-PR", "es-DO", "es-GT", "es-HN", "es-NI", "es-PA", "es-SV",
-    };
-
     /// <summary>True when numbers in <paramref name="locale"/> (such as "pl-PL") use a decimal comma.</summary>
-    public static bool LocaleUsesDecimalComma(string locale)
-    {
-        string normalized = locale.Replace('_', '-');
-        int dot = normalized.IndexOf('.', StringComparison.Ordinal);
-        if (dot >= 0)
-        {
-            normalized = normalized[..dot]; // pl_PL.UTF-8
-        }
-
-        if (PointRegions.Contains(normalized))
-        {
-            return false;
-        }
-
-        string language = normalized.Split('-')[0];
-        return CommaLanguages.Contains(language);
-    }
+    public static bool LocaleUsesDecimalComma(string locale) => Sinew.Types.Locales.UsesDecimalComma(locale);
 
     /// <summary>The rounding mode dec(n) uses when no round: is written.</summary>
     public string Round { get; private set; } = "nearest";

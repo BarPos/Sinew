@@ -185,6 +185,9 @@ public sealed class SinewResult
     /// <summary>True when the script printed its generated --help instead of running.</summary>
     public bool ShowedHelp { get; internal init; }
 
+    /// <summary>The code the script passed to exit(code), or null when it ran to its end.</summary>
+    public int? ExitCode { get; internal init; }
+
     /// <summary>The last value as an Arrow record batch, or null when it is not a table.</summary>
     public RecordBatch? AsTable() => RawValue is TableValue table ? table.Data.Batch : null;
 
@@ -377,7 +380,15 @@ public sealed class SinewEngine : IDisposable
     public void SetVariable(string name, object? value) => _interpreter.Globals.Define(name, FromClr(value));
 
     /// <summary>Parses and runs <paramref name="code"/>.</summary>
-    public SinewResult Run(string code, string sourceName = "<input>")
+    public SinewResult Run(string code, string sourceName = "<input>") => Run(code, sourceName, asReport: null);
+
+    /// <summary>
+    /// Runs <paramref name="code"/> as one report, as <c>sinew serve</c> does: what it shows, prints and writes with
+    /// text becomes the report. The result's value is the report; render it with <see cref="Render"/> as HTML.
+    /// </summary>
+    public SinewResult RunAsReport(string code, string title, string sourceName = "<input>") => Run(code, sourceName, asReport: title);
+
+    private SinewResult Run(string code, string sourceName, string? asReport)
     {
         var captured = _options.Output is null ? new StringWriter() : null;
         if (captured is not null)
@@ -414,12 +425,16 @@ public sealed class SinewEngine : IDisposable
                 }
             }
 
-            var value = _interpreter.Execute(program);
+            Value value = asReport is { } title ? _interpreter.ExecuteAsReport(program, title) : _interpreter.Execute(program);
             return new SinewResult(value, captured?.ToString() ?? "", null, _pictures) { ShowedHelp = _interpreter.StoppedForHelp };
         }
         catch (SinewException ex)
         {
             return new SinewResult(null, captured?.ToString() ?? "", new SinewError(ex));
+        }
+        catch (ScriptExitException exit)
+        {
+            return new SinewResult(null, captured?.ToString() ?? "", null, _pictures) { ExitCode = exit.Code };
         }
     }
 

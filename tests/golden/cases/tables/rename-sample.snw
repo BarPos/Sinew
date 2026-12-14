@@ -1,0 +1,9 @@
+sales = read csv "../data/sales.csv"
+show sales | rename who = customer, value = amount | head 3
+
+# the same seed picks the same rows, in their order
+picked = sales | sample 4, seed: 7
+show picked
+print(len(sales | sample 0.25, seed: 1), len(sales | sample 1000))
+print(picked.id == (sales | sample 4, seed: 7).id)
+show schema(sales | rename day = date)

@@ -1,0 +1,13 @@
+pts = read csv "../data/sales.csv"
+
+# corr and linfit compare two columns; inside summarize they work per group
+show pts | summarize r = corr(id, amount), fit = linfit(id, amount)
+
+# zscore, outliers and bins give a value per row
+show pts | derive z = round(zscore(amount), 2), far = outliers(amount), band = bins(amount, width: 100) | head 6
+show pts | derive band = bins(amount, 4) | group by band | summarize n = count() | sort band as table
+
+# on lists
+xs = [1, 2, 3, 4, 100]
+print(zscore([1, 2, 3]), outliers(xs), outliers(xs, 100), bins(xs, 2))
+print(corr([1, 2, 3], [3, 2, 1]), linfit([1, 2, 3], [5, 7, 9]))

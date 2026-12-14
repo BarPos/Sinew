@@ -87,7 +87,7 @@ public sealed record OptionalType(SinewType Inner) : SinewType
 /// <summary>Turns a <see cref="TypeExpr"/> from the parser into a <see cref="SinewType"/>.</summary>
 public static class TypeResolver
 {
-    private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "list", "record", "function", "secret"];
+    private static readonly string[] SimpleNames = ["text", "bool", "date", "datetime", "duration", "list", "record", "function", "secret"];
     private static readonly string[] AllNames = ["any", "number", "decimal", "dec", "float", "int", "path", "column", .. SimpleNames];
 
     /// <summary>Resolves a type with no units in scope.</summary>

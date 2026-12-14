@@ -1,0 +1,17 @@
+# parsing helpers: missing when the text does not match
+print(parse_date("14.12.2026", "dd.MM.yyyy"), parse_date("2026-12-14"), parse_date("soon"))
+print(parse_datetime("14/12/2026 08:30", "dd/MM/yyyy HH:mm"))
+print(parse_number("1 234,56", "pl"), parse_number("1.234,56", "de"), parse_number("1,234.5"), parse_number("12,5"), parse_number("12,5", ","))
+print(extract("order #4411 paid", "#([0-9]+)"), extract("a=1, b=2", "(?<key>[a-z])=(?<value>[0-9])", "value"), extract("none", "[0-9]+"))
+
+# text
+print(matches("INV-2026-001", "^INV-[0-9]\{4\}-"), matches("x", "[0-9]"))
+print(pad(7, 3, "0"), pad("ab", 5), pad("ab", 5, ".", "right"), pad("ab", 6, "*", "both"), pad("long text", 3))
+print(format(1234.5, "#,##0.00"), format(0.256, "0.0%"), format(@2026-12-14, "dd.MM.yyyy"), format(90 min, "hh\\:mm"))
+
+# dates
+unit kg
+unit g = kg / 1000
+print(between(5, 1, 10), between(@2026-12-24, @2026-12-01, @2026-12-14), between(500 g, 0.1 kg, 1 kg))
+print(age(@1990-06-15, on: @2026-06-14), age(@1990-06-15, on: @2026-06-15), age(@2000-02-29))
+print(business_days(@2026-12-14, @2026-12-25), business_days(@2026-12-14, @2026-12-25, [@2026-12-24, @2026-12-25, @2026-12-26]), business_days(@2026-12-25, @2026-12-14))

@@ -1,0 +1,28 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 6 columns · from sales.csv
+    id  date        region_id  status   value  who
+number  date           number  text    number  text
+------  ----------  ---------  ------  ------  ----
+     1  2026-09-11          2  paid    592.82  Ben
+     2  2026-09-27          1  paid    532.85  Dev
+     3  2026-09-02          1  paid    387.99  Dev
+picked · 4 rows × 6 columns · from sales.csv
+    id  date        region_id  status    amount  customer
+number  date           number  text      number  text
+------  ----------  ---------  --------  ------  --------
+     5  2026-09-08          1  paid       63.64  Dev
+    10  2026-10-25          3  refunded  535.29  Hana
+    17  2026-11-19          4  paid      759.17  Eve
+    22  2026-11-24          2  paid      364.04  Hana
+6 24
+true
+6 rows × 3 columns
+column     type    nullable
+text       text    bool
+---------  ------  --------
+id         number  false
+day        date    false
+region_id  number  false
+status     text    false
+amount     number  false
+customer   text    false

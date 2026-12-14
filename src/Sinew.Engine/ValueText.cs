@@ -119,6 +119,9 @@ public static class ValueText
             case DateTimeValue dt:
                 sb.Append('@').Append(dt.Value.ToString(dt.Value.Second == 0 ? "yyyy-MM-dd'T'HH:mm" : "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
                 break;
+            case DurationValue duration:
+                sb.Append(Durations.Format(duration.Value));
+                break;
             case ListValue list:
                 sb.Append('[');
                 for (int i = 0; i < list.Items.Length; i++)

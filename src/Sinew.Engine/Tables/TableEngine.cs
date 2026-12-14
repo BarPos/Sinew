@@ -84,6 +84,7 @@ public sealed class TableEngine
                 UnpivotNode unpivot => Unpivot(Run(unpivot.Inputs[0]), unpivot),
                 DistinctNode distinct => Distinct(Run(distinct.Inputs[0]), distinct.Columns),
                 CompleteNode complete => Complete(Run(complete.Inputs[0]), complete),
+                RowMapNode map => map.Apply(Run(map.Inputs[0])),
                 _ => throw new InvalidOperationException($"unknown plan node {node.GetType().Name}"),
             };
             node.Result = result;

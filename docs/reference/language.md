@@ -23,6 +23,7 @@ The parts of Sinew that every program uses: values, names, operators, functions 
 | bool | `true`, `false` | |
 | date | `@2026-11-03` | |
 | datetime | `@2026-11-03T14:05` | |
+| duration | `90 min`, `3 h`, `2 days` | a span of time ([more](#durations)) |
 | list | `[1, 2, 3]` | items of any kind |
 | record | `{name: "Ada", age: 36}` | named fields |
 | missing | `missing` | a value that is not there, such as a blank cell ([more](checks.md#missing-values)) |
@@ -72,7 +73,7 @@ print(price, copies)
 | `dec(places)`, `dec(places, round: mode)` | a decimal rounded to `places`; modes are `nearest`, `even`, `up`, `down` and `zero` |
 | `int` | a whole number |
 | `float` | a binary float |
-| `text`, `bool`, `date`, `datetime` | the value of that kind |
+| `text`, `bool`, `date`, `datetime`, `duration` | the value of that kind |
 | `list`, `record`, `function`, `secret` | the value of that kind |
 | `path` | text that names a file, for [arguments](arguments.md) |
 | `column` | a column name, for parameters of [your own verbs](verbs.md#your-own-verbs) |
@@ -102,7 +103,7 @@ show sales | where amount > $amount | summarize orders = count()
 
 From loosest to tightest: `|`, `or`, `and`, `not`, comparisons and `in`, `+ - ±`, `* / %`, unary `-`, then member access, indexing and calls. `not` binds looser than comparisons, so `not a == b` means `not (a == b)`.
 
-Adding a number to a date adds days, and subtracting two dates gives the days between them.
+Adding a number to a date adds days, and subtracting two dates gives the days between them. Subtracting two datetimes gives a [duration](#durations).
 
 ## if
 
@@ -197,6 +198,24 @@ A value prints with its margin rounded to two significant digits and the value t
 In a table, `sum` and `mean` of a column with margins carry them too, and a [chart](charts.md) draws them as error bars. Other aggregates, such as `median`, need the central values: `median(x.value)`. Saved as [.xlsx](charts.md#saving), such a column becomes two: the value and its margin.
 
 Because the errors are taken as independent, `a - a` is `0 ± 0.57`, not exactly zero: compute with each measurement once where you can.
+
+## Durations
+
+A number followed by a unit of time is a duration: `ms`, `s` (or `sec`, `second`, `seconds`), `min` (`minute`, `minutes`), `h` (`hour`, `hours`), `d` (`day`, `days`) and `week` (`weeks`). Durations add to datetimes and dates, and the difference of two datetimes is one:
+
+```sinew
+took = 90 min
+print(took, took + 1 h, took * 2, 3 h > took)
+start = @2026-12-14T09:00
+print(start + took, @2026-12-14T17:30 - start, @2026-12-14 + 2 days)
+print(took / 1 h, took / 1 min)
+```
+
+Dividing by a unit of time gives a plain number: `took / 1 h` is `1.5` hours. Adding whole days to a date gives a date; adding hours gives a datetime. A duration prints in its largest parts, such as `1 h 30 min` or `2 d 4 h`.
+
+`sum`, `mean`, `median`, `min` and `max` work on durations, and a CSV column declared `duration` reads `1:30` (hours and minutes), `1:30:15`, `90 min` or `1 h 30 min`. `parse_duration(t)` reads the same forms from text.
+
+When a program declares a unit with the same name, such as `unit h`, the name means that unit in the program and `3 h` is a quantity, as before.
 
 ## The pipe
 

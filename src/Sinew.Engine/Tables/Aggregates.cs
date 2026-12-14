@@ -56,6 +56,11 @@ public static class Aggregates
             }
         }
 
+        if (values.Any(v => v is DurationValue))
+        {
+            return DurationAggregate(name, values, extra, rowCount, what);
+        }
+
         if (values.Any(v => v is UncertainValue))
         {
             return UncertainAggregate(name, values, what);
@@ -191,9 +196,30 @@ public static class Aggregates
                 return result;
             }
 
+            case "zscore":
+                return Stats.ZScore(values!, what);
+            case "outliers":
+                return Stats.Outliers(values!, extra, what);
+            case "bins":
+                return Stats.Bins(values!, extra, what);
             default:
                 throw new InvalidOperationException($"unknown window function {name}");
         }
+    }
+
+    /// <summary>sum, mean, median, quantile and stdev of durations: worked out on their length, given back as durations.</summary>
+    private static Value DurationAggregate(string name, Value[] values, IReadOnlyList<Value> extra, int rowCount, string what)
+    {
+        NoMissing(name, values, what);
+        var ticks = values.Select(v => v is DurationValue d
+            ? (Value)new NumberValue(d.Value.Ticks)
+            : throw SinewException.Runtime($"{what} mixes durations and {v.TypeName} values", null)).ToArray();
+        return Compute(name, ticks, extra, rowCount, what) switch
+        {
+            NumberValue n => new DurationValue(new TimeSpan((long)decimal.Round(n.Value))),
+            FloatValue f => new DurationValue(new TimeSpan((long)Math.Round(f.Value))),
+            var other => other,
+        };
     }
 
     /// <summary>For aggregates called outside table verbs, on a list or a table column.</summary>

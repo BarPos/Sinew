@@ -1,0 +1,15 @@
+# read parquet: snappy pages with dictionaries
+orders = read parquet "../data/orders.parquet"
+show orders
+print(sum(orders.amount, skip na), orders.price)
+
+# gzip, data page version 2 and delta encodings give the same table
+again = read parquet "../data/orders-v2.parquet"
+print(again.amount == orders.amount, again.at == orders.at, again.region)
+
+# read arrow: Arrow IPC files and streams; structs are records, lists lists
+tickets = read arrow "../data/tickets.arrow"
+show tickets
+show tickets | unnest owner, tags
+stream = read arrow "../data/tickets.arrows"
+print(stream.took)

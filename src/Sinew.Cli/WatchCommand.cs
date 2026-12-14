@@ -28,10 +28,10 @@ internal static class WatchCommand
             return 1;
         }
 
-        if (live.Result.ShowedHelp)
+        if (live.Result.ShowedHelp || live.Result.ExitCode is not null)
         {
             Console.Out.Write(live.Output);
-            return 0;
+            return live.Result.ExitCode ?? 0;
         }
 
         if (!live.HasSources)

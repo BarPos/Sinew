@@ -1,0 +1,26 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+pts · 1 row × 2 columns · from sales.csv
+                  r  fit
+              float  record
+-------------------  ----------------------------------------
+0.11496537508013313  {slope: 3.6875173913043478260869565217,…
+pts · 6 rows × 9 columns · from sales.csv
+    id  date        region_id  status  amount  customer      z  far      band
+number  date           number  text    number  text      float  bool   number
+------  ----------  ---------  ------  ------  --------  -----  -----  ------
+     1  2026-09-11          2  paid    592.82  Ben        0.39  false     500
+     2  2026-09-27          1  paid    532.85  Dev        0.12  false     500
+     3  2026-09-02          1  paid    387.99  Dev       -0.51  false     300
+     4  2026-09-03          4  paid    747.63  Ben        1.07  false     700
+     5  2026-09-08          1  paid     63.64  Dev       -1.94  false       0
+     6  2026-09-02          2  paid    388.84  Ben       -0.51  false     300
+pts · 4 rows × 2 columns · from sales.csv
+    band       n
+  number  number
+--------  ------
+ 54.5000       4
+235.9525       4
+417.4050       6
+598.8575      10
+[-1.0, 0.0, 1.0] [100] [] [1, 1, 1, 1, 50.5]
+-1.0 {slope: 2, intercept: 3, r2: 1}

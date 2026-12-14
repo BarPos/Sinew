@@ -16,6 +16,15 @@ public enum ColumnKind
     /// <summary>Numbers with an error margin, <c>12.0 ± 0.4</c>; the unit is the unit of the values.</summary>
     Uncertain,
 
+    /// <summary>Spans of time, <c>90 min</c>.</summary>
+    Duration,
+
+    /// <summary>Records, such as nested objects read from JSON; <c>unnest</c> turns their fields into columns.</summary>
+    Record,
+
+    /// <summary>Lists, such as arrays read from JSON; <c>unnest</c> gives each item a row of its own.</summary>
+    List,
+
     /// <summary>Not known until the plan runs, such as a column computed by a user function.</summary>
     Unknown,
 }
@@ -32,6 +41,9 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
     public static readonly ColumnType Bool = new(ColumnKind.Bool);
     public static readonly ColumnType Date = new(ColumnKind.Date);
     public static readonly ColumnType DateTime = new(ColumnKind.DateTime);
+    public static readonly ColumnType Duration = new(ColumnKind.Duration);
+    public static readonly ColumnType Record = new(ColumnKind.Record);
+    public static readonly ColumnType List = new(ColumnKind.List);
     public static readonly ColumnType Unknown = new(ColumnKind.Unknown);
 
     public string Name => Kind switch
@@ -45,6 +57,9 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
         ColumnKind.Bool => "bool",
         ColumnKind.Date => "date",
         ColumnKind.DateTime => "datetime",
+        ColumnKind.Duration => "duration",
+        ColumnKind.Record => "record",
+        ColumnKind.List => "list",
         ColumnKind.Period => Period.ToString().ToLowerInvariant(),
         ColumnKind.Uncertain => Unit is null ? "number ± error" : Unit.Name + " ± error",
         _ => "?",
@@ -60,6 +75,9 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
         BoolValue => Bool,
         DateValue => Date,
         DateTimeValue => DateTime,
+        DurationValue => Duration,
+        RecordValue => Record,
+        ListValue => List,
         PeriodValue p => new ColumnType(ColumnKind.Period, Period: p.Kind),
         _ => Unknown,
     };
@@ -77,6 +95,9 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
         SimpleType { TypeName: "bool" } => Bool,
         SimpleType { TypeName: "date" } => Date,
         SimpleType { TypeName: "datetime" } => DateTime,
+        SimpleType { TypeName: "duration" } => Duration,
+        SimpleType { TypeName: "record" } => Record,
+        SimpleType { TypeName: "list" } => List,
         _ => null,
     };
 
