@@ -5,6 +5,7 @@ Thanks for helping. Sinew is a small language for data analysis and for drawing 
 ## Before you start
 - For anything bigger than a typo, open an issue first so we can agree on the approach.
 - The language design lives in the reference docs at https://barpos.github.io/Sinew/. Changes to syntax or semantics need a discussion first.
+- `PLANNED.md` lists features that could be added, each with a number and a priority. When your PR builds one, cross out its row and add the PR number. Never delete a row.
 
 ## Setup
 1. Install the .NET 10 SDK, version 10.0.405 or later (set in `global.json`).
