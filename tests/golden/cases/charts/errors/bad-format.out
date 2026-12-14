@@ -3,4 +3,4 @@ error: Sinew cannot save .jpg files
  --> charts/errors/bad-format.snw:2:50
   |
 2 | chart(sales, x: id, y: amount) + points() | save "out/chart.jpg"
-  |                                                  ^^^^^^^^^^^^^^^ formats: .svg, .png, .html, .csv, .md
+  |                                                  ^^^^^^^^^^^^^^^ formats: .svg, .png, .html, .csv, .md, .xlsx

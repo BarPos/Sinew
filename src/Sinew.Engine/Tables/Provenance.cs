@@ -293,6 +293,9 @@ public static class Provenance
                 break;
             }
 
+            case CompleteNode complete when complete.Origins is { } origins:
+                Trace(engine, node.Inputs[0], wanted.Select(r => origins[r]).Where(r => r >= 0), found);
+                break;
             case UnpivotNode unpivot:
             {
                 int per = Math.Max(1, unpivot.Melted.Count());

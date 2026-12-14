@@ -56,6 +56,11 @@ public static class Aggregates
             }
         }
 
+        if (values.Any(v => v is UncertainValue))
+        {
+            return UncertainAggregate(name, values, what);
+        }
+
         var (decimals, floats, unit) = Numbers(name, values, what);
         if (floats is not null)
         {
@@ -194,6 +199,37 @@ public static class Aggregates
     /// <summary>For aggregates called outside table verbs, on a list or a table column.</summary>
     public static Value ComputeOnList(string name, ListValue list, IReadOnlyList<Value> extra)
         => Compute(name, [.. list.Items], extra, list.Items.Length, "the list");
+
+    /// <summary>sum and mean of values with error margins: the margins add in quadrature.</summary>
+    private static Value UncertainAggregate(string name, Value[] values, string what)
+    {
+        if (name is not ("sum" or "share" or "mean"))
+        {
+            throw SinewException.Runtime(
+                $"{name}() does not work on values with an error margin ({what})",
+                null,
+                $"use their central values: {name}(x.value), or sum and mean, which carry the margin");
+        }
+
+        NoMissing(name, values, what);
+        var centers = values.Select(v => v is UncertainValue u ? u.Center : v).ToArray();
+        var (decimals, _, unit) = Numbers(name, centers, what);
+        decimal squares = 0;
+        foreach (var v in values)
+        {
+            if (v is UncertainValue u)
+            {
+                decimal error = u.Center.Unit == unit || u.Center.Unit is null || unit is null ? u.Error : u.Center.Unit.ConvertTo(u.Error, unit);
+                squares += error * error;
+            }
+        }
+
+        decimal total = Sum(decimals);
+        decimal margin = Uncertainty.Hypot((decimal)Math.Sqrt((double)squares), 0);
+        return name == "mean"
+            ? new UncertainValue(new NumberValue(total / decimals.Length, unit), margin / decimals.Length)
+            : new UncertainValue(new NumberValue(total, unit), margin);
+    }
 
     private static void NoMissing(string name, Value[] values, string what)
     {

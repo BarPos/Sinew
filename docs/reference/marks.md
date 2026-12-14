@@ -98,6 +98,13 @@ show chart(totals, x: month, y: total) + errorbar(ymin: total * 0.9, ymax: total
 
 ![errorbar](../images/errorbar.svg)
 
+Values with an [error margin](language.md#error-margins) (`12.0 ± 0.4`) get error bars without `errorbar()`: `points`, `line` and single-series `bars` draw one from `value - error` to `value + error` at each point.
+
+```sinew
+measured = totals | derive total = total ± 150
+show chart(measured, x: month, y: total) + points()
+```
+
 ## heat
 
 `heat(x:, y:, fill:)` draws a grid of cells, one per row, coloured from light (least) to dark (most) by `fill`. Cells large enough for their value show it.

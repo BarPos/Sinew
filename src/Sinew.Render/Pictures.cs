@@ -16,7 +16,7 @@ namespace Sinew.Render;
 /// </summary>
 public sealed class Pictures : IPictures
 {
-    public static readonly string[] Formats = [".svg", ".png", ".html", ".csv", ".md"];
+    public static readonly string[] Formats = [".svg", ".png", ".html", ".csv", ".md", ".xlsx"];
 
     private readonly Interpreter _interpreter;
 
@@ -30,6 +30,9 @@ public sealed class Pictures : IPictures
 
     /// <summary>Use ANSI colours in terminal charts.</summary>
     public bool Color { get; init; }
+
+    /// <summary>How charts are drawn at the terminal: as text, or as kitty or Sixel images.</summary>
+    public GraphicsMode Graphics { get; set; } = GraphicsMode.Blocks;
 
     /// <summary>The Sinew version written in the footer of HTML reports, such as 2026.12.13.4.</summary>
     public string? Generator { get; init; }
@@ -55,6 +58,7 @@ public sealed class Pictures : IPictures
         TextRepresentation text => text.Text,
         TableRepresentation table => ShowRenderer.RenderTable(table.Table, label),
         SparklineRepresentation spark => Sparkline(spark, Width),
+        ChartRepresentation chart when Graphics != GraphicsMode.Blocks => TerminalGraphics.Draw(ChartLayout.Draw(chart.Chart), Graphics, Width).TrimEnd('\n'),
         ChartRepresentation chart => new TerminalChart(Width, Color).Render(chart.Chart),
         _ => "",
     };
@@ -95,6 +99,14 @@ public sealed class Pictures : IPictures
                 default:
                     throw SinewException.Runtime($"a report can be saved as .html or .md, not {extension}", pathSpan, "write: | save \"out/report.html\"");
             }
+        }
+
+        if (extension == ".xlsx")
+        {
+            var sheet = value as TableValue ?? throw SinewException.Runtime(
+                $"only tables can be saved as .xlsx, and this is a {value.TypeName}", span, "save a chart as .svg, .png or .html");
+            File.WriteAllBytes(fullPath, XlsxWriter.Write(sheet.Data, Path.GetFileNameWithoutExtension(fullPath)));
+            return $"saved {displayPath} ({Schema.Plural(sheet.Data.RowCount, "row")})";
         }
 
         if (extension is ".csv" or ".md")
@@ -204,7 +216,7 @@ public sealed class Pictures : IPictures
     {
         var sb = new StringBuilder();
         string Escape(string s) => s.Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
-        bool[] numeric = [.. data.Schema.Columns.Select(c => c.Type.Kind is ColumnKind.Number or ColumnKind.Float)];
+        bool[] numeric = [.. data.Schema.Columns.Select(c => c.Type.Kind is ColumnKind.Number or ColumnKind.Float or ColumnKind.Uncertain)];
         sb.Append("| ").Append(string.Join(" | ", data.Schema.Names.Select(Escape))).Append(" |\n");
         sb.Append("| ").Append(string.Join(" | ", numeric.Select(n => n ? "---:" : "---"))).Append(" |\n");
         for (int r = 0; r < data.RowCount; r++)
@@ -297,7 +309,7 @@ public sealed class Pictures : IPictures
                 sb.Append("<tr>");
                 for (int c = 0; c < data.Schema.Count; c++)
                 {
-                    bool numeric = data.Schema.Columns[c].Type.Kind is ColumnKind.Number or ColumnKind.Float;
+                    bool numeric = data.Schema.Columns[c].Type.Kind is ColumnKind.Number or ColumnKind.Float or ColumnKind.Uncertain;
                     sb.Append(numeric ? "<td class=\"n\">" : "<td>").Append(SvgWriter.Escape(Cell(data.Column(c)[r]))).Append("</td>");
                 }
 

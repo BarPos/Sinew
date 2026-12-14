@@ -1,0 +1,26 @@
+# case picks the first branch whose condition holds
+fn size(n) = case when n > 1000 do "big" when n > 100 do "mid" else "small" end
+print([5, 500, 5000] | map(size))
+
+# branches can span lines and hold several statements
+n = -3
+sign = case
+  when n > 0 do "positive"
+  when n == 0 do "zero"
+  else
+    m = -n
+    "negative ({m})"
+end
+print(sign)
+
+# without else and no match, the value is nothing
+print(case when n > 100 do "huge" end)
+
+# in a table verb, each row picks its branch; no match gives missing
+sales = read csv "data/sales.csv" as { amount: dec(2) }
+sales
+  | derive band = case when amount >= 500 do "500+" when amount >= 200 do "200–499" end
+  | group by band
+  | summarize orders = count()
+  | sort band
+  | show as table

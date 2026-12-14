@@ -205,7 +205,7 @@ public sealed class Plot
 
     public static ValueKind KindOf(Value value) => value switch
     {
-        NumberValue or FloatValue => ValueKind.Numeric,
+        NumberValue or FloatValue or UncertainValue => ValueKind.Numeric,
         DateValue or DateTimeValue or PeriodValue => ValueKind.Temporal,
         _ => ValueKind.Categorical,
     };
@@ -213,6 +213,7 @@ public sealed class Plot
     public static double ToDouble(Value value) => value switch
     {
         NumberValue n => (double)n.Value,
+        UncertainValue u => (double)u.Center.Value,
         FloatValue f => f.Value,
         DateValue d => d.Value.DayNumber,
         DateTimeValue dt => dt.Value.Ticks / (double)TimeSpan.TicksPerDay,
@@ -231,6 +232,7 @@ public sealed class Plot
     public static string Show(Value value) => value switch
     {
         NumberValue n => Format.Number(n.Value),
+        UncertainValue u when Uncertainty.Rounded(u) is var (center, error) => $"{Format.Number(center)} ± {Format.Number(error)}",
         FloatValue f => Format.Float(f.Value),
         _ => Key(value),
     };
@@ -365,7 +367,16 @@ public static class PlotBuilder
 
         foreach (var (layer, enc) in resolved)
         {
-            plot.Layers.Add(BuildLayer(plot, layer, enc, facets, missing, horizontal));
+            var built = BuildLayer(plot, layer, enc, facets, missing, horizontal);
+            plot.Layers.Add(built);
+
+            // values with an error margin get error bars, as if errorbar() had been added
+            bool fits = built.Mark is Mark.Points or Mark.Line || (built.Mark == Mark.Bars && !built.Horizontal && !built.HasSeries);
+            var uncertain = built.Data.Where(d => d.Y is UncertainValue).ToList();
+            if (fits && uncertain.Count > 0)
+            {
+                plot.Layers.Add(new PlotLayer(Mark.ErrorBar, uncertain) { Color = built.Color });
+            }
         }
 
         plot.MissingRows = missing.Count;
@@ -382,7 +393,8 @@ public static class PlotBuilder
             if (layer.Mark != Mark.Rule && enc.TryGetValue(channel, out var e) && !e.IsConstant)
             {
                 // a column in zl is titled "total (zl)"
-                return e.Rows?.OfType<NumberValue>().FirstOrDefault()?.Unit is { } unit ? $"{e.Title} ({unit.Name})" : e.Title;
+                var unit = e.Rows?.Select(v => v is UncertainValue u ? u.Center : v).OfType<NumberValue>().FirstOrDefault()?.Unit;
+                return unit is not null ? $"{e.Title} ({unit.Name})" : e.Title;
             }
         }
 
@@ -577,8 +589,8 @@ public static class PlotBuilder
                 Y = yv,
                 Xd = Position(plot.X, xv),
                 Yd = y is null ? 0 : Position(plot.Y, yv),
-                Low = Num(low),
-                High = Num(high),
+                Low = Num(low) ?? (yv is UncertainValue below ? (double)(below.Center.Value - below.Error) : null),
+                High = Num(high) ?? (yv is UncertainValue above ? (double)(above.Center.Value + above.Error) : null),
                 Series = series,
                 SeriesIndex = colorIsSeries ? Math.Min(plot.Series.IndexOf(series), plot.Theme.Series.Count) : -1,
                 Size = Num(size),

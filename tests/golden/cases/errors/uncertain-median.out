@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: median() does not work on values with an error margin (column 'm')
+ --> errors/uncertain-median.snw:2:54
+  |
+2 | show sales | derive m = amount ± 1 | summarize mid = median(m)
+  |                                                      ^^^^^^^^^ use their central values: median(x.value), or sum and mean, which carry the margin

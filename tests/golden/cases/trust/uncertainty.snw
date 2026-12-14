@@ -1,0 +1,24 @@
+unit kg
+unit g = kg / 1000
+
+# ± (or +/-) gives a value an error margin, which arithmetic carries along
+a = 12.0 ± 0.4
+b = 3.0 +/- 0.1
+print(a, b)
+print(a + b, a - b, a * b, a / b)
+print(a * 2, -a, a.value, a.error)
+
+# units: the margin takes the value's unit
+w = 2.5 kg ± 100 g
+print(w, w * 2, w + 300 g, 12 ± 0.4 kg)
+
+# printing rounds the margin to two digits and the value to match
+print(1234.5 ± 56.7, 0.5 ± 0.0996, 592.82 ± 5)
+
+# comparisons and sorting use the central value
+print(a > b, [a, b, 7 ± 1] | map(x => x.value))
+
+# in tables: sum and mean add the margins in quadrature
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+show sales | where id <= 3 | derive measured = amount ± 2 | select id, measured as table
+show sales | where id <= 4 | derive measured = amount ± 2 | summarize total = sum(measured), avg = mean(measured)

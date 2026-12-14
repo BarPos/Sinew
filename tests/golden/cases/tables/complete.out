@@ -1,0 +1,60 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+west · 2 rows × 3 columns · from sales.csv
+month      total  orders
+month     number  number
+-------  -------  ------
+2026-09  1087.40       3
+2026-11  1517.80       3
+west · 3 rows × 3 columns · from sales.csv
+month      total  orders
+month     number  number
+-------  -------  ------
+2026-09  1087.40       3
+2026-10     0.00       0
+2026-11  1517.80       3
+west · 5 rows × 3 columns · from sales.csv
+month      total   orders
+month     number  number?
+-------  -------  -------
+2026-08     0.00  missing
+2026-09  1087.40        3
+2026-10     0.00  missing
+2026-11  1517.80        3
+2026-12     0.00  missing
+sales · 7 rows × 2 columns · from sales.csv
+date        amount
+date        dec(2)
+----------  ------
+2026-09-02  388.84
+2026-09-04  105.74
+2026-09-11  592.82
+2026-10-01    0.00
+2026-11-03  373.45
+2026-11-24  364.04
+2026-11-29  780.31
+sales · 12 rows × 3 columns · from sales.csv
+region_id  month      total
+   number  month     number
+---------  -------  -------
+        1  2026-09   984.48
+        1  2026-10   456.84
+        1  2026-11  1359.47
+        2  2026-09  1087.40
+        2  2026-10     0.00
+        2  2026-11  1517.80
+        3  2026-09   738.19
+        3  2026-10  2341.90
+        3  2026-11     0.00
+        4  2026-09   747.63
+        4  2026-10  1296.66
+        4  2026-11  1577.68
+sales · 6 rows × 2 columns · from sales.csv
+    id  customer
+number  text?
+------  --------
+     1  Ben
+     2  Dev
+     3  missing
+     4  missing
+     5  Dev
+     6  Ben

@@ -94,17 +94,20 @@ public sealed class Parser
     // ----- Statements -----
 
     private List<Statement> ParseStatements(params TokenKind[] terminators)
+        => ParseStatements(() => terminators.Contains(Current.Kind));
+
+    private List<Statement> ParseStatements(Func<bool> atTerminator)
     {
         var statements = new List<Statement>();
         SkipNewlines();
-        while (!Check(TokenKind.EndOfFile) && !terminators.Contains(Current.Kind))
+        while (!Check(TokenKind.EndOfFile) && !atTerminator())
         {
             statements.Add(ParseStatement());
             if (Check(TokenKind.Newline))
             {
                 SkipNewlines();
             }
-            else if (!Check(TokenKind.EndOfFile) && !terminators.Contains(Current.Kind))
+            else if (!Check(TokenKind.EndOfFile) && !atTerminator())
             {
                 throw Unexpected("the end of the line", "put each statement on its own line");
             }
@@ -559,9 +562,23 @@ public sealed class Parser
 
     // ----- Expressions -----
 
+    /// <summary>The binding power of the expression being parsed, so a lambda's body stops where its context does.</summary>
+    private int _minPower;
+
     public Expr ParseExpression(int minPower = 0)
     {
-        var left = ParsePrefix();
+        int outer = _minPower;
+        _minPower = minPower;
+        Expr left;
+        try
+        {
+            left = ParsePrefix();
+        }
+        finally
+        {
+            _minPower = outer;
+        }
+
         while (true)
         {
             var token = Current;
@@ -714,6 +731,7 @@ public sealed class Parser
             TokenKind.In => (BinaryOp.In, ComparePower),
             TokenKind.Plus => (BinaryOp.Add, SumPower),
             TokenKind.Minus => (BinaryOp.Subtract, SumPower),
+            TokenKind.PlusMinus => (BinaryOp.PlusMinus, SumPower),
             TokenKind.Star => (BinaryOp.Multiply, ProductPower),
             TokenKind.Slash => (BinaryOp.Divide, ProductPower),
             TokenKind.Percent => (BinaryOp.Modulo, ProductPower),
@@ -778,6 +796,12 @@ public sealed class Parser
                 return new CallExpr(token.Span.To(close), new NameExpr(token.Span, "ask"), arguments);
             }
 
+            case TokenKind.Identifier when Peek(1).Kind == TokenKind.Arrow:
+                return ParseLambda();
+            case TokenKind.LParen when LambdaAhead():
+                return ParseLambda();
+            case TokenKind.Identifier when token.Text == "case" && IsWhen(NextAfterNewlines(1)):
+                return ParseCase();
             case TokenKind.Identifier:
                 Advance();
                 return new NameExpr(token.Span, Name(token));
@@ -870,7 +894,7 @@ public sealed class Parser
     private static readonly HashSet<string> JoinKinds = ["left", "anti", "inner"];
 
     /// <summary>Words that may follow a number without being its unit: top 3 by x, top: int = 3 ask "…", x desc.</summary>
-    private static readonly HashSet<string> FollowWords = ["ask", "desc", "asc", "on", "values", "with", "join", "using", "within"];
+    private static readonly HashSet<string> FollowWords = ["ask", "desc", "asc", "on", "values", "with", "join", "using", "within", "fill", "from", "to"];
 
     private Expr ParsePipeCall(Expr input)
     {
@@ -1001,6 +1025,11 @@ public sealed class Parser
         }
 
         var after = i + 1 < _tokens.Count ? _tokens[i + 1].Kind : TokenKind.EndOfFile;
+        if (after == TokenKind.Arrow)
+        {
+            return true; // map (a) => a * 2
+        }
+
         return after != TokenKind.Pipe && (TryGetInfix(after, out _, out _) || after is TokenKind.Is or TokenKind.Dot or TokenKind.LBracket);
     }
 
@@ -1012,6 +1041,7 @@ public sealed class Parser
             TokenKind.By when !(first && verb == "group by") => "by",
             TokenKind.Expect => "expect",
             TokenKind.Identifier when !first && Current.Text is "on" or "values" or "using" => Current.Text,
+            TokenKind.Identifier when !first && verb == "complete" && Current.Text is "fill" or "from" or "to" => Current.Text,
             _ => null,
         };
         if (word is null)
@@ -1040,15 +1070,21 @@ public sealed class Parser
             throw Unexpected($"a value after '{word}'");
         }
 
-        ParseLooseArgumentList(word, arguments, ref end);
+        // complete month fill total = 0: the values new rows get, as name = value
+        ParseLooseArgumentList(word == "fill" ? null : word, arguments, ref end, assignOnly: word == "fill");
         return true;
     }
 
-    private void ParseLooseArgumentList(string? clause, List<Argument> arguments, ref TextSpan end)
+    private void ParseLooseArgumentList(string? clause, List<Argument> arguments, ref TextSpan end, bool assignOnly = false)
     {
         do
         {
             var argument = ParseArgument(PipePower + 1);
+            if (assignOnly && argument.Kind != ArgumentKind.Assign)
+            {
+                throw SinewException.Syntax("fill takes a column and its value", argument.Span, "write: fill total = 0");
+            }
+
             if (clause is not null)
             {
                 if (argument.Kind == ArgumentKind.Assign)
@@ -1319,6 +1355,115 @@ public sealed class Parser
 
         var close = Expect(TokenKind.RBrace, "'}' or ','");
         return new RecordExpr(open.Span.To(close.Span), fields);
+    }
+
+    /// <summary>True at <c>(a, b) =></c>: parentheses holding only names, followed by an arrow.</summary>
+    private bool LambdaAhead()
+    {
+        int i = _pos + 1;
+        if (_tokens[i].Kind == TokenKind.Identifier)
+        {
+            i++;
+            while (_tokens[i].Kind == TokenKind.Comma && _tokens[i + 1].Kind == TokenKind.Identifier)
+            {
+                i += 2;
+            }
+        }
+
+        return _tokens[i].Kind == TokenKind.RParen && i + 1 < _tokens.Count && _tokens[i + 1].Kind == TokenKind.Arrow;
+    }
+
+    /// <summary><c>x => x * 2</c> or <c>(a, b) => a + b</c>: a function without a name.</summary>
+    private LambdaExpr ParseLambda()
+    {
+        var start = Current;
+        var parameters = new List<Parameter>();
+        if (Match(TokenKind.LParen))
+        {
+            while (!Check(TokenKind.RParen))
+            {
+                var name = Expect(TokenKind.Identifier, "a parameter name");
+                if (parameters.Any(p => p.Name == Name(name)))
+                {
+                    throw SinewException.Syntax($"parameter '{Name(name)}' appears twice", name.Span);
+                }
+
+                parameters.Add(new Parameter(name.Span, Name(name), null, null));
+                if (!Match(TokenKind.Comma))
+                {
+                    break;
+                }
+            }
+
+            Expect(TokenKind.RParen, "')'");
+        }
+        else
+        {
+            var name = Advance();
+            parameters.Add(new Parameter(name.Span, Name(name), null, null));
+        }
+
+        Expect(TokenKind.Arrow, "'=>'");
+        var body = ParseExpression(_minPower);
+        return new LambdaExpr(start.Span.To(body.Span), parameters, body);
+    }
+
+    private static bool IsWhen(Token token) => token.Kind == TokenKind.Identifier && token.Text == "when";
+
+    /// <summary>The token <paramref name="offset"/> places ahead, skipping line breaks.</summary>
+    private Token NextAfterNewlines(int offset)
+    {
+        int i = _pos + offset;
+        while (i < _tokens.Count - 1 && _tokens[i].Kind == TokenKind.Newline)
+        {
+            i++;
+        }
+
+        return _tokens[Math.Min(i, _tokens.Count - 1)];
+    }
+
+    /// <summary>
+    /// <c>case when a > 1 do "big" when a > 0 do "small" else "none" end</c>: the first branch whose condition
+    /// holds. It is built as a chain of ifs, marked so errors name 'when'.
+    /// </summary>
+    private IfExpr ParseCase()
+    {
+        var caseToken = Advance();
+        SkipNewlines();
+        var branches = new List<(Token When, Expr Condition, BlockExpr Body)>();
+        bool AtBranchEnd() => IsWhen(Current) || Check(TokenKind.Else) || Check(TokenKind.End);
+        while (IsWhen(Current))
+        {
+            var whenToken = Advance();
+            var condition = ParseExpression();
+            var doToken = Expect(TokenKind.Do, "'do' after the condition", "write: case when x > 0 do \"positive\" else \"other\" end");
+            var statements = ParseStatements(AtBranchEnd);
+            if (statements.Count == 0)
+            {
+                throw Unexpected("a value after 'do'");
+            }
+
+            branches.Add((whenToken, condition, new BlockExpr(doToken.Span.To(statements[^1].Span), statements)));
+        }
+
+        BlockExpr? elseBlock = null;
+        if (Check(TokenKind.Else))
+        {
+            var elseToken = Advance();
+            var statements = ParseStatements(TokenKind.End);
+            elseBlock = new BlockExpr(elseToken.Span.To(statements.Count > 0 ? statements[^1].Span : elseToken.Span), statements);
+        }
+
+        var endToken = ExpectEnd(caseToken, "case", "'when', 'else' or 'end'");
+        Expr? next = elseBlock;
+        for (int i = branches.Count - 1; i >= 0; i--)
+        {
+            var (when, condition, body) = branches[i];
+            var start = i == 0 ? caseToken.Span : when.Span;
+            next = new IfExpr(start.To(endToken.Span), condition, body, next) { Keyword = "when" };
+        }
+
+        return (IfExpr)next!;
     }
 
     private IfExpr ParseIf()

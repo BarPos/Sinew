@@ -51,6 +51,8 @@ receipts = read csv "data/receipts.csv" with { sep: ";", decimal: ",", header: t
 | `header` | `true` or `false` |
 | `encoding` | an encoding name, such as `"utf-8"` or `"windows-1250"` |
 
+A file whose numbers could be read either way, such as `1,500`, is read with a decimal point. When a project's files use a decimal comma, say so once in `sinew.toml` instead of in every `read`: `[settings] decimal = ","`, or a `locale` that writes numbers that way, such as `locale = "pl-PL"` ([settings](projects.md#settings)). A `decimal` option in `with { … }` still wins for its file.
+
 `as { … }` declares the types of some columns; the rest are inferred. A declared type is checked on every row, and the first cell that does not fit stops the run with its line and column. Declare units and rounding here too:
 
 ```sinew

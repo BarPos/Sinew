@@ -180,7 +180,7 @@ public static class Watching
         {
             case ".csv" or ".tsv" or ".txt":
             {
-                var source = CsvSource.FromFile(file, Path.GetFileName(file), new CsvOptions(), [], span, interpreter.Tables.Notes);
+                var source = CsvSource.FromFile(file, Path.GetFileName(file), new CsvOptions(DecimalComma: interpreter.CsvDecimalComma), [], span, interpreter.Tables.Notes);
                 source.ReadAt = interpreter.Clock();
                 _ = source.Schema;
                 return new TableValue(new ScanNode(span, source), interpreter.Tables);

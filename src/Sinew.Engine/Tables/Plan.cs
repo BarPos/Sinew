@@ -413,6 +413,50 @@ public sealed class DistinctNode(TextSpan span, PlanNode input, IReadOnlyList<st
 }
 
 /// <summary>
+/// complete: adds a row for every step of the key column's range that has no row, per group when
+/// <see cref="GroupKeys"/> are set. <see cref="Period"/> steps a date column by calendar periods
+/// (<c>complete month(date)</c>); without it the column's own type decides the step.
+/// </summary>
+public sealed class CompleteNode(
+    TextSpan span,
+    PlanNode input,
+    string column,
+    PeriodKind? period,
+    ImmutableArray<string> groupKeys,
+    IReadOnlyList<KeyValuePair<string, Value>> fills,
+    Value? from,
+    Value? to) : PlanNode(span, [input])
+{
+    public string Column { get; } = column;
+
+    public PeriodKind? Period { get; } = period;
+
+    public ImmutableArray<string> GroupKeys { get; } = groupKeys;
+
+    /// <summary>The values new rows get in these columns; other columns are missing there.</summary>
+    public IReadOnlyList<KeyValuePair<string, Value>> Fills { get; } = fills;
+
+    public Value? From { get; } = from;
+
+    public Value? To { get; } = to;
+
+    /// <summary>After a run: for each output row, the input row it came from, or -1 for an added row.</summary>
+    public int[]? Origins { get; set; }
+
+    protected override Schema ComputeSchema()
+    {
+        var input = Inputs[0].Schema;
+        var kept = new HashSet<string>(GroupKeys.Append(Column).Concat(Fills.Select(f => f.Key)), StringComparer.Ordinal);
+        return new Schema(input.Columns.Select(c => kept.Contains(c.Name) ? c : c with { Nullable = true }));
+    }
+
+    public override PlanNode WithInputs(IReadOnlyList<PlanNode> inputs)
+        => new CompleteNode(Span, inputs[0], Column, Period, GroupKeys, Fills, From, To);
+
+    public override IReadOnlyList<HashSet<string>?> Requirements(HashSet<string>? required) => [null];
+}
+
+/// <summary>
 /// Rewrites a plan before it runs: filters directly over a reader move into the reader, and each
 /// reader converts only the columns the rest of the plan uses.
 /// </summary>

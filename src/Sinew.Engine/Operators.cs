@@ -24,6 +24,16 @@ public static class Operators
 
         try
         {
+            if (expr.Op == BinaryOp.PlusMinus)
+            {
+                return Uncertainty.Make(expr, a, b);
+            }
+
+            if ((a is UncertainValue || b is UncertainValue) && expr.Op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply or BinaryOp.Divide or BinaryOp.Modulo)
+            {
+                return Uncertainty.Arithmetic(expr, a, b);
+            }
+
             return expr.Op switch
             {
                 BinaryOp.Add => Add(expr, a, b),
@@ -259,6 +269,7 @@ public static class Operators
     public static bool ValuesEqual(Value a, Value b) => (a, b) switch
     {
         (NumberValue x, NumberValue y) => x.Value == y.Value && x.Unit == y.Unit,
+        (UncertainValue x, UncertainValue y) => ValuesEqual(x.Center, y.Center) && x.Error == y.Error,
         (FloatValue x, FloatValue y) => x.Value.Equals(y.Value),
         (TextValue x, TextValue y) => string.Equals(x.Value, y.Value, StringComparison.Ordinal),
         (BoolValue x, BoolValue y) => x.Value == y.Value,
@@ -294,6 +305,8 @@ public static class Operators
 
     private static int Compare(BinaryExpr expr, Value a, Value b) => (a, b) switch
     {
+        (UncertainValue x, _) => Compare(expr, x.Center, b is UncertainValue y0 ? y0.Center : b),
+        (_, UncertainValue y) => Compare(expr, a, y.Center),
         (MixedMoneyValue m, _) => throw MixedComparison(expr, m.Amounts[0].Unit!),
         (_, MixedMoneyValue m) => throw MixedComparison(expr, m.Amounts[0].Unit!),
         (NumberValue x, NumberValue y) when x.Unit == y.Unit => x.Value.CompareTo(y.Value),

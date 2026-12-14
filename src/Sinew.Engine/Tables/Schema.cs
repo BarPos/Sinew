@@ -13,6 +13,9 @@ public enum ColumnKind
     DateTime,
     Period,
 
+    /// <summary>Numbers with an error margin, <c>12.0 ± 0.4</c>; the unit is the unit of the values.</summary>
+    Uncertain,
+
     /// <summary>Not known until the plan runs, such as a column computed by a user function.</summary>
     Unknown,
 }
@@ -43,6 +46,7 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
         ColumnKind.Date => "date",
         ColumnKind.DateTime => "datetime",
         ColumnKind.Period => Period.ToString().ToLowerInvariant(),
+        ColumnKind.Uncertain => Unit is null ? "number ± error" : Unit.Name + " ± error",
         _ => "?",
     };
 
@@ -50,6 +54,7 @@ public sealed record ColumnType(ColumnKind Kind, DecimalType? Decimal = null, Pe
     {
         NumberValue { Unit: null } => Number,
         NumberValue n => new ColumnType(ColumnKind.Number, Unit: n.Unit),
+        UncertainValue u => new ColumnType(ColumnKind.Uncertain, Unit: u.Center.Unit),
         FloatValue => Float,
         TextValue => Text,
         BoolValue => Bool,

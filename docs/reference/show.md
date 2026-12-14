@@ -70,3 +70,15 @@ show sales | group by status | summarize total = sum(amount), orders = count() a
 ## Width and colour
 
 In a terminal, charts use its full width; when output is redirected they are 80 characters wide. Colour is used only at a terminal, and never when `NO_COLOR` is set or `TERM` is `dumb`. Programs that embed Sinew set `TerminalWidth` and `TerminalColor` in `SinewOptions`.
+
+## Pictures in the terminal
+
+Terminals that show images get charts as pictures, drawn like the PNG that `save` writes, instead of text. Sinew speaks two image protocols:
+
+| Mode | Terminals |
+| --- | --- |
+| `kitty` | kitty, WezTerm, Ghostty |
+| `sixel` | foot, iTerm2, mlterm, Konsole, xterm started with `-ti vt340`, Windows Terminal 1.22 and later |
+| `blocks` | every terminal: braille dots and block characters |
+
+By default Sinew picks the mode from the terminal's environment variables (`TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID` …) and uses text for any terminal it does not know, inside `tmux` and `screen`, and whenever the output is redirected. To choose, set `[settings] graphics` in `sinew.toml` or the `SINEW_GRAPHICS` environment variable, which wins: `auto`, `blocks`, `kitty` or `sixel`. Tables, sparklines and the text of reports stay text. Programs that embed Sinew set `TerminalGraphics` in `SinewOptions`.

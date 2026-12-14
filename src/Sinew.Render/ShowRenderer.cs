@@ -73,7 +73,7 @@ public static class ShowRenderer
             var info = schema.Columns[c];
             var column = data.Column(c);
             cells[c] = [.. rows.Select(r => Cell(column[r]))];
-            rightAlign[c] = info.Type.Kind is ColumnKind.Number or ColumnKind.Float;
+            rightAlign[c] = info.Type.Kind is ColumnKind.Number or ColumnKind.Float or ColumnKind.Uncertain;
             widths[c] = new[] { info.Name.Length, info.TypeLabel.Length }.Concat(cells[c].Select(s => s.Length)).Max();
         }
 

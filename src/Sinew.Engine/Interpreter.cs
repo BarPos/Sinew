@@ -79,6 +79,12 @@ public sealed class Interpreter
     /// <summary>The base currency from <c>[currency] base</c> in sinew.toml: its rate is 1.</summary>
     public string? CurrencyBase { get; set; }
 
+    /// <summary>
+    /// The decimal separator of CSV files when <c>with { decimal: … }</c> does not say: true for a comma, false
+    /// for a point, null to detect it per file. From <c>[settings] decimal</c> or <c>locale</c> in sinew.toml.
+    /// </summary>
+    public bool? CsvDecimalComma { get; set; }
+
     /// <summary>The exchange-rate file from <c>[currency] rates</c> in sinew.toml, used by <c>to zl</c> without <c>using</c>.</summary>
     public string? CurrencyRatesFile { get; set; }
 
@@ -539,6 +545,8 @@ public sealed class Interpreter
                 return EvaluatePipe(pipe, env);
             case IfExpr ifExpr:
                 return EvaluateIf(ifExpr, env);
+            case LambdaExpr lambda:
+                return new UserFunction(lambda.Declaration, env, [.. lambda.Parameters.Select(_ => (SinewType?)null)]);
             case BlockExpr block:
                 return ExecuteStatements(block.Statements, new Environment(env));
             case ReportExpr report:
@@ -644,6 +652,7 @@ public sealed class Interpreter
 
         var declared = read.Types.Select(t => new DeclaredColumn(t.Name, ResolveType(t.Type), t.Span)).ToList();
         var options = CsvOptionsFrom(read.Options is null ? null : Evaluate(read.Options, env), read.Options?.Span ?? read.Span);
+        options = options with { DecimalComma = options.DecimalComma ?? CsvDecimalComma };
         CsvSource source;
         if (read.Source is null)
         {
@@ -956,6 +965,7 @@ public sealed class Interpreter
         return (unary.Op, operand) switch
         {
             (UnaryOp.Negate, NumberValue n) => n.With(-n.Value),
+            (UnaryOp.Negate, UncertainValue u) => Uncertainty.Negate(u),
             (UnaryOp.Negate, FloatValue f) => new FloatValue(-f.Value),
             (UnaryOp.Not, BoolValue b) => BoolValue.Of(!b.Value),
             (UnaryOp.Negate, _) => throw SinewException.Runtime($"cannot negate a {operand.TypeName}", unary.Operand.Span),
@@ -1023,6 +1033,16 @@ public sealed class Interpreter
                 member.NameSpan,
                 Suggestions.DidYouMean(member.Name, record.Fields.Select(f => f.Key)) ??
                 "fields: " + string.Join(", ", record.Fields.Select(f => f.Key)));
+        }
+
+        if (target is UncertainValue uncertain)
+        {
+            return member.Name switch
+            {
+                "value" => uncertain.Center,
+                "error" => uncertain.ErrorValue,
+                _ => throw SinewException.Runtime($"a value with an error margin has no field '{member.Name}'", member.NameSpan, "fields: value, error"),
+            };
         }
 
         throw SinewException.Runtime($"a {target.TypeName} has no field '{member.Name}'", member.NameSpan);
@@ -1201,7 +1221,7 @@ public sealed class Interpreter
         var condition = Evaluate(ifExpr.Condition, env);
         if (condition is not BoolValue b)
         {
-            throw SinewException.Runtime($"'if' needs a bool condition, got a {condition.TypeName}", ifExpr.Condition.Span);
+            throw SinewException.Runtime($"'{ifExpr.Keyword}' needs a bool condition, got a {condition.TypeName}", ifExpr.Condition.Span);
         }
 
         if (b.Value)

@@ -154,6 +154,7 @@ public static class Verbs
         Verb("distinct", "distinct customer_id", Distinct);
         Verb("window", "window rank = rank(total desc)", Window);
         Verb("fill", "fill amount = 0 zl, region = \"unknown\"", Fill);
+        Verb("complete", "complete month(date) fill total = 0", Complete);
         Verb("head", "head 5", ctx => HeadTail(ctx, head: true));
         Verb("tail", "tail 5", ctx => HeadTail(ctx, head: false));
 
@@ -636,6 +637,63 @@ public static class Verbs
         var node = new UnpivotNode(call.Span, call.Plan, ids, byName, valuesName);
         _ = node.Schema;
         return call.Result(node);
+    }
+
+    /// <summary>
+    /// <c>t | complete month fill total = 0</c>: a row for every missing step between the first and last key
+    /// (or <c>from … to …</c>), so gaps show up in charts and lag(). After group by, each group is completed.
+    /// </summary>
+    private static Value Complete(VerbCall call)
+    {
+        call.Allow(positional: true, assign: true, "from", "to");
+        var keys = call.Positional();
+        if (keys.Count != 1)
+        {
+            throw call.Error(keys.Count == 0 ? "complete needs the column to step through" : "complete steps through one column", keys.Count > 1 ? keys[1].Span : null);
+        }
+
+        var binder = call.Binder();
+        var key = keys[0].Value;
+        PeriodKind? period = null;
+        string column;
+        if (key is CallExpr { Callee: NameExpr callee, Arguments: [{ IsPositional: true } inner] } &&
+            Enum.GetValues<PeriodKind>().Where(k => k.ToString().ToLowerInvariant() == callee.Name).ToList() is [var kind] &&
+            binder.ColumnOf(callee) is null)
+        {
+            period = kind;
+            column = binder.RequireColumn(inner.Value);
+        }
+        else
+        {
+            column = binder.RequireColumn(key, "a column name, or a period of one such as month(date)");
+        }
+
+        var groupKeys = call.Input.IsGrouped ? call.Input.GroupKeys : [];
+        if (groupKeys.Contains(column))
+        {
+            throw call.Error($"'{column}' is a group key; complete the column inside each group instead", keys[0].Span);
+        }
+
+        var fills = new List<KeyValuePair<string, Value>>();
+        foreach (var argument in call.Arguments.Where(a => a.Kind == ArgumentKind.Assign))
+        {
+            string name = binder.RequireColumn(new NameExpr(argument.Span with { Length = argument.Name!.Length }, argument.Name!));
+            if (name == column || groupKeys.Contains(name))
+            {
+                throw call.Error($"'{name}' is filled by complete itself", argument.Span);
+            }
+
+            fills.Add(new(name, call.Constant(argument.Value)));
+        }
+
+        Value? Bound(string word) => call.Named(word) switch
+        {
+            [] => null,
+            [var one] => call.Constant(one.Value),
+            [_, var second, ..] => throw call.Error($"'{word}' is given twice", second.Span),
+        };
+
+        return call.Result(new CompleteNode(call.Span, call.Plan, column, period, groupKeys, fills, Bound("from"), Bound("to")));
     }
 
     private static Value Distinct(VerbCall call)

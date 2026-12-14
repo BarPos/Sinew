@@ -306,7 +306,7 @@ public sealed class Rates
             throw SinewException.Runtime($"the exchange-rate file from sinew.toml was not found: {file}", span);
         }
 
-        var source = CsvSource.FromFile(file, Path.GetFileName(file), new CsvOptions(), [], span, interpreter.Tables.Notes);
+        var source = CsvSource.FromFile(file, Path.GetFileName(file), new CsvOptions(DecimalComma: interpreter.CsvDecimalComma), [], span, interpreter.Tables.Notes);
         var table = new TableValue(new ScanNode(span, source), interpreter.Tables);
         return new Rates(interpreter, table, span, Path.GetFileName(file));
     }

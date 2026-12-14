@@ -21,6 +21,7 @@ public static class ValueOrder
         return (a, b) switch
         {
             (NumberValue x, NumberValue y) => x.Value.CompareTo(y.Value),
+            (UncertainValue x, UncertainValue y) => x.Center.Value.CompareTo(y.Center.Value),
             (FloatValue x, FloatValue y) => x.Value.CompareTo(y.Value),
             (TextValue x, TextValue y) => string.CompareOrdinal(x.Value, y.Value),
             (BoolValue x, BoolValue y) => x.Value.CompareTo(y.Value),
@@ -31,7 +32,7 @@ public static class ValueOrder
         };
     }
 
-    public static bool IsOrderable(Value value) => value is NumberValue or FloatValue or TextValue or BoolValue or
+    public static bool IsOrderable(Value value) => value is NumberValue or UncertainValue or FloatValue or TextValue or BoolValue or
         DateValue or DateTimeValue or PeriodValue or MissingValue;
 }
 

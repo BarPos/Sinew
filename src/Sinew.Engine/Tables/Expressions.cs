@@ -41,7 +41,7 @@ public sealed record BList(TextSpan Span, IReadOnlyList<BExpr> Items) : BExpr(Sp
 
 public sealed record BRecord(TextSpan Span, IReadOnlyList<KeyValuePair<string, BExpr>> Fields) : BExpr(Span);
 
-public sealed record BIf(TextSpan Span, BExpr Condition, BExpr Then, BExpr? Else) : BExpr(Span);
+public sealed record BIf(TextSpan Span, BExpr Condition, BExpr Then, BExpr? Else, string Keyword = "if") : BExpr(Span);
 
 public sealed record BMember(TextSpan Span, MemberExpr Syntax, BExpr Target) : BExpr(Span);
 
@@ -169,7 +169,10 @@ public sealed class Binder
             case IndexExpr index:
                 return new BIndex(index.Span, index, Bind(index.Target), Bind(index.Index));
             case IfExpr ifExpr:
-                return new BIf(ifExpr.Span, Bind(ifExpr.Condition), Bind(ifExpr.Then), ifExpr.Else is null ? null : Bind(ifExpr.Else));
+                return new BIf(ifExpr.Span, Bind(ifExpr.Condition), Bind(ifExpr.Then), ifExpr.Else is null ? null : Bind(ifExpr.Else), ifExpr.Keyword);
+            case LambdaExpr lambda:
+                // a lambda inside a verb sees variables, not columns: map(tags, t => upper(t))
+                return new BConst(lambda.Span, _interpreter.Evaluate(lambda, _env));
             case BlockExpr block when block.Statements is [ExpressionStatement only]:
                 return Bind(only.Expr);
             case CallExpr call:
@@ -628,7 +631,7 @@ public static class Evaluator
                 var condition = Evaluate(interpreter, ifExpr.Condition, frame, row);
                 if (condition is not BoolValue and not MissingValue)
                 {
-                    throw SinewException.Runtime($"'if' needs a bool condition, got a {condition.TypeName}", ifExpr.Condition.Span);
+                    throw SinewException.Runtime($"'{ifExpr.Keyword}' needs a bool condition, got a {condition.TypeName}", ifExpr.Condition.Span);
                 }
 
                 if (condition is BoolValue { Value: true })

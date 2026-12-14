@@ -1,0 +1,5 @@
+error: 'when' needs a bool condition, got a number
+ --> errors/case-not-bool.snw:2:17
+  |
+2 | print(case when n do "yes" else "no" end)
+  |                 ^

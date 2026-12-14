@@ -11,7 +11,7 @@ public sealed class Settings
     /// <summary>The keys each table may hold, for warnings about misspelt ones.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> KnownKeys = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
-        ["settings"] = ["locale", "timezone"],
+        ["settings"] = ["locale", "timezone", "decimal", "graphics"],
         ["numbers"] = ["round"],
         ["currency"] = ["base", "rates"],
         ["rules"] = ["strict", "repl_partial", "require_expect"],
@@ -21,6 +21,57 @@ public sealed class Settings
     public string Locale { get; private set; } = "en-US";
 
     public string Timezone { get; private set; } = "local";
+
+    /// <summary><c>[settings] graphics</c>: how show draws charts at a terminal (auto, blocks, kitty or sixel). Null when not written.</summary>
+    public string? Graphics { get; private set; }
+
+    /// <summary><c>[settings] decimal</c>: ",", "." or "auto" (detect per file). Null when not written.</summary>
+    public string? Decimal { get; private set; }
+
+    /// <summary>
+    /// The decimal separator of CSV files: true for a comma, false for a point, null to detect it per file.
+    /// <c>decimal</c> decides; without it, a <c>locale</c> written in sinew.toml does.
+    /// </summary>
+    public bool? DecimalComma => Decimal switch
+    {
+        "," => true,
+        "." => false,
+        "auto" => null,
+        _ => Sources.ContainsKey("settings.locale") ? LocaleUsesDecimalComma(Locale) : null,
+    };
+
+    /// <summary>Languages whose numbers are written with a decimal comma, such as 12,5.</summary>
+    private static readonly HashSet<string> CommaLanguages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "az", "be", "bg", "bs", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fi", "fo", "fr", "gl", "hr", "hu", "hy",
+        "id", "is", "it", "ka", "kk", "ky", "lt", "lv", "mk", "nb", "nl", "nn", "no", "pl", "pt", "ro", "ru", "sk", "sl",
+        "sq", "sr", "sv", "tr", "uk", "uz", "vi",
+    };
+
+    /// <summary>Places that write a decimal point although their language usually uses a comma.</summary>
+    private static readonly HashSet<string> PointRegions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "de-CH", "de-LI", "it-CH", "es-MX", "es-US", "es-PR", "es-DO", "es-GT", "es-HN", "es-NI", "es-PA", "es-SV",
+    };
+
+    /// <summary>True when numbers in <paramref name="locale"/> (such as "pl-PL") use a decimal comma.</summary>
+    public static bool LocaleUsesDecimalComma(string locale)
+    {
+        string normalized = locale.Replace('_', '-');
+        int dot = normalized.IndexOf('.', StringComparison.Ordinal);
+        if (dot >= 0)
+        {
+            normalized = normalized[..dot]; // pl_PL.UTF-8
+        }
+
+        if (PointRegions.Contains(normalized))
+        {
+            return false;
+        }
+
+        string language = normalized.Split('-')[0];
+        return CommaLanguages.Contains(language);
+    }
 
     /// <summary>The rounding mode dec(n) uses when no round: is written.</summary>
     public string Round { get; private set; } = "nearest";
@@ -125,6 +176,24 @@ public sealed class Settings
                 break;
             case "settings.timezone":
                 Timezone = Text();
+                break;
+            case "settings.graphics":
+                string graphics = Text();
+                if (graphics is not ("auto" or "blocks" or "kitty" or "sixel"))
+                {
+                    throw new FormatException($"{where} = \"{graphics}\" is not a graphics mode; use \"auto\", \"blocks\", \"kitty\" or \"sixel\"");
+                }
+
+                Graphics = graphics;
+                break;
+            case "settings.decimal":
+                string separator = Text();
+                if (separator is not ("," or "." or "auto"))
+                {
+                    throw new FormatException($"{where} = \"{separator}\" is not a decimal separator; use \",\", \".\" or \"auto\"");
+                }
+
+                Decimal = separator;
                 break;
             case "numbers.round":
                 string mode = Text();

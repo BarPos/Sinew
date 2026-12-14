@@ -59,6 +59,8 @@ public enum TokenKind
     Colon,
     Dollar,
     Question,
+    Arrow,
+    PlusMinus,
 
     Newline,
     EndOfFile,
