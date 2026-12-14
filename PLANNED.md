@@ -51,3 +51,4 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | ~~25~~ | ~~Full graphics in terminals with Sixel or Kitty support~~ | ~~Low~~ | ~~M~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | ~~26~~ | ~~Decimal comma in CSV files: detected per file or set once in `[settings] locale`~~ | ~~Low~~ | ~~S~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | ~~27~~ | ~~Values with an error margin (`12.0 ± 0.4`), propagated through arithmetic and drawn as error bars~~ | ~~Low~~ | ~~L~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
+| ~~28~~ | ~~More databases and file formats as plugins: SQL Server, MySQL and MariaDB, Oracle and DuckDB for `read sql`; .ods, XML, fixed-width, .dbf, Stata and SPSS readers~~ | ~~Medium~~ | ~~L~~ | ~~spec~~ | [#21](https://github.com/BarPos/Sinew/pull/21); plugins in BarPos/SinewPackages |

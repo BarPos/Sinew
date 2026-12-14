@@ -56,7 +56,7 @@ public static class Packer
         string url = (urlTemplate ?? DefaultUrlTemplate).Replace("{name}", name, StringComparison.Ordinal)
             .Replace("{version}", version.ToString(), StringComparison.Ordinal);
 
-        string entry = VersionEntry(version, url, sha, manifest.Dependencies, kind == PackageKinds.Plugin ? 1 : null);
+        string entry = VersionEntry(version, url, sha, manifest.Dependencies, kind == PackageKinds.Plugin ? PluginContract(manifest) : null);
         File.WriteAllText(Path.Combine(workspace.BuildDirectory, $"{name}-{version}.package.toml"), entry);
         if (registryFolder is not null)
         {
@@ -64,6 +64,23 @@ public static class Packer
         }
 
         return new PackResult(name, version, archivePath, sha, url, entry);
+    }
+
+    /// <summary>
+    /// The plugin contract a plugin needs: <c>sdk</c> in its [plugin] table, or 1. Plugins that add a database
+    /// for read sql need 2.
+    /// </summary>
+    private static int PluginContract(ProjectFile manifest)
+    {
+        string? sdk = manifest.Get("plugin", "sdk");
+        if (sdk is null)
+        {
+            return 1;
+        }
+
+        return int.TryParse(sdk, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int contract) && contract >= 1
+            ? contract
+            : throw new PackageException($"{manifest.Path}: [plugin] sdk must be a whole number such as 2, the plugin contract it needs");
     }
 
     /// <summary>The files that go into the archive, as paths relative to <paramref name="root"/> with forward slashes.</summary>

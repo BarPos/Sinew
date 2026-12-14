@@ -26,6 +26,12 @@ public interface IPluginRegistry
 
     /// <summary>Adds an output format, used by <c>save "file.&lt;extension&gt;"</c>.</summary>
     void AddRenderer(IRenderer renderer);
+
+    /// <summary>
+    /// Adds a database for <c>read sql</c>: connections that start with one of its schemes, such as
+    /// <c>sqlserver://…</c>, are sent to it. Needs plugin contract 2.
+    /// </summary>
+    void AddDatabase(IDatabase database) => throw new NotSupportedException("this host does not support databases");
 }
 
 /// <summary>
@@ -37,7 +43,7 @@ public interface IReader
     /// <summary>The word after <c>read</c>, such as <c>pdf</c>.</summary>
     string Format { get; }
 
-    /// <summary>Reads the source. Options are the record after the source: <c>read pdf "a.pdf" {pages: 2}</c>.</summary>
+    /// <summary>Reads the source. Options are the record after the source: <c>read pdf "a.pdf" with { pages: 2 }</c>.</summary>
     SinewTable Read(string source, IReadOnlyDictionary<string, object?> options);
 }
 
@@ -55,6 +61,27 @@ public interface IFunction
     /// Throw <see cref="SinewPluginException"/> for a message the person running the script should see.
     /// </summary>
     object? Invoke(IReadOnlyList<object?> arguments);
+}
+
+/// <summary>
+/// A database that <c>read sql</c> can query, such as SQL Server. A script writes
+/// <c>read sql db "select …" with { since: @2026-01-01 }</c>; when the connection behind <c>db</c> starts with
+/// one of <see cref="Schemes"/> followed by a colon, sinew sends the query here.
+/// </summary>
+public interface IDatabase
+{
+    /// <summary>The database's name for messages, such as <c>SQL Server</c>.</summary>
+    string Name { get; }
+
+    /// <summary>The connection schemes it handles, lower case and without the colon, such as <c>sqlserver</c> and <c>mssql</c>.</summary>
+    IReadOnlyList<string> Schemes { get; }
+
+    /// <summary>
+    /// Runs <paramref name="query"/> and returns its rows. <paramref name="connection"/> is the whole connection
+    /// text, scheme included, with secrets already filled in: never write it anywhere. Parameters are the record
+    /// after <c>with</c>, used in the query as <c>@name</c> (or the form the database expects).
+    /// </summary>
+    SinewTable Query(string connection, string query, IReadOnlyDictionary<string, object?> parameters);
 }
 
 /// <summary>Writes a value to an output format, such as PDF.</summary>
@@ -109,8 +136,12 @@ public sealed class SinewTable(IReadOnlyList<SinewColumn> columns, IReadOnlyList
 /// <summary>Information about the SDK a plugin was built against.</summary>
 public static class SdkInfo
 {
-    /// <summary>The plugin contract version. sinew refuses plugins built for a newer contract than it knows.</summary>
-    public const int ContractVersion = 1;
+    /// <summary>
+    /// The newest plugin contract this SDK knows. sinew refuses plugins that need a newer contract than it knows.
+    /// A plugin reports the oldest contract that has everything it registers: 1 for functions, readers and
+    /// renderers, 2 when it adds a database.
+    /// </summary>
+    public const int ContractVersion = 2;
 }
 
 /// <summary>A function made from a delegate, for <see cref="IPluginRegistry.AddFunction"/>.</summary>

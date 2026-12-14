@@ -19,7 +19,22 @@ Sinew reads CSV files, Excel workbooks, JSON, Parquet and Arrow files and SQL da
 | SQLite | `read sql "sqlite:data/app.db" "select …"` | through the SQLite library that comes with the operating system |
 | Watched files and queries | `watch "logs/*.csv" as logs` | read again when they change ([live data](live.md)) |
 
-SQL Server and Oracle are not built in. They are planned as plugins; until then, export the data to CSV or Excel.
+More formats and databases come as plugins from the registry. Add one with `sinew add <name>`, then `use` it in the script:
+
+| Source | Plugin | How |
+| --- | --- | --- |
+| SQL Server and Azure SQL | `sqlserver` | `read sql "sqlserver://host/Sales" "select …"` |
+| MySQL and MariaDB | `mysql` | `read sql "mysql://app@host/shop" "select …"` |
+| Oracle | `oracle` | `read sql "oracle://app@host:1521/ERPPDB" "select …"` |
+| DuckDB, and Parquet, CSV or JSON files through DuckDB's SQL | `duckdb` | `read sql "duckdb:data/lake.duckdb" "select …"` |
+| OpenDocument spreadsheets (.ods) | `ods` | `read ods "book.ods" with { sheet: "March" }` |
+| XML | `xml` | `read xml "orders.xml" with { rows: "order" }` |
+| Fixed-width text | `fixed-width` | `read fwf "bank.txt" with { widths: [10, 8, 12] }` |
+| dBase and FoxPro (.dbf) | `dbf` | `read dbf "customers.dbf"` |
+| Stata (.dta) | `stata` | `read dta "survey.dta"` |
+| SPSS (.sav, .zsav) | `spss` | `read sav "survey.sav"` |
+
+Each plugin's page in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources) lists its options. Column types can be declared after any of them, as for CSV: `read dbf "customers.dbf" as { balance: dec(2) }`.
 
 ## CSV
 
@@ -180,6 +195,32 @@ local = "data/clinic.db"          # a SQLite file, relative to this sinew.toml
 A connection written in the script with a password in it is refused, and so is a `[databases]` entry with a password written out.
 
 PostgreSQL connections are written as a URL (`postgres://user:password@host:5432/database?sslmode=require`) or in Npgsql's form (`Host=…;Database=…;Username=…`). SQLite files are opened read-only, so a query never changes them, and a file that does not exist is an error rather than a new, empty database.
+
+### Other databases
+
+A connection that starts with a scheme Sinew does not have built in goes to the plugin that handles it. After `sinew add sqlserver` and `use sqlserver`, a `sqlserver://…` connection is sent to the plugin; everything else (naming the database in `sinew.toml`, secrets, parameters, `explain`) works as for PostgreSQL:
+
+<!-- no-run -->
+```sinew
+use sqlserver
+orders = read sql sales "select OrderId, Total, Placed from dbo.Orders where Placed >= @since" with { since: @2026-01-01 }
+```
+
+```toml
+[databases]
+sales = "sqlserver://reports:${SALES_PASSWORD}@sql.example.com:1433/Sales?encrypt=true"
+shop  = "mysql://reports:${SHOP_PASSWORD}@db.example.com/shop"
+lake  = "duckdb:data/lake.duckdb"   # a DuckDB file, relative to this sinew.toml
+```
+
+| Scheme | Plugin | Parameters in the query |
+| --- | --- | --- |
+| `sqlserver:`, `mssql:` | `sqlserver` | `@name` |
+| `mysql:`, `mariadb:` | `mysql` | `@name` |
+| `oracle:` | `oracle` | `:name` |
+| `duckdb:` | `duckdb` | `$name` |
+
+A connection for one of these without its plugin stops with a message that names the plugin to add.
 
 ### Parameters
 

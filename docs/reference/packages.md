@@ -160,7 +160,37 @@ public sealed class Plugin : ISinewPlugin
 }
 ```
 
+A reader gets the source and the options written after `with`: `read pdf "invoices.pdf" with { pages: 2 }` calls it with the full path and `{ pages: 2 }`. Relative paths are made full when the file is next to the script; otherwise they start from the folder `sinew` runs in, which is also the plugin's working folder.
+
 `Program.cs` only calls `PluginHost.Run(new PdfExport.Plugin(), args)`. Values arrive as .NET values: `decimal` for numbers, `string`, `bool`, `DateOnly`, `DateTime`, lists, dictionaries for records, `SinewTable` for tables and `SinewSecret` for secrets; `null` is a missing value. Throw `SinewPluginException` for an error the person running the script should read. Write messages with `Console.Error`: standard output belongs to `sinew`.
+
+### Databases
+
+A plugin can also add a database for `read sql`. It names the connection schemes it handles, and gets every query whose connection starts with one of them, with the connection's secrets already filled in:
+
+```csharp
+public sealed class Plugin : ISinewPlugin
+{
+    public string Name => "warehouse";
+
+    public void Register(IPluginRegistry registry) => registry.AddDatabase(new WarehouseDatabase());
+}
+
+public sealed class WarehouseDatabase : IDatabase
+{
+    public string Name => "Warehouse";
+    public IReadOnlyList<string> Schemes => ["warehouse"];   // read sql "warehouse://…" "select …"
+
+    public SinewTable Query(string connection, string query, IReadOnlyDictionary<string, object?> parameters)
+    {
+        // connect, run the query with the parameters from with { … }, return the rows
+    }
+}
+```
+
+A plugin that adds a database needs plugin contract 2, so write `sdk = 2` in its `[plugin]` table; `sinew pack` copies it into the registry entry, and an older `sinew` asks for `sinew update` instead of failing later. Never write the connection anywhere: it holds the password.
+
+### Building and testing
 
 Build the plugin once per platform it should run on, into `bin/<platform>/`:
 
@@ -171,6 +201,8 @@ dotnet publish -c Release -r win-x64   -o bin/win-x64
 ```
 
 The platforms are `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`, the same six that `sinew` itself is built for. A computer whose platform has no build gets a message listing the ones that exist.
+
+Inside the plugin's own folder, scripts can `use` it by name, and it runs from `bin/<platform>/` for the computer they run on. So `sinew test` tests the build directly: put scripts and their expected `.out` files in `tests/`. The plugins in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources) (database drivers and file readers) are worked examples, built for all six platforms by its CI.
 
 ## Publishing
 

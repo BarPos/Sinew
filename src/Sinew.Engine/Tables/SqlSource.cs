@@ -11,11 +11,38 @@ namespace Sinew.Engine.Tables;
 
 /// <summary>
 /// <c>read sql db "select …"</c>: runs a query on PostgreSQL (Npgsql) or SQLite (the SQLite library that
-/// comes with the operating system) and turns the rows into a table. SQL Server and Oracle are not built
-/// in; they are planned as plugins.
+/// comes with the operating system) and turns the rows into a table. Other databases (SQL Server, MySQL,
+/// Oracle, DuckDB) come from plugins, which register connection schemes in <see cref="Interpreter.SqlProviders"/>.
 /// </summary>
 public static class SqlSource
 {
+    /// <summary>Plugins in the registry for connection schemes Sinew does not have built in: scheme → package name.</summary>
+    public static readonly IReadOnlyDictionary<string, string> KnownPlugins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["sqlserver"] = "sqlserver",
+        ["mssql"] = "sqlserver",
+        ["mysql"] = "mysql",
+        ["mariadb"] = "mysql",
+        ["oracle"] = "oracle",
+        ["duckdb"] = "duckdb",
+    };
+
+    /// <summary>The scheme a connection starts with, lower case (<c>sqlserver</c> in <c>sqlserver://host/db</c>), or null.</summary>
+    public static string? Scheme(string text)
+    {
+        string trimmed = text.Trim();
+        int colon = trimmed.IndexOf(':', StringComparison.Ordinal);
+        if (colon < 2)
+        {
+            return null; // also keeps C:\ paths out
+        }
+
+        string scheme = trimmed[..colon];
+        return scheme.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.') && char.IsAsciiLetter(scheme[0])
+            ? scheme.ToLowerInvariant()
+            : null;
+    }
+
     private static readonly object InitLock = new();
     private static bool _sqliteReady;
 
@@ -33,9 +60,20 @@ public static class SqlSource
     /// <c>Host=…;Database=…</c>, <c>sqlite:data/app.db</c>, a path ending in .db, .sqlite or .sqlite3,
     /// or <c>Data Source=app.db</c>.
     /// </summary>
-    public static Connection Parse(string text, string baseDirectory, TextSpan span)
+    public static Connection Parse(string text, string baseDirectory, TextSpan span) => Parse(text, baseDirectory, span, []);
+
+    /// <summary>As <see cref="Parse(string, string, TextSpan)"/>; <paramref name="pluginSchemes"/> are the schemes loaded plugins handle, for messages.</summary>
+    public static Connection Parse(string text, string baseDirectory, TextSpan span, IEnumerable<string> pluginSchemes)
     {
         string trimmed = text.Trim();
+        if (Scheme(trimmed) is { } scheme && KnownPlugins.TryGetValue(scheme, out string? plugin))
+        {
+            throw SinewException.Runtime(
+                $"{scheme}: connections need the {plugin} plugin",
+                span,
+                $"add it with: sinew add {plugin}, then write: use {plugin}");
+        }
+
         if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
         {
             return new Connection(Provider.PostgreSql, FromPostgresUrl(trimmed, span));
@@ -60,9 +98,9 @@ public static class SqlSource
         if (Has(lower, "server") || Has(lower, "initial catalog") || Has(lower, "user id") || lower.StartsWith("sqlserver://", StringComparison.Ordinal) || lower.StartsWith("oracle://", StringComparison.Ordinal))
         {
             throw SinewException.Runtime(
-                "this looks like a SQL Server or Oracle connection, and Sinew has PostgreSQL and SQLite built in",
+                "this looks like a SQL Server connection, and Sinew has PostgreSQL and SQLite built in",
                 span,
-                "SQL Server and Oracle are planned as plugins; for now export the data to CSV, or use PostgreSQL or SQLite");
+                "add the sqlserver plugin (sinew add sqlserver, then use sqlserver) and start the connection with sqlserver:, as in sqlserver:Server=…;Database=…");
         }
 
         if (Has(lower, "data source"))
@@ -71,10 +109,12 @@ public static class SqlSource
             return SqliteFile(builder.DataSource, baseDirectory, span);
         }
 
+        var loaded = pluginSchemes.ToList();
         throw SinewException.Runtime(
             "Sinew cannot tell which database this connection is for",
             span,
-            "use postgres://user:password@host/database, Host=…;Database=…, or sqlite:path/to/file.db");
+            "use postgres://user:password@host/database, Host=…;Database=…, or sqlite:path/to/file.db" +
+            (loaded.Count > 0 ? "; plugins handle: " + string.Join(", ", loaded.Select(l => l + ":")) : "; other databases come from plugins, such as sinew add sqlserver"));
     }
 
     private static string StripSqliteScheme(string text)
@@ -228,6 +268,15 @@ public static class SqlSource
         }
 
         var data = TableData.FromColumns(names, columns, ImmutableArray.Create(label), rowCount: raw.Count == 0 ? 0 : raw[0].Count);
+        return WithProvenance(data, columns, label, query, readAt, span);
+    }
+
+    /// <summary>Wraps query results in a node that records where they came from: the database label, the query and a hash of the rows.</summary>
+    public static DataNode WithProvenance(TableData data, string label, string query, DateTime readAt, TextSpan span)
+        => WithProvenance(data, [.. Enumerable.Range(0, data.Schema.Count).Select(data.Column)], label, query, readAt, span);
+
+    private static DataNode WithProvenance(TableData data, List<Value[]> columns, string label, string query, DateTime readAt, TextSpan span)
+    {
         var hash = new StringBuilder(query).Append('\n');
         for (int r = 0; r < data.RowCount; r++)
         {
@@ -392,3 +441,9 @@ public static class SqlSource
             ? new NumberValue(d)
             : new FloatValue(value);
 }
+
+/// <summary>
+/// A database added by a plugin for <c>read sql</c>. <see cref="Query"/> gets the whole connection text, the query,
+/// the parameters after <c>with</c> and the place in the script for errors, and returns the rows.
+/// </summary>
+public sealed record SqlProvider(string Name, Func<string, string, RecordValue?, TextSpan, TableData> Query);
