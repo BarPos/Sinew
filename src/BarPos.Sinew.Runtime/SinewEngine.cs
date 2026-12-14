@@ -57,6 +57,13 @@ public sealed class SinewOptions
     /// <summary>Colour terminal charts with ANSI escape codes.</summary>
     public bool TerminalColor { get; init; }
 
+    /// <summary>
+    /// How show draws charts: null or "blocks" as text; "kitty" or "sixel" as images in those terminal
+    /// protocols; "auto" as <c>[settings] graphics</c> in sinew.toml says, or else as the terminal's
+    /// environment variables suggest. Use an image mode only when the output is a terminal that shows it.
+    /// </summary>
+    public string? TerminalGraphics { get; init; }
+
     /// <summary>Answers to questions from the sinew command; embedding programs use <see cref="UserInput"/>.</summary>
     internal UserInput? Input { get; init; }
 
@@ -93,6 +100,9 @@ public enum OutputFormat
 
     /// <summary>A table as a Markdown table.</summary>
     Markdown,
+
+    /// <summary>A table as an Excel workbook with one sheet.</summary>
+    Xlsx,
 }
 
 /// <summary>An error from a Sinew program, with its position.</summary>
@@ -223,7 +233,13 @@ public sealed class SinewEngine : IDisposable
                 : options.Answers is { } answers && options.Output is { } echo ? new ScriptedInput(answers, echo)
                 : global::Sinew.Engine.Input.UserInput.None),
         };
-        _pictures = new Pictures(_interpreter) { Width = options.TerminalWidth, Color = options.TerminalColor };
+        _pictures = new Pictures(_interpreter)
+        {
+            Width = options.TerminalWidth,
+            Color = options.TerminalColor,
+            Graphics = global::Sinew.Render.Terminal.TerminalGraphics.Parse(options.TerminalGraphics ?? "blocks", System.Environment.GetEnvironmentVariable)
+                ?? throw new ArgumentException($"unknown graphics mode '{options.TerminalGraphics}'; use auto, blocks, kitty or sixel", nameof(options)),
+        };
         _interpreter.Pictures = _pictures;
         _interpreter.Tables.BaseDirectory = options.BaseDirectory ?? Directory.GetCurrentDirectory();
         _interpreter.Tables.Stdin = options.Stdin;
@@ -280,6 +296,11 @@ public sealed class SinewEngine : IDisposable
         Settings = workspace.Settings;
         _interpreter.CurrencyBase = Settings.CurrencyBase;
         _interpreter.CurrencyRatesFile = Settings.CurrencyRates;
+        _interpreter.CsvDecimalComma = Settings.DecimalComma;
+        if (_options.TerminalGraphics is "auto" && Settings.Graphics is { } graphics)
+        {
+            _pictures.Graphics = global::Sinew.Render.Terminal.TerminalGraphics.Parse(graphics, System.Environment.GetEnvironmentVariable) ?? global::Sinew.Render.Terminal.GraphicsMode.Blocks;
+        }
         foreach (var (name, connection) in Settings.Databases)
         {
             _interpreter.Databases[name] = connection;
@@ -522,6 +543,7 @@ public sealed class SinewEngine : IDisposable
             OutputFormat.Png => ".png",
             OutputFormat.Html => ".html",
             OutputFormat.Csv => ".csv",
+            OutputFormat.Xlsx => ".xlsx",
             _ => ".md",
         };
         string file = Path.Combine(Path.GetTempPath(), $"sinew-{Guid.NewGuid():N}{extension}");

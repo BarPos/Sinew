@@ -344,12 +344,15 @@ public sealed class Lexer
         (TokenKind kind, int length) = c switch
         {
             '|' => (TokenKind.Pipe, 1),
+            '+' when next == '/' && PeekChar(2) == '-' => (TokenKind.PlusMinus, 3),
             '+' => (TokenKind.Plus, 1),
+            '±' => (TokenKind.PlusMinus, 1),
             '-' => (TokenKind.Minus, 1),
             '*' => (TokenKind.Star, 1),
             '/' => (TokenKind.Slash, 1),
             '%' => (TokenKind.Percent, 1),
             '=' when next == '=' => (TokenKind.EqualEqual, 2),
+            '=' when next == '>' => (TokenKind.Arrow, 2),
             '=' => (TokenKind.Equal, 1),
             '!' when next == '=' => (TokenKind.BangEqual, 2),
             '<' when next == '=' => (TokenKind.LessEqual, 2),

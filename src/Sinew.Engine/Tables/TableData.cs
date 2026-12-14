@@ -133,7 +133,7 @@ public sealed class TableData
             {
                 type = current;
             }
-            else if (type.Kind == ColumnKind.Number && current.Kind == ColumnKind.Number && type.Unit != current.Unit)
+            else if (type.Kind is ColumnKind.Number or ColumnKind.Uncertain && current.Kind == type.Kind && type.Unit != current.Unit)
             {
                 if (type.Unit is null || current.Unit is null || !type.Unit.SameDimension(current.Unit))
                 {
@@ -177,6 +177,32 @@ public sealed class TableData
                 }
 
                 break;
+            case ColumnKind.Uncertain:
+            {
+                // Arrow holds the printed form; the values themselves stay cached in the table
+                var builder = new StringArray.Builder().Reserve(values.Length);
+                foreach (var v in values)
+                {
+                    if (v is UncertainValue u)
+                    {
+                        builder.Append(ValueText.Repr(u));
+                    }
+                    else
+                    {
+                        Expect<UncertainValue>(name, type, v);
+                        builder.AppendNull();
+                    }
+                }
+
+                if (type.Unit is not null)
+                {
+                    metadata[UnitKey] = type.Unit.Name;
+                }
+
+                array = builder.Build();
+                break;
+            }
+
             case ColumnKind.Float:
             {
                 var builder = new DoubleArray.Builder().Reserve(values.Length);

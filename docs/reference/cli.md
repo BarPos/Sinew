@@ -47,6 +47,7 @@ Values from `show` go to standard output. Notes, such as what `read csv` detecte
 | Variable | Effect |
 | --- | --- |
 | `NO_COLOR` | no colour in terminal charts |
+| `SINEW_GRAPHICS` | how charts are drawn at a terminal: `auto` (the default), `blocks`, `kitty` or `sixel`; see [pictures in the terminal](show.md#pictures-in-the-terminal) |
 | `SINEW_NO_UPDATE_CHECK=1` | no daily check for a newer release |
 | `CI` | no update notice |
 | `SINEW_REGISTRY` | another package registry: an address, or a local folder |

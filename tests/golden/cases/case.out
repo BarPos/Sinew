@@ -1,0 +1,11 @@
+["small", "mid", "big"]
+negative (3)
+nothing
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 2 columns · from sales.csv
+band     orders
+text?    number
+-------  ------
+200–499       6
+500+         14
+missing       4

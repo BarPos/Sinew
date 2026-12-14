@@ -1,0 +1,14 @@
+[2, 4, 6, 8, 10]
+[1, 3, 5]
+[10, 20, 30, 40, 50]
+5 function
+[77.00, 154.00] [3, 6]
+["ADA!", "BO!"]
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 3 rows × 3 columns · from sales.csv
+    id  customer  parts
+number  text      text
+------  --------  -----
+     1  Ben       B-N
+     2  Dev       D-V
+     3  Dev       D-V

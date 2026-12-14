@@ -197,7 +197,7 @@ public static class ShowRules
         _ => value.TypeName,
     };
 
-    private static bool IsNumeric(ColumnInfo c) => c.Type.Kind is ColumnKind.Number or ColumnKind.Float;
+    private static bool IsNumeric(ColumnInfo c) => c.Type.Kind is ColumnKind.Number or ColumnKind.Float or ColumnKind.Uncertain;
 
     private static bool IsTemporal(ColumnInfo c) => c.Type.Kind is ColumnKind.Date or ColumnKind.DateTime or ColumnKind.Period;
 

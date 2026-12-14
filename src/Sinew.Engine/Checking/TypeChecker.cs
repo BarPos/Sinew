@@ -384,6 +384,9 @@ public sealed class TypeChecker
 
             case BlockExpr block:
                 return Statements(block.Statements, new CheckScope(scope));
+            case LambdaExpr lambda:
+                FunctionBody(lambda.Declaration, scope);
+                return new FunctionT(null, lambda.Declaration);
             case ReportExpr report:
                 Expression(report.Title, scope);
                 Statements(report.Body.Statements, new CheckScope(scope));
@@ -491,6 +494,8 @@ public sealed class TypeChecker
         {
             case BinaryOp.And or BinaryOp.Or or BinaryOp.In:
                 return SimpleT.Bool;
+            case BinaryOp.PlusMinus:
+                return UnknownT.Instance;
             case BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.Less or BinaryOp.LessEqual or BinaryOp.Greater or BinaryOp.GreaterEqual:
                 if ((left as MixedT ?? right as MixedT) is { } mixedCompared)
                 {
@@ -984,6 +989,15 @@ public sealed class TypeChecker
 
                     return current is null ? UnknownT.Instance : current with { GroupKeys = keys.ToImmutable() };
                 }
+
+                case "complete":
+                    In(table);
+                    foreach (var argument in arguments.Where(a => a.IsPositional))
+                    {
+                        Expression(argument.Value, scope);
+                    }
+
+                    return table is null ? UnknownT.Instance : table with { GroupKeys = [] };
 
                 case "distinct":
                     In(table);

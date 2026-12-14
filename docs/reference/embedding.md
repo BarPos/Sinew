@@ -55,6 +55,7 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `Output`, `Notes` | where `print` and `show` write, and where readers' notes go; by default output is collected in `result.Output` |
 | `CheckTypes` | type-check each program before it runs (the default) |
 | `TerminalWidth`, `TerminalColor` | how charts drawn as text look |
+| `TerminalGraphics` | `"kitty"` or `"sixel"` to draw charts as images in those terminal protocols, `"auto"` to follow `[settings] graphics` or the terminal, or null for text ([more](show.md#pictures-in-the-terminal)) |
 | `AllowRebinding` | lets a name be bound again, as in the REPL; programs bind each name once |
 
 ## The engine
@@ -66,7 +67,7 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `RunFile(path)` | reads a file and runs it; relative paths in it start from `BaseDirectory`, as for `Run` |
 | `RunLive(code, sourceName)` | runs a program that watches its sources ([below](#live-programs)) |
 | `SetVariable(name, value)` | makes a .NET value available to Sinew code as `name` or `$name` |
-| `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv` or `Markdown` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
+| `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv`, `Markdown` or `Xlsx` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
 | `CheckCode(code)` | type-checks without running, with this engine's project and bindings; returns the first error or null |
 | `SinewEngine.Check(code, sourceName, baseDirectory)` | the same, with no engine, as `sinew check` does |
 | `SinewEngine.Version` | the version, such as `2026.12.13.4.02da81d` |

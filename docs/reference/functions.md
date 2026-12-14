@@ -42,6 +42,8 @@ Numbers with a unit keep it through `round`, `floor`, `ceil`, `abs` and `clamp`;
 | `split(t, separator)` | a list of the parts |
 | `replace(t, old, new)` | every `old` replaced by `new` |
 | `join(list, separator = "")` | the items joined into one text |
+| `map(list, f)` | each item passed through the function `f` |
+| `filter(list, f)` | the items for which `f` gives `true` |
 
 ```sinew
 show split("a, b, c", ", ") | join(" / ")
@@ -53,6 +55,13 @@ show "Hello, {name}! You have {len(name)} letters."
 ```
 
 Strings interpolate anything in braces.
+
+`map` and `filter` take a function, usually a [lambda](language.md#lambdas):
+
+```sinew
+show [3, 1, 4] | map(x => x * 10)
+show ["ada", "", "bo"] | filter(t => len(t) > 0) | map(upper)
+```
 
 ## Dates
 
@@ -86,7 +95,7 @@ Periods group naturally: `group by month(date)` makes a column named `month`, an
 | `secret("NAME")` | a secret from `.env` or the environment, never shown; see [secrets](projects.md#secrets) |
 | `describe(column, by: period)` | plain sentences about a column of numbers; see [reports](reports.md#describe) |
 | `missing` | the missing value; see [missing values](checks.md#missing-values) |
-| `save(value, path)` | writes a chart or table to a file; see [charts](charts.md#saving) |
+| `save(value, path)` | writes a chart or table to a file, such as `.png` or `.xlsx`; see [charts](charts.md#saving) |
 
 ```sinew
 print("rows:", 24, "ok:", true)

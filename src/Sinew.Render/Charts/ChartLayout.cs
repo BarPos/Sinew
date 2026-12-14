@@ -496,7 +496,9 @@ public static class ChartLayout
                 }
                 else if (w <= band)
                 {
-                    double y = positive ? b - 4 : b + LabelSize + 2;
+                    // above the error bar, when the value has an error margin
+                    double end = positive ? Math.Min(b, d.High is double high ? area.Y(high) : b) : Math.Max(b, d.Low is double low ? area.Y(low) : b);
+                    double y = positive ? end - 4 : end + LabelSize + 2;
                     scene.Add(new TextShape(centre, y, text, LabelSize, plot.Theme.Ink, TextAnchor.Middle));
                 }
             }

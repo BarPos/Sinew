@@ -158,6 +158,33 @@ notes = read csv "data/notes.csv"
 show notes | fill score = 0 as table
 ```
 
+## complete
+
+Adds a row for every step that has no row, so gaps show in charts and `lag` compares neighbouring periods. The key column holds periods (`month`, `week` …), dates (stepped by day) or whole numbers (stepped by one). `complete month(date)` steps a date column by months. `fill` gives values to the new rows; their other columns are missing.
+
+```sinew
+west = sales | where region_id == 2 | group by month = month(date) | summarize total = sum(amount), orders = count()
+show west as table
+show west | complete month fill total = 0, orders = 0 as table
+```
+
+The range runs from the first to the last key; `from` and `to` set it:
+
+```sinew
+show west | complete month from month(@2026-08-01) to month(@2026-12-01) fill total = 0, orders = 0 as table
+```
+
+After `group by`, each group gets a row for every step of the whole range, and the group's keys are copied into the new rows. Rows come out sorted by the key, group by group:
+
+```sinew
+show sales
+  | group by region_id, month = month(date)
+  | summarize total = sum(amount)
+  | group by region_id
+  | complete month fill total = 0
+  | where total == 0 as table
+```
+
 ## distinct
 
 Removes duplicate rows, keeping the first. With column names, it keeps only those columns.

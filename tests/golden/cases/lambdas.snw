@@ -1,0 +1,25 @@
+# lambdas: functions without a name, for map and filter
+xs = [1, 2, 3, 4, 5]
+print(xs | map(x => x * 2))
+print(xs | filter(x => x % 2 == 1))
+print(xs | map x => x * 10)
+
+# two parameters, and a lambda kept in a name
+add = (a, b) => a + b
+print(add(2, 3), type_of(add))
+
+# a named function works as well, and lambdas see the names around them
+fn net(x) = x * 0.77
+rate = 3
+print([100, 200] | map(net), [1, 2] | map(x => x * $rate))
+
+# a block body, on its own lines outside parentheses
+shout = name => do
+  loud = upper(name)
+  "{loud}!"
+end
+print(["ada", "bo"] | map(shout))
+
+# inside a table verb a lambda works on values in a cell
+sales = read csv "data/sales.csv"
+show sales | head 3 | derive parts = join(map(split(customer, "e"), p => upper(p)), "-") | select id, customer, parts

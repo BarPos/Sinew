@@ -89,12 +89,14 @@ Rows with a missing value in a position encoding are not drawn, and the chart sa
 | `.png` | a PNG image at twice the chart's size, drawn by Sinew itself (no other software needed) |
 | `.html` | one self-contained page: the chart with hover values, and its data as a table |
 | `.csv`, `.md` | tables only: the data as CSV or as a Markdown table |
+| `.xlsx` | tables only: an Excel workbook with one sheet. Numbers stay numbers (a unit and fixed places become the cell format), dates stay dates, and a column with [error margins](language.md#error-margins) becomes two, `x` and `x ±` |
 
 A table saves as `.svg`, `.png` or `.html` when [`show`](show.md) would draw it as a chart, for example a category and a number:
 
 ```sinew
 monthly | group by region | summarize total = sum(total) | save "out/by-region.svg"
 monthly | save "out/monthly.csv"
+monthly | save "out/monthly.xlsx"
 ```
 
 `save` prints a note such as `note: saved out/revenue.svg (640 × 400)`.

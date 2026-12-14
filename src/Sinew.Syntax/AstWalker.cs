@@ -164,6 +164,13 @@ public static class AstWalker
                     }
 
                     break;
+                case LambdaExpr lambda:
+                    foreach (var e in DeepDescendants(lambda.Body))
+                    {
+                        yield return e;
+                    }
+
+                    break;
                 case IfExpr ifExpr:
                     foreach (var e in DeepDescendants(ifExpr.Then))
                     {

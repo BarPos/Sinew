@@ -51,6 +51,18 @@ public static class ValueText
                 }
 
                 break;
+            case UncertainValue uncertain:
+            {
+                var (center, error) = Uncertainty.Rounded(uncertain);
+                sb.Append(FormatNumber(center)).Append(" ± ").Append(FormatNumber(error));
+                if (uncertain.Center.Unit is not null)
+                {
+                    sb.Append(' ').Append(uncertain.Center.Unit.Name);
+                }
+
+                break;
+            }
+
             case MixedMoneyValue mixed:
                 for (int i = 0; i < mixed.Amounts.Length; i++)
                 {

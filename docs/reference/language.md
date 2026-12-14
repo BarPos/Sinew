@@ -26,6 +26,8 @@ The parts of Sinew that every program uses: values, names, operators, functions 
 | list | `[1, 2, 3]` | items of any kind |
 | record | `{name: "Ada", age: 36}` | named fields |
 | missing | `missing` | a value that is not there, such as a blank cell ([more](checks.md#missing-values)) |
+| number with an error margin | `12.0 ± 0.4`, `12.0 +/- 0.4` | a measurement and its uncertainty ([more](#error-margins)) |
+| function | `x => x * 2` | a function without a name ([more](#lambdas)) |
 
 Tables, charts, reports, functions, units and secrets are values too: they can be bound to names, passed to functions and returned from them.
 
@@ -91,13 +93,14 @@ show sales | where amount > $amount | summarize orders = count()
 | Operators | Meaning |
 | --- | --- |
 | `+ - * / %` | arithmetic; `/` never truncates (`7 / 2` is `3.5`); `%` is the remainder |
+| `±` or `+/-` | a value with an error margin: `12.0 ± 0.4` |
 | `== != < <= > >=` | comparisons; numbers, text, dates and periods compare in their natural order |
 | `in` | is in a list |
 | `and`, `or`, `not` | logic |
 | `is missing`, `is not missing` | tests for a missing value |
 | `\|` | the pipe |
 
-From loosest to tightest: `|`, `or`, `and`, `not`, comparisons and `in`, `+ -`, `* / %`, unary `-`, then member access, indexing and calls. `not` binds looser than comparisons, so `not a == b` means `not (a == b)`.
+From loosest to tightest: `|`, `or`, `and`, `not`, comparisons and `in`, `+ - ±`, `* / %`, unary `-`, then member access, indexing and calls. `not` binds looser than comparisons, so `not a == b` means `not (a == b)`.
 
 Adding a number to a date adds days, and subtracting two dates gives the days between them.
 
@@ -115,7 +118,31 @@ if n % 2 == 1 do
 end
 ```
 
-A block (`do … end`) can hold several lines; its value is the value of the last one. `else if` chains another test. Sinew has no loops: work on many values with table verbs, or with a function piped over a list.
+A block (`do … end`) can hold several lines; its value is the value of the last one. `else if` chains another test. Sinew has no loops: work on many values with table verbs, or with [`map` and `filter`](#lambdas) on a list.
+
+## case
+
+`case` chooses between many values: the first `when` whose condition is true gives the result, and `else` covers the rest. It replaces a long chain of `else if`:
+
+```sinew
+fn band(amount) = case
+  when amount > 1000 do "big"
+  when amount > 100 do "mid"
+  else "small"
+end
+
+print(band(5), band(500), band(5000))
+```
+
+A branch can hold several lines, like a block. Without `else`, a `case` that matches nothing gives nothing, or a missing value inside a table verb, where `case` works per row:
+
+```sinew
+show sales | derive size = case when amount > 500 do "big" when amount > 100 do "mid" else "small" end
+  | group by size
+  | summarize orders = count() as table
+```
+
+`case` and `when` mean this only together, so both still work as names.
 
 ## Functions
 
@@ -133,6 +160,43 @@ print(net(100), gross(100), gross(100, rate: 8))
 ```
 
 Parameters can have defaults (`rate = 23`) and types (`x: dec(2)`); a typed parameter rejects a value of another kind before the body runs. Arguments are given in order or by name (`rate: 8`). A function is defined before the lines that call it.
+
+### Lambdas
+
+`x => x * 2` is a function without a name; with several parameters, put them in parentheses: `(a, b) => a + b`. Lambdas are values, so they are passed to other functions, bound to names and returned from functions. They see the names around them.
+
+`map` gives a list of each item passed through a function, and `filter` keeps the items for which a function gives `true`:
+
+```sinew
+xs = [1, 2, 3, 4, 5]
+print(xs | map(x => x * 2))
+print(xs | filter(x => x % 2 == 1))
+print(xs | map(net))
+
+fn adder(n) = x => x + n
+print([1, 2] | map(adder(10)))
+```
+
+Written without parentheses after `|`, a lambda's body ends at the next `|`: `xs | map x => x * 2 | sum`. For tables, use `derive` and `where` instead.
+
+## Error margins
+
+`±` (or `+/-`, for keyboards without it) gives a number an error margin, such as the precision of a measurement. Arithmetic carries the margin along, treating the errors of different values as independent: for `+` and `-` the margins add in quadrature (`√(da² + db²)`), and for `*` and `/` their relative sizes do.
+
+```sinew
+unit kg
+a = 12.0 ± 0.4
+b = 3.0 ± 0.1
+print(a + b, a * b, a / b)
+print(2.5 kg ± 0.1 kg, (12.0 ± 0.4) * 2)
+print(a.value, a.error)
+```
+
+A value prints with its margin rounded to two significant digits and the value to the same place, so `24.0 ± 0.5657` prints as `24.00 ± 0.57`. The margin takes the value's unit (`12 ± 0.4 kg` is in kilograms). Comparisons and sorting use the central value; `.value` and `.error` give the two parts.
+
+In a table, `sum` and `mean` of a column with margins carry them too, and a [chart](charts.md) draws them as error bars. Other aggregates, such as `median`, need the central values: `median(x.value)`. Saved as [.xlsx](charts.md#saving), such a column becomes two: the value and its margin.
+
+Because the errors are taken as independent, `a - a` is `0 ± 0.57`, not exactly zero: compute with each measurement once where you can.
 
 ## The pipe
 
@@ -153,4 +217,4 @@ print(split("a, b, c", ", ") | join(" / "))
 
 These words have a meaning of their own and cannot be used as names: `and`, `args`, `as`, `by`, `do`, `else`, `end`, `expect`, `false`, `fn`, `if`, `in`, `is`, `live`, `not`, `or`, `report`, `show`, `true`, `unit`, `use`, `warn`, `watch`, `where`.
 
-Names can use letters from any language, digits and `_`, and start with a letter or `_`.
+Names can use letters from any language, digits and `_`, and start with a letter or `_`. `case`, `when`, `fill`, `from` and `to` have a meaning only in their places (`case when …`, and after `complete`), so they also work as names.

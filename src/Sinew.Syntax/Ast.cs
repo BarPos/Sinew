@@ -69,6 +69,9 @@ public enum BinaryOp
     In,
     And,
     Or,
+
+    /// <summary><c>12.0 ± 0.4</c> (or <c>+/-</c>): a value with an error margin.</summary>
+    PlusMinus,
 }
 
 public sealed record BinaryExpr(TextSpan Span, BinaryOp Op, Expr Left, Expr Right, TextSpan OperatorSpan) : Expr(Span);
@@ -161,7 +164,20 @@ public sealed record CallExpr(TextSpan Span, Expr Callee, IReadOnlyList<Argument
 public sealed record PipeExpr(TextSpan Span, Expr Input, NameExpr Function, IReadOnlyList<Argument> Arguments) : Expr(Span);
 
 /// <summary><c>if cond do … else … end</c>. <see cref="Else"/> is a block, another if, or null.</summary>
-public sealed record IfExpr(TextSpan Span, Expr Condition, BlockExpr Then, Expr? Else) : Expr(Span);
+public sealed record IfExpr(TextSpan Span, Expr Condition, BlockExpr Then, Expr? Else) : Expr(Span)
+{
+    /// <summary>The word before the condition, for errors: "if", or "when" for a branch of a case expression.</summary>
+    public string Keyword { get; init; } = "if";
+}
+
+/// <summary><c>x => x * 2</c> or <c>(a, b) => a + b</c>: a function without a name, as a value.</summary>
+public sealed record LambdaExpr(TextSpan Span, IReadOnlyList<Parameter> Parameters, Expr Body) : Expr(Span)
+{
+    private FunctionStatement? _declaration;
+
+    /// <summary>The lambda as a function declaration named "lambda", so it runs like any function.</summary>
+    public FunctionStatement Declaration => _declaration ??= new FunctionStatement(Span, "lambda", Span, Parameters, Body);
+}
 
 /// <summary><c>do … end</c>: runs its statements in a new scope; its value is the last expression's.</summary>
 public sealed record BlockExpr(TextSpan Span, IReadOnlyList<Statement> Statements) : Expr(Span);

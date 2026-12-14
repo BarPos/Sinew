@@ -83,6 +83,7 @@ public sealed class TableEngine
                 PivotNode pivot => Pivot(Run(pivot.Inputs[0]), pivot),
                 UnpivotNode unpivot => Unpivot(Run(unpivot.Inputs[0]), unpivot),
                 DistinctNode distinct => Distinct(Run(distinct.Inputs[0]), distinct.Columns),
+                CompleteNode complete => Complete(Run(complete.Inputs[0]), complete),
                 _ => throw new InvalidOperationException($"unknown plan node {node.GetType().Name}"),
             };
             node.Result = result;
@@ -487,6 +488,159 @@ public sealed class TableEngine
         var valueType = data.Schema[node.Values].Type;
         var types = node.Ids.Select(id => (ColumnType?)data.Schema[id].Type).Concat(headers.Select(_ => (ColumnType?)valueType)).ToList();
         return TableData.FromColumns(names, columns, data.Sources, types, groups.Count);
+    }
+
+    /// <summary>The most rows complete adds, so a typo in a range cannot fill the memory.</summary>
+    private const int MaxCompleteSteps = 1_000_000;
+
+    private static TableData Complete(TableData data, CompleteNode node)
+    {
+        var info = data.Schema[node.Column];
+        var keyType = info.Type;
+        string usage = "complete works on a column of periods, dates or whole numbers, as in complete month, or complete month(date)";
+
+        // Each key becomes a slot: a day number for dates and periods, the number itself for numbers.
+        Func<Value, long?> slotOf;
+        Func<long, Value> valueAt;
+        Func<long, long> next;
+        if (node.Period is { } period)
+        {
+            if (keyType.Kind is not (ColumnKind.Date or ColumnKind.Period))
+            {
+                throw SinewException.Runtime($"complete {period.ToString().ToLowerInvariant()}(…) needs a column of dates, but '{node.Column}' is {keyType.Name}", node.Span);
+            }
+
+            slotOf = v => v switch
+            {
+                DateValue d => PeriodValue.Of(period, d.Value).Start.DayNumber,
+                PeriodValue p => PeriodValue.Of(period, p.Start).Start.DayNumber,
+                DateTimeValue dt => PeriodValue.Of(period, DateOnly.FromDateTime(dt.Value)).Start.DayNumber,
+                _ => null,
+            };
+            valueAt = keyType.Kind == ColumnKind.Period
+                ? slot => new PeriodValue(keyType.Period, DateOnly.FromDayNumber((int)slot))
+                : slot => new DateValue(DateOnly.FromDayNumber((int)slot));
+            next = slot => NextPeriod(period, slot);
+        }
+        else if (keyType.Kind == ColumnKind.Period)
+        {
+            var kind = keyType.Period;
+            slotOf = v => v switch
+            {
+                PeriodValue p => PeriodValue.Of(kind, p.Start).Start.DayNumber,
+                DateValue d => PeriodValue.Of(kind, d.Value).Start.DayNumber,
+                _ => null,
+            };
+            valueAt = slot => new PeriodValue(kind, DateOnly.FromDayNumber((int)slot));
+            next = slot => NextPeriod(kind, slot);
+        }
+        else if (keyType.Kind == ColumnKind.Date)
+        {
+            slotOf = v => v switch
+            {
+                DateValue d => d.Value.DayNumber,
+                PeriodValue p => p.Start.DayNumber,
+                _ => null,
+            };
+            valueAt = slot => new DateValue(DateOnly.FromDayNumber((int)slot));
+            next = slot => slot + 1;
+        }
+        else if (keyType.Kind == ColumnKind.Number)
+        {
+            slotOf = v => v switch
+            {
+                NumberValue n when n.Value == decimal.Truncate(n.Value) && Math.Abs(n.Value) < long.MaxValue / 2 => (long)n.Value,
+                NumberValue n => throw SinewException.Runtime($"complete steps through whole numbers, but '{node.Column}' holds {ValueText.Repr(n)}", node.Span,
+                    "round the column first, or complete a column of dates or periods"),
+                _ => null,
+            };
+            valueAt = slot => new NumberValue(slot, keyType.Unit);
+            next = slot => slot + 1;
+        }
+        else
+        {
+            throw SinewException.Runtime($"complete cannot step through '{node.Column}', a column of {keyType.Name}", node.Span, usage);
+        }
+
+        var keys = data.Column(node.Column);
+        var slots = keys.Select(slotOf).ToArray();
+        long? Bound(Value? given, string word) => given is null
+            ? null
+            : slotOf(given) ?? throw SinewException.Runtime($"complete … {word} needs a value like the ones in '{node.Column}', got {ValueText.Repr(given)}", node.Span);
+
+        long? first = Bound(node.From, "from") ?? slots.Where(s => s is not null).Min();
+        long? last = Bound(node.To, "to") ?? slots.Where(s => s is not null).Max();
+        var range = new List<long>();
+        if (first is { } start && last is { } end)
+        {
+            for (long slot = start; slot <= end; slot = next(slot))
+            {
+                if (range.Count == MaxCompleteSteps)
+                {
+                    throw SinewException.Runtime($"complete would add more than {MaxCompleteSteps:N0} rows", node.Span, "check the range, or complete a coarser period such as month");
+                }
+
+                range.Add(slot);
+            }
+        }
+
+        var names = data.Schema.Names.ToList();
+        var fills = node.Fills.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+        var origins = new List<int>();
+        var keyValues = new List<Value>();
+        var groupRows = new List<int>(); // for added rows: a row of the group, to copy its keys from
+        foreach (var group in Groups(data, node.GroupKeys))
+        {
+            // the group's rows in key order, with every missing step of the range in between
+            var present = new HashSet<long>(group.Where(r => slots[r] is not null).Select(r => slots[r]!.Value));
+            var entries = group.Select(r => (Slot: slots[r] ?? long.MinValue, Row: r))
+                .Concat(range.Where(s => !present.Contains(s)).Select(s => (Slot: s, Row: -1)))
+                .OrderBy(e => e.Slot)
+                .ThenBy(e => e.Row < 0 ? int.MaxValue : e.Row)
+                .ToList();
+            foreach (var (slot, row) in entries)
+            {
+                origins.Add(row);
+                keyValues.Add(row >= 0 ? keys[row] : valueAt(slot));
+                groupRows.Add(group[0]);
+            }
+        }
+
+        var groupKeys = new HashSet<string>(node.GroupKeys, StringComparer.Ordinal);
+        var columns = new List<Value[]>(names.Count);
+        foreach (string name in names)
+        {
+            var source = data.Column(name);
+            var column = new Value[origins.Count];
+            for (int i = 0; i < column.Length; i++)
+            {
+                int row = origins[i];
+                column[i] = row >= 0 ? source[row]
+                    : name == node.Column ? keyValues[i]
+                    : groupKeys.Contains(name) ? source[groupRows[i]]
+                    : fills.TryGetValue(name, out var fill) ? fill
+                    : MissingValue.Instance;
+            }
+
+            columns.Add(column);
+        }
+
+        node.Origins = [.. origins];
+        var types = data.Schema.Columns.Select(c => (ColumnType?)c.Type).ToList();
+        return TableData.FromColumns(names, columns, data.Sources, types, origins.Count);
+    }
+
+    private static long NextPeriod(PeriodKind kind, long slot)
+    {
+        var date = DateOnly.FromDayNumber((int)slot);
+        return (kind switch
+        {
+            PeriodKind.Day => date.AddDays(1),
+            PeriodKind.Week => date.AddDays(7),
+            PeriodKind.Month => date.AddMonths(1),
+            PeriodKind.Quarter => date.AddMonths(3),
+            _ => date.AddYears(1),
+        }).DayNumber;
     }
 
     private static TableData Unpivot(TableData data, UnpivotNode node)

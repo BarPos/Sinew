@@ -194,6 +194,7 @@ public static class Program
             Notes = Console.Error,
             TerminalWidth = TerminalWidth,
             TerminalColor = TerminalColor,
+            TerminalGraphics = TerminalGraphics,
             Arguments = scriptArguments,
             Input = interactive ? new ConsoleInput() : null,
             Stdin = stdinPiped ? Console.In : null,
@@ -311,6 +312,35 @@ public static class Program
             {
                 return 80;
             }
+        }
+    }
+
+    /// <summary>
+    /// How charts are drawn: as text when the output is not a terminal; otherwise as SINEW_GRAPHICS says
+    /// (auto, blocks, kitty or sixel), and "auto" lets sinew.toml or the terminal decide.
+    /// </summary>
+    internal static string? TerminalGraphics
+    {
+        get
+        {
+            if (Console.IsOutputRedirected || System.Environment.GetEnvironmentVariable("TERM") == "dumb")
+            {
+                return null;
+            }
+
+            string? requested = System.Environment.GetEnvironmentVariable("SINEW_GRAPHICS")?.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(requested))
+            {
+                return "auto";
+            }
+
+            if (!global::Sinew.Render.Terminal.TerminalGraphics.ModeNames.Contains(requested))
+            {
+                Console.Error.WriteLine($"note: SINEW_GRAPHICS={requested} is not a graphics mode (auto, blocks, kitty or sixel); detecting the terminal instead");
+                return "auto";
+            }
+
+            return requested;
         }
     }
 

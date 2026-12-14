@@ -1,0 +1,21 @@
+sales = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# a region with no orders in a month has no row for it: complete adds one
+west = sales | where region_id == 2 | group by month = month(date) | summarize total = sum(amount), orders = count()
+show west
+show west | complete month fill total = 0, orders = 0
+
+# a range wider than the data, and a column of dates stepped by month
+show west | complete month from month(@2026-08-01) to month(@2026-12-01) fill total = 0
+show sales | where region_id == 2 | select date, amount | complete month(date) fill amount = 0 | sort date as table
+
+# after group by, each group gets every step of the whole range
+show sales
+  | group by region_id, month = month(date)
+  | summarize total = sum(amount)
+  | group by region_id
+  | complete month fill total = 0
+  | sort region_id, month
+
+# whole numbers step by one
+show sales | where id <= 6 and id != 3 and id != 4 | select id, customer | complete id as table

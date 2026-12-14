@@ -37,6 +37,17 @@ public sealed record MixedMoneyValue(ImmutableArray<NumberValue> Amounts) : Valu
     public override string TypeName => "mixed currencies";
 }
 
+/// <summary>
+/// A measured number with an error margin, <c>12.0 ± 0.4</c>. <see cref="Error"/> is in the unit of
+/// <see cref="Center"/> and never negative. Arithmetic propagates the margin as if errors were independent.
+/// </summary>
+public sealed record UncertainValue(NumberValue Center, decimal Error) : Value
+{
+    public override string TypeName => "uncertain " + Center.TypeName;
+
+    public NumberValue ErrorValue => Center.With(Error);
+}
+
 /// <summary>A unit used as a value, as in <c>to zl</c>.</summary>
 public sealed record UnitValue(Unit Unit) : Value
 {

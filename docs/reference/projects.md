@@ -95,7 +95,9 @@ Settings are resolved from the most specific source: a value written in code bea
 
 | Table | Key | Default | Meaning |
 | --- | --- | --- | --- |
-| `[settings]` | `locale` | `"en-US"` | the locale of the data (reserved for number and date formats) |
+| `[settings]` | `locale` | `"en-US"` | the locale of the data; when it writes numbers with a decimal comma (`"pl-PL"`, `"de-DE"` …), CSV files are read that way |
+| `[settings]` | `decimal` | `"auto"` | the decimal mark of CSV files: `","`, `"."`, or `"auto"` to detect it per file; it beats `locale` |
+| `[settings]` | `graphics` | `"auto"` | how `show` draws charts at a terminal: `"blocks"` (text), `"kitty"`, `"sixel"`, or `"auto"` to detect it ([more](show.md#pictures-in-the-terminal)) |
 | `[settings]` | `timezone` | local time | the time zone of `today()` and `now()`, such as `"Europe/Warsaw"` |
 | `[numbers]` | `round` | `"nearest"` | how `dec(n)` rounds when no `round:` is written: `nearest`, `even`, `up`, `down` or `zero` |
 | `[currency]` | `base` | none | the currency whose rate is 1 |

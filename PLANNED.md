@@ -26,15 +26,15 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | --- | --- | --- | --- | --- | --- |
 | 1 | Built-in functions are not hidden by names you bind: after `\|` and inside aggregates a built-in always wins, and the type checker warns when a binding takes a built-in's name (such as `count = …`) | High | S | idea | |
 | 2 | `count by x` shortcut for `group by x \| summarize n = count()` | High | S | spec | |
-| 3 | Lambdas (`x => x * 2`) with `map` and `filter` on lists | High | M | idea | `docs/reference/language.md` already says a function can be piped over a list, which does not work yet |
-| 4 | `case` expression for many branches: `case when amount > 1000 do "big" when amount > 100 do "mid" else "small" end` | High | S | idea | Replaces long `if … else if` chains in `derive` |
+| ~~3~~ | ~~Lambdas (`x => x * 2`) with `map` and `filter` on lists~~ | ~~High~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
+| ~~4~~ | ~~`case` expression for many branches: `case when amount > 1000 do "big" when amount > 100 do "mid" else "small" end`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 5 | Named schemas: `type Sale = { amount: zl dec(2), date: date }`, used as `read csv "x.csv" as Sale` and exportable from packages | High | S–M | idea | |
-| 6 | `complete` verb that adds a row for every missing period in a range: `complete month(date) fill total = 0` | High | S | idea | Stops gaps silently disappearing from charts and `lag` |
+| ~~6~~ | ~~`complete` verb that adds a row for every missing period in a range: `complete month(date) fill total = 0`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 7 | Syntax highlighting grammar for VS Code and other editors | High | S | idea | |
 | 8 | `sinew fmt` code formatter | Medium | M | idea | |
 | 9 | Language server built on the type checker: errors as you type, column name completion | Medium | L | idea | Builds on 7 |
 | 10 | `compare` verb: the rows added, removed and changed between two tables, by key | Medium | M | idea | |
-| 11 | `save "x.xlsx"` for tables | Medium | M | idea | Own writer, no new dependency |
+| ~~11~~ | ~~`save "x.xlsx"` for tables~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 12 | Writing to SQL tables: append and upsert | Medium | M | idea | |
 | 13 | Snapshot and replay: `sinew run --snapshot` stores the inputs by their provenance hash, `--replay` runs a report again on exactly that data | Medium | M–L | idea | |
 | 14 | Optional cache for slow `read sql` queries | Low | S | idea | Can share storage with 13 |
@@ -48,6 +48,6 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | 22 | Date functions: `between`, `age`, `business_days` | Medium | S | spec | |
 | 23 | Table functions: `rename`, `sample`, `schema` | Medium | S | spec | |
 | 24 | `exit(code)` to end a script with an exit code | Low | S | spec | |
-| 25 | Full graphics in terminals with Sixel or Kitty support | Low | M | spec | Block charts already work everywhere |
-| 26 | Decimal comma in CSV files: detected per file or set once in `[settings] locale` | Low | S | spec | Open question in the proposal |
-| 27 | Values with an error margin (`12.0 ± 0.4`), propagated through arithmetic and drawn as error bars | Low | L | spec | Planned for version 2 in the proposal |
+| ~~25~~ | ~~Full graphics in terminals with Sixel or Kitty support~~ | ~~Low~~ | ~~M~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
+| ~~26~~ | ~~Decimal comma in CSV files: detected per file or set once in `[settings] locale`~~ | ~~Low~~ | ~~S~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
+| ~~27~~ | ~~Values with an error margin (`12.0 ± 0.4`), propagated through arithmetic and drawn as error bars~~ | ~~Low~~ | ~~L~~ | ~~spec~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |

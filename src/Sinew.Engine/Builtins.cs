@@ -93,6 +93,24 @@ public static class Builtins
             return new TextValue(string.Join(separator, list.Items.Select(ValueText.ToText)));
         });
 
+        // lists and functions: xs | map(x => x * 2), xs | filter(x => x > 0)
+        Add("map", ["list", "function"], ctx =>
+        {
+            var (list, function) = ListAndFunction(ctx, "map");
+            return new ListValue([.. list.Items.Select(item => ctx.Interpreter.Invoke(function, [new ArgumentValue(null, item, ctx.SpanOf(0))], ctx.SpanOf(1)))]);
+        });
+        Add("filter", ["list", "function"], ctx =>
+        {
+            var (list, function) = ListAndFunction(ctx, "filter");
+            return new ListValue([.. list.Items.Where(item =>
+                ctx.Interpreter.Invoke(function, [new ArgumentValue(null, item, ctx.SpanOf(0))], ctx.SpanOf(1)) switch
+                {
+                    BoolValue b => b.Value,
+                    var other => throw ctx.Error($"filter() needs a function that gives true or false, but it gave a {other.TypeName}", 1,
+                        "compare inside it, as in: filter(x => x > 0)"),
+                })]);
+        });
+
         // time
         Add("today", [], ctx => new DateValue(DateOnly.FromDateTime(ctx.Interpreter.Clock())));
         Add("now", [], ctx => new DateTimeValue(ctx.Interpreter.Clock()));
@@ -129,6 +147,22 @@ public static class Builtins
         env.Define("fill", new BuiltinFunction("fill", ["x", "value"], Fill) { AcceptsMissing = true });
 
         return env;
+    }
+
+    private static (ListValue List, FunctionValue Function) ListAndFunction(CallContext ctx, string name)
+    {
+        if (ctx[0] is not ListValue list)
+        {
+            throw ctx.Error($"{name}() needs a list, got a {ctx[0]!.TypeName}", 0,
+                ctx[0] is Tables.TableValue ? "for tables use derive and where" : null);
+        }
+
+        if (ctx[1] is not FunctionValue function)
+        {
+            throw ctx.Error($"{name}() needs a function, got a {ctx[1]!.TypeName}", 1, $"write: {name}(x => …)");
+        }
+
+        return (list, function);
     }
 
     private static Value Round(CallContext ctx)

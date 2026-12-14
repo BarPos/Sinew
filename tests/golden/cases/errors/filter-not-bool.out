@@ -1,0 +1,5 @@
+error: filter() needs a function that gives true or false, but it gave a number
+ --> errors/filter-not-bool.snw:1:26
+  |
+1 | print([1, 2, 3] | filter(x => x * 2))
+  |                          ^^^^^^^^^^ compare inside it, as in: filter(x => x > 0)
