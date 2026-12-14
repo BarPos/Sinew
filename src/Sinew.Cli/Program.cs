@@ -51,6 +51,8 @@ public static class Program
                 return RunCommand(rest);
             case "watch":
                 return RunCommand(rest, watch: true);
+            case "serve":
+                return ServeCommand.Run(rest);
             case "check":
                 return CheckCommand(rest);
             case "test":
@@ -159,25 +161,11 @@ public static class Program
 
         if (file is null)
         {
-            Workspace? workspace;
-            try
+            file = ProjectEntry(out string? problem);
+            if (file is null)
             {
-                workspace = Workspace.Find(Directory.GetCurrentDirectory());
+                return Fail(problem!, problem!.StartsWith("this is", StringComparison.Ordinal) || problem.StartsWith("no file", StringComparison.Ordinal) ? 2 : 1);
             }
-            catch (FormatException ex)
-            {
-                return Fail(ex.Message);
-            }
-
-            string? entry = workspace?.Project?.Get("project", "entry");
-            if (workspace?.Project is not { } project || entry is null)
-            {
-                return Fail(workspace?.Solution is { } solution && workspace.Project is null
-                    ? $"this is the solution {solution.Name}; cd into one of its projects ({string.Join(", ", solution.Members)}) or give a file"
-                    : "no file given and no sinew.toml with a [project] entry found here", 2);
-            }
-
-            file = Path.Combine(project.Directory, entry);
         }
 
         if (!File.Exists(file))
@@ -218,7 +206,34 @@ public static class Program
             return 1;
         }
 
-        return 0;
+        return result.ExitCode ?? 0;
+    }
+
+    /// <summary>The entry file of the project in this folder, or null with the reason.</summary>
+    internal static string? ProjectEntry(out string? problem)
+    {
+        Workspace? workspace;
+        try
+        {
+            workspace = Workspace.Find(Directory.GetCurrentDirectory());
+        }
+        catch (FormatException ex)
+        {
+            problem = ex.Message;
+            return null;
+        }
+
+        string? entry = workspace?.Project?.Get("project", "entry");
+        if (workspace?.Project is not { } project || entry is null)
+        {
+            problem = workspace?.Solution is { } solution && workspace.Project is null
+                ? $"this is the solution {solution.Name}; cd into one of its projects ({string.Join(", ", solution.Members)}) or give a file"
+                : "no file given and no sinew.toml with a [project] entry found here";
+            return null;
+        }
+
+        problem = null;
+        return Path.Combine(project.Directory, entry);
     }
 
     private static int CheckCommand(string[] args)
@@ -368,6 +383,7 @@ public static class Program
               sinew run [file.snw] [-- args] run a file, or the entry of the project in this folder
               sinew run file.snw --help     show the arguments a script takes
               sinew watch [file.snw]        run, then redraw whenever a watched file or query changes
+              sinew serve [file.snw]        show the file as a report in the browser; it reloads on changes
               sinew check [file.snw]...     check syntax, types and units without running
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin

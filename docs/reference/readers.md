@@ -6,12 +6,15 @@ nav_order: 3
 
 # Reading data
 
-Sinew reads CSV files, Excel workbooks and SQL databases into tables. Whatever the source, the result is an ordinary table: every verb works on it, and `explain` shows where its rows came from, with a SHA-256 of what was read.
+Sinew reads CSV files, Excel workbooks, JSON, Parquet and Arrow files and SQL databases into tables. Whatever the source, the result is an ordinary table: every verb works on it, and `explain` shows where its rows came from, with a SHA-256 of what was read.
 
 | Source | How | Notes |
 | --- | --- | --- |
 | CSV | `read csv "sales.csv"` | detects the delimiter, decimal comma, encoding and header |
 | Excel | `read xlsx "book.xlsx" sheet "March"` | one sheet per read, with an optional cell range |
+| JSON and NDJSON | `read json "orders.json"`, `read ndjson "log.ndjson"` | nested objects become record columns; `unnest` flattens them |
+| Parquet | `read parquet "sales.parquet"` | flat tables; snappy, gzip, brotli or LZ4 compression |
+| Arrow | `read arrow "sales.arrow"` | Arrow IPC files and streams, and Feather version 2 |
 | PostgreSQL | `read sql db "select …"` | through Npgsql, built into `sinew` |
 | SQLite | `read sql "sqlite:data/app.db" "select …"` | through the SQLite library that comes with the operating system |
 | Watched files and queries | `watch "logs/*.csv" as logs` | read again when they change ([live data](live.md)) |
@@ -90,6 +93,61 @@ What each cell becomes:
 A column that mixes numbers and text (a total row with a label, say) becomes text, as the spreadsheet shows it; choose a `range` without that row to keep the numbers. Column types can be declared as with CSV: `read xlsx "book.xlsx" as { revenue: zl dec(2) }`.
 
 Only `.xlsx` workbooks are read. Save older `.xls` files as `.xlsx` first. Sinew does not need Excel installed.
+
+## JSON and NDJSON
+
+`read json` reads an array of objects as rows; their keys become the columns, in the order they first appear, and a key a row lacks is missing there. `with { path: "data.orders" }` picks the part of the document that holds the rows (a number in the path picks an item of a list, from 1).
+
+```sinew
+orders = read json "data/orders.json" with { path: "data.orders" }
+show schema(orders)
+```
+
+| JSON | Value |
+| --- | --- |
+| a number | an exact decimal |
+| a string | text; a column of ISO dates (`2026-11-02`) or datetimes becomes dates or datetimes, and a datetime with a zone (`Z`, `+01:00`) is turned into UTC |
+| `true`, `false` | a bool |
+| `null` | missing |
+| an object | a record, so the column is a record column |
+| an array | a list |
+
+A column whose values have different types, such as a number in one row and text in another, becomes text. Record and list columns are flattened with [`unnest`](verbs.md#unnest): `orders | unnest customer` gives `customer_name` and `customer_city`, and `unnest items` gives each item its own row.
+
+`read ndjson` reads one JSON value per line (also called JSON Lines), as logs are often written; blank lines are skipped. `read json` reads such files too when they end in `.ndjson` or `.jsonl`, or hold one value per line.
+
+```sinew
+events = read ndjson "data/events.ndjson"
+show events | where level == "error" as table
+```
+
+`read json stdin` reads JSON piped into `sinew`.
+
+## Parquet and Arrow
+
+`read parquet` and `read arrow` read the columnar files that data tools such as pandas, Polars, DuckDB and Spark write. Sinew reads them itself, so `sinew` stays one file.
+
+```sinew
+orders = read parquet "data/orders.parquet"
+show orders | group by region | summarize total = sum(amount, skip na) as table
+tickets = read arrow "data/tickets.arrow"
+show tickets | unnest owner as table
+```
+
+| Stored as | Value |
+| --- | --- |
+| integers, decimals | exact decimals |
+| floats and doubles | exact decimals, as written (a float's 15 significant digits); NaN is missing |
+| strings, enums | text |
+| dates | dates |
+| timestamps | datetimes (in UTC when the file says they are) |
+| times and durations | durations |
+| Arrow structs and lists | records and lists, for `unnest` |
+| nulls | missing |
+
+`read parquet` reads flat tables, written with or without dictionaries, in data pages of version 1 or 2, compressed with snappy (the usual default), gzip, brotli or LZ4, or not at all. It cannot yet read nested columns (lists and structs) or zstd compression, which Polars uses by default: write such files with `compression="snappy"`, or save them as Arrow. `read arrow` reads files without compression.
+
+Both take column types like CSV: `read parquet "x.parquet" as { amount: zl dec(2) }`.
 
 ## SQL databases
 

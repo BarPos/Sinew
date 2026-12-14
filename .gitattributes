@@ -8,3 +8,6 @@ tests/golden/cases/data/prices-1250.csv -text
 *.png binary
 *.xlsx binary
 *.db binary
+*.parquet binary
+*.arrow binary
+*.arrows binary

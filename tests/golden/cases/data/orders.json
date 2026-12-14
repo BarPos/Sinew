@@ -1,0 +1,9 @@
+{
+  "data": {
+    "orders": [
+      {"id": 1, "customer": {"name": "Ala", "city": "Leeds"}, "items": [{"sku": "A", "qty": 2}, {"sku": "B", "qty": 1}], "placed": "2026-11-02", "total": 12.50, "paid_at": "2026-11-02T10:15:00Z"},
+      {"id": 2, "customer": {"name": "Bob", "city": "York"}, "items": [], "placed": "2026-11-03", "total": 7, "paid_at": null},
+      {"id": 3, "customer": {"name": "Cyd"}, "items": [{"sku": "A", "qty": 5}], "placed": "2026-11-05", "total": 30.25, "note": "gift"}
+    ]
+  }
+}

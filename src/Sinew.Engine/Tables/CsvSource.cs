@@ -318,6 +318,8 @@ public sealed class CsvSource
                 return TryParseDate(cell, out var date) ? new DateValue(date) : null;
             case ColumnKind.DateTime:
                 return TryParseDateTime(cell, out var dateTime) ? new DateTimeValue(dateTime) : null;
+            case ColumnKind.Duration:
+                return Durations.TryParse(cell, out var duration) ? new DurationValue(duration) : null;
             default:
                 return new TextValue(cell);
         }

@@ -27,13 +27,14 @@ public static class ValueOrder
             (BoolValue x, BoolValue y) => x.Value.CompareTo(y.Value),
             (DateValue x, DateValue y) => x.Value.CompareTo(y.Value),
             (DateTimeValue x, DateTimeValue y) => x.Value.CompareTo(y.Value),
+            (DurationValue x, DurationValue y) => x.Value.CompareTo(y.Value),
             (PeriodValue x, PeriodValue y) when x.Kind == y.Kind => x.Start.CompareTo(y.Start),
             _ => throw SinewException.Runtime($"cannot order a {a.TypeName} against a {b.TypeName}", null),
         };
     }
 
     public static bool IsOrderable(Value value) => value is NumberValue or UncertainValue or FloatValue or TextValue or BoolValue or
-        DateValue or DateTimeValue or PeriodValue or MissingValue;
+        DateValue or DateTimeValue or DurationValue or PeriodValue or MissingValue;
 }
 
 /// <summary>Equality for join and group keys: 1.0 equals 1, and text compares exactly.</summary>

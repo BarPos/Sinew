@@ -1,0 +1,13 @@
+# durations: 90 min, 3 h, 2 days
+d = 90 min
+print(d, d + 1 h, d * 2, d / 3, d / 1 h, d / 1 min)
+print(3 h > 90 min, 1 h == 60 min, [2 h, 30 min, 1 d] | max)
+start = @2026-12-14T09:00
+print(start + 90 min, start - 1 week, @2026-12-14T17:30 - start)
+print(@2026-12-14 + 2 days, @2026-12-14 + 36 h)
+print(sum([1 h, 45 min, 15 min]), mean([1 h, 2 h]), 250 ms, 1.5 s, -2 h)
+print(parse_duration("1 h 30 min"), parse_duration("1:30"), parse_duration("2.03:00:00"), parse_duration("soon"))
+
+# a unit named like a time unit is a quantity, not a duration
+unit h
+print(3 h + 2 h, type_of(3 h))

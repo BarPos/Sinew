@@ -1,0 +1,3 @@
+# read json stdin: piped input
+rows = read json stdin
+show rows | where n > 1 as table

@@ -302,6 +302,8 @@ public sealed class TypeChecker
     {
         switch (expr)
         {
+            case NumberExpr number when Durations.FromLiteral(number, _units) is not null:
+                return SimpleT.Duration;
             case NumberExpr number:
                 return new NumberT(number.Unit is null ? null : TypeResolver.ResolveUnit(number.Unit, _units, inType: false));
             case BoolExpr:

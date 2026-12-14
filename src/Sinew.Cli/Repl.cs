@@ -34,12 +34,12 @@ internal static class Repl
                     Evaluate(engine, buffer.ToString(), inputNumber, forceComplete: true);
                 }
 
-                if (interactive)
+                if (interactive && _exitCode is null)
                 {
                     Console.WriteLine();
                 }
 
-                return 0;
+                return _exitCode ?? 0;
             }
 
             if (buffer.Length == 0 && live.HasSources && live.Poll() is { Changed.Count: > 0 } update)
@@ -76,8 +76,15 @@ internal static class Repl
                 buffer.Clear();
                 inputNumber++;
             }
+
+            if (_exitCode is { } code)
+            {
+                return code; // exit(code) leaves the REPL
+            }
         }
     }
+
+    private static int? _exitCode;
 
     /// <summary>Returns false when the input is unfinished and more lines are needed.</summary>
     private static bool Evaluate(SinewEngine engine, string code, int inputNumber, bool forceComplete)
@@ -98,6 +105,12 @@ internal static class Repl
                 Console.WriteLine(shown);
             }
 
+            return true;
+        }
+
+        if (result.ExitCode is { } exit)
+        {
+            _exitCode = exit;
             return true;
         }
 

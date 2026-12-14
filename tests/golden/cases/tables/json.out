@@ -1,0 +1,44 @@
+note: read orders.json: 3 rows, 7 columns
+orders · 3 rows × 7 columns · from orders.json
+    id  customer                      items                                     placed       total  paid_at           note
+number  record                        list                                      date        number  datetime?         text?
+------  ----------------------------  ----------------------------------------  ----------  ------  ----------------  -------
+     1  {name: "Ala", city: "Leeds"}  [{sku: "A", qty: 2}, {sku: "B", qty: 1}]  2026-11-02   12.50  2026-11-02 10:15  missing
+     2  {name: "Bob", city: "York"}   []                                        2026-11-03    7.00  missing           missing
+     3  {name: "Cyd"}                 [{sku: "A", qty: 5}]                      2026-11-05   30.25  missing           gift
+7 rows × 3 columns
+column    type      nullable
+text      text      bool
+--------  --------  --------
+id        number    false
+customer  record    false
+items     list      false
+placed    date      false
+total     number    false
+paid_at   datetime  true
+note      text      true
+flat · 4 rows × 4 columns · from orders.json
+    id  customer_name  items_sku  items_qty
+number  text           text?        number?
+------  -------------  ---------  ---------
+     1  Ala            A                  2
+     1  Ala            B                  1
+     2  Bob            missing      missing
+     3  Cyd            A                  5
+orders · 3 rows × 3 columns · from orders.json
+    id  customer_name  customer_city
+number  text           text?
+------  -------------  -------------
+     1  Ala            Leeds
+     2  Bob            York
+     3  Cyd            missing
+note: read events.ndjson: 4 rows, 4 columns
+events · 4 rows × 4 columns · from events.ndjson
+t                 level      ms  user
+datetime          text   number  text?
+----------------  -----  ------  -------
+2026-12-01 08:00  info       12  missing
+2026-12-01 08:01  error     340  missing
+2026-12-01 08:02  info       15  missing
+2026-12-01 08:04  info       18  ala
+1

@@ -6,8 +6,8 @@ namespace Sinew.Engine.Reports;
 /// <summary>One part of a report: a paragraph, a picture or table, or a section with its own parts.</summary>
 public abstract record ReportItem;
 
-/// <summary><c>text "…"</c>: a paragraph.</summary>
-public sealed record TextItem(string Text) : ReportItem;
+/// <summary><c>text "…"</c>: a paragraph. <see cref="Printed"/> marks lines from print under <c>sinew serve</c>, kept as written.</summary>
+public sealed record TextItem(string Text, bool Printed = false) : ReportItem;
 
 /// <summary>
 /// <c>show x [as bars]</c> inside a report: the value and how to show it, drawn when the report is shown

@@ -185,6 +185,33 @@ show sales
   | where total == 0 as table
 ```
 
+## rename
+
+Gives columns new names, `new = old`, and keeps every other column where it was.
+
+```sinew
+show sales | rename who = customer, value = amount | head 3 as table
+```
+
+## sample
+
+Keeps rows picked at random, in their order: a number of rows, or a share of them. `seed:` picks the same rows on every run.
+
+```sinew
+show sales | sample 5, seed: 42 as table
+show len(sales | sample 0.25)
+```
+
+## unnest
+
+Flattens nested data, such as JSON read with [`read json`](readers.md#json-and-ndjson). A record column becomes one column per field, named `column_field`; a list column gives each item a row of its own, repeating the other columns (an empty list keeps its row, with a missing item). Without columns, `unnest` flattens every record column.
+
+```sinew
+orders = read json "data/orders.json" with { path: "data.orders" }
+show orders | unnest customer | select id, customer_name, customer_city as table
+show orders | unnest items | unnest items | select id, items_sku, items_qty as table
+```
+
 ## distinct
 
 Removes duplicate rows, keeping the first. With column names, it keeps only those columns.
@@ -207,7 +234,7 @@ show sales
   | head 5
 ```
 
-Window functions: `rank`, `dense_rank`, `row_number`, `running_sum`, `lag(x)` and `lead(x)`, plus every aggregate.
+Window functions: `rank`, `dense_rank`, `row_number`, `running_sum`, `lag(x)` and `lead(x)`, plus every aggregate. The [statistics](functions.md#statistics) `zscore`, `outliers` and `bins` give a value per row the same way.
 
 ## Your own verbs
 
@@ -225,4 +252,4 @@ show sales | top_share(amount, by: customer) as table
 
 ## Helpers
 
-`columns(t)` lists a table's column names, `len(t)` counts its rows, `t.amount` is a column as a list, and `t[1]` is its first row as a record.
+`columns(t)` lists a table's column names, `schema(t)` gives a table of its columns and their types, `len(t)` counts its rows, `t.amount` is a column as a list, and `t[1]` is its first row as a record.

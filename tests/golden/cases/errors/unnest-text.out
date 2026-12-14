@@ -1,0 +1,6 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: unnest takes record and list columns, but 'customer' is text
+ --> errors/unnest-text.snw:1:43
+  |
+1 | t = read csv "../data/sales.csv" | unnest customer
+  |                                           ^^^^^^^^ records become columns and lists become rows; JSON objects and arrays read as these

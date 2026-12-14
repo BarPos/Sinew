@@ -360,7 +360,7 @@ public sealed class Parser
 
     /// <summary>The type names; any other name where a type is expected is a unit, as in <c>zl dec(2)</c>.</summary>
     private static readonly HashSet<string> TypeNames =
-        ["any", "number", "decimal", "dec", "float", "int", "path", "column", "text", "bool", "date", "datetime", "list", "record", "function", "secret"];
+        ["any", "number", "decimal", "dec", "float", "int", "path", "column", "text", "bool", "date", "datetime", "duration", "list", "record", "function", "secret"];
 
     private static readonly HashSet<string> NumberTypeNames = ["number", "decimal", "dec", "int"];
 
