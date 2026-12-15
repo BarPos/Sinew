@@ -22,6 +22,7 @@ nav_order: 14
 | `sinew fmt [file or folder]... [--check]` | lays out files in the standard style; `--check` changes nothing and fails when a file is not formatted ([more](#sinew-fmt)) |
 | `sinew render notebook.snwnb [--to html\|md] [-o file]` | runs a notebook and saves its text, code and outputs as one HTML or Markdown page ([more](notebooks.md#running-a-notebook)) |
 | `sinew lsp` | the language server, for editors: errors as you type, completion, hover and formatting ([more](../editors.md#language-server)) |
+| `sinew mcp` | an MCP server for AI agents: run and check code in one session, look at names and tables, read the reference ([more](../editors.md#ai-agents)) |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |
 | `sinew task [name]` | runs a task from `[tasks]`, or lists them ([more](projects.md#tasks)) |
