@@ -120,8 +120,12 @@ public sealed class SinewError
             (Line, Column) = span.Source.GetPosition(span.Start);
             SourceName = span.Source.Name;
             Offset = span.Start;
+            Length = span.Length;
         }
     }
+
+    /// <summary>How many characters the error points at.</summary>
+    internal int Length { get; }
 
     /// <summary>Where the error points, counted in characters from the start of the source.</summary>
     internal int? Offset { get; }
@@ -610,7 +614,10 @@ public sealed class SinewEngine : IDisposable
     public IReadOnlyList<SinewError> Warnings { get; private set; } = [];
 
     /// <summary>Parses and type-checks <paramref name="code"/> with this engine's project, packages and bindings, without running it.</summary>
-    public SinewError? CheckCode(string code, string sourceName = "<input>")
+    public SinewError? CheckCode(string code, string sourceName = "<input>") => CheckCode(code, sourceName, insight: null);
+
+    /// <summary>Like <see cref="CheckCode(string, string)"/>, and records the names and tables the checker saw, for the language server.</summary>
+    internal SinewError? CheckCode(string code, string sourceName, global::Sinew.Engine.Checking.CheckInsight? insight)
     {
         try
         {
@@ -625,7 +632,7 @@ public sealed class SinewEngine : IDisposable
                 RequireExpect(program);
             }
 
-            Warnings = [.. global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program).Select(w => new SinewError(w, warning: true))];
+            Warnings = [.. global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program, includeGlobals: true, insight).Select(w => new SinewError(w, warning: true))];
             return null;
         }
         catch (SinewException ex)

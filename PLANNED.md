@@ -32,7 +32,7 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | ~~6~~ | ~~`complete` verb that adds a row for every missing period in a range: `complete month(date) fill total = 0`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | ~~7~~ | ~~Syntax highlighting grammar for VS Code and other editors~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#27](https://github.com/BarPos/Sinew/pull/27) |
 | ~~8~~ | ~~`sinew fmt` code formatter~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#27](https://github.com/BarPos/Sinew/pull/27) |
-| 9 | Language server built on the type checker: errors as you type, column name completion | Medium | L | idea | Builds on 7 |
+| ~~9~~ | ~~Language server built on the type checker: errors as you type, column name completion~~ | ~~Medium~~ | ~~L~~ | ~~idea~~ | [#28](https://github.com/BarPos/Sinew/pull/28) |
 | 10 | `compare` verb: the rows added, removed and changed between two tables, by key | Medium | M | idea | |
 | ~~11~~ | ~~`save "x.xlsx"` for tables~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 12 | Writing to SQL tables: append and upsert | Medium | M | idea | |
