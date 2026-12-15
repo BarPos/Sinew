@@ -1,0 +1,11 @@
+# a binding with a built-in's name warns, but does not hide the built-in
+count = 3
+sum = 10
+sales = read csv "data/sales.csv"
+sales | summarize orders = count(), total = sum(amount) | show
+show count([4, 5])
+show count + sum
+
+# a function named like an aggregate does not change summarize either
+fn mean(x) = 0
+sales | summarize avg = mean(amount) | show

@@ -255,6 +255,14 @@ public sealed class Binder
             throw SinewException.Runtime($"unknown function '{name}'", callee.Span, Suggestions.DidYouMean(name, _env.AllNames()));
         }
 
+        if (_interpreter.Root.TryGet(name, out var builtinValue) && builtinValue is FunctionValue &&
+            (value is not FunctionValue || IsAggregateName(name)))
+        {
+            // Inside a verb, sum() and count() are always the aggregates, and a binding such as
+            // count = 3 never hides a built-in function.
+            value = builtinValue;
+        }
+
         if (value is VerbFunction { Fallback: { } scalar })
         {
             value = scalar; // fill is a verb on tables and a function on values
@@ -279,7 +287,8 @@ public sealed class Binder
             return new BCall(span, convert, [new BArg(null, Bind(valueExpr), valueExpr.Span)]);
         }
 
-        bool isBuiltin = _interpreter.Root.TryGet(name, out var root) && ReferenceEquals(root, value);
+        bool isBuiltin = _interpreter.Root.TryGet(name, out var root) &&
+            (ReferenceEquals(root, value) || root is VerbFunction { Fallback: var rootScalar } && ReferenceEquals(rootScalar, value));
         if (isBuiltin && (Aggregates.Names.Contains(name) || Aggregates.WindowNames.Contains(name) ||
                           Stats.PairNames.Contains(name) || Stats.RowNames.Contains(name)))
         {
@@ -304,6 +313,10 @@ public sealed class Binder
 
         return new BCall(span, function, bound);
     }
+
+    /// <summary>Names that inside a table verb always mean the built-in aggregate or window function.</summary>
+    public static bool IsAggregateName(string name)
+        => Aggregates.Names.Contains(name) || Aggregates.WindowNames.Contains(name) || Stats.PairNames.Contains(name) || Stats.RowNames.Contains(name);
 
     private BAggregate BindAggregate(string name, TextSpan nameSpan, IReadOnlyList<Argument> arguments, TextSpan span, Expr? input)
     {

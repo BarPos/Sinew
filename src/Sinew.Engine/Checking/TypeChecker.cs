@@ -35,14 +35,20 @@ public sealed class TypeChecker
         _units = interpreter.Units.Clone();
     }
 
-    /// <summary>Checks a whole program against the interpreter's current names. Throws the first error found.</summary>
-    public static void Check(Interpreter interpreter, ProgramSyntax program) => Check(interpreter, program, includeGlobals: true);
+    /// <summary>Problems that do not stop the run, such as a binding that takes a built-in function's name.</summary>
+    public List<SinewException> Warnings { get; } = [];
+
+    /// <summary>
+    /// Checks a whole program against the interpreter's current names. Throws the first error found and
+    /// returns the warnings.
+    /// </summary>
+    public static IReadOnlyList<SinewException> Check(Interpreter interpreter, ProgramSyntax program) => Check(interpreter, program, includeGlobals: true);
 
     /// <summary>
     /// Checks a program. Without <paramref name="includeGlobals"/> only built-in names are known, as for a
     /// package's files, which cannot see the program that uses them.
     /// </summary>
-    public static void Check(Interpreter interpreter, ProgramSyntax program, bool includeGlobals)
+    public static IReadOnlyList<SinewException> Check(Interpreter interpreter, ProgramSyntax program, bool includeGlobals)
     {
         var root = new CheckScope();
         foreach (string name in interpreter.Root.AllNames())
@@ -67,7 +73,9 @@ public sealed class TypeChecker
             globals.Define("args", new RecordT(default));
         }
 
-        new TypeChecker(interpreter).Statements(program.Statements, globals);
+        var checker = new TypeChecker(interpreter);
+        checker.Statements(program.Statements, globals);
+        return checker.Warnings;
     }
 
     // ----- Statements -----
@@ -103,6 +111,15 @@ public sealed class TypeChecker
                 }
 
                 RefuseMixedMoney(type, binding.NameSpan);
+                if (_interpreter.Root.TryGet(binding.Name, out var builtin) && builtin is VerbFunction || Binder.IsAggregateName(binding.Name))
+                {
+                    Warnings.Add(new SinewException(
+                        ErrorKind.Type,
+                        $"'{binding.Name}' is also a built-in function",
+                        binding.NameSpan,
+                        $"after | and inside table verbs {binding.Name} still means the built-in; a different name avoids confusion, such as {binding.Name}_value"));
+                }
+
                 scope.Define(binding.Name, type);
                 return SimpleT.Missing;
             }
@@ -616,6 +633,18 @@ public sealed class TypeChecker
             function = Name(name, callee.Span, scope, variable: false);
         }
 
+        if (_interpreter.Root.TryGet(name, out var builtin) && builtin is FunctionValue builtinFunction &&
+            (function is not FunctionT || (_verb is not null && Binder.IsAggregateName(name))))
+        {
+            // count = 3 does not hide count(), and inside a verb sum() is always the aggregate
+            function = new FunctionT(builtinFunction, null);
+        }
+
+        if (function is FunctionT { Builtin: VerbFunction { Fallback: BuiltinFunction scalar } })
+        {
+            function = new FunctionT(scalar, null); // count(x) called directly is the aggregate
+        }
+
         return Invoke(function, name, null, call.Arguments, scope);
     }
 
@@ -990,6 +1019,25 @@ public sealed class TypeChecker
                     }
 
                     return current is null ? UnknownT.Instance : current with { GroupKeys = keys.ToImmutable() };
+                }
+
+                case "count":
+                {
+                    var by = arguments.Where(a => a.Kind == ArgumentKind.Named && a.Name == "by")
+                        .Select(a => a with { Name = null, Kind = ArgumentKind.Positional }).ToList();
+                    if (by.Count == 0)
+                    {
+                        return table is { IsGrouped: true }
+                            ? new TableT([.. table.GroupKeys.Select(k => table.Column(k) ?? new ColumnT(k, UnknownT.Instance)), new ColumnT("n", NumberT.Plain)], [])
+                            : NumberT.Plain;
+                    }
+
+                    if (Verb("group by", table, by, scope) is not TableT grouped)
+                    {
+                        return UnknownT.Instance;
+                    }
+
+                    return new TableT([.. grouped.GroupKeys.Select(k => grouped.Column(k) ?? new ColumnT(k, UnknownT.Instance)), new ColumnT("n", NumberT.Plain)], []);
                 }
 
                 case "complete":

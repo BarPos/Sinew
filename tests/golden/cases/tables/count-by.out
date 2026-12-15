@@ -1,0 +1,18 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · bars: n by status
+paid      ██████████████████████████████████████████████████████████████████ 20
+pending   ██████▋ 2
+refunded  ██████▋ 2
+sales · 3 rows × 3 columns · from sales.csv
+status  month         n
+text    month    number
+------  -------  ------
+paid    2026-09       7
+paid    2026-11       7
+paid    2026-10       6
+24
+sales · bars: n by status
+paid      ██████████████████████████████████████████████████████████████████ 20
+pending   ██████▋ 2
+refunded  ██████▋ 2
+3

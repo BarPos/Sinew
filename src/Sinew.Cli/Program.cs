@@ -267,7 +267,13 @@ public static class Program
                 continue;
             }
 
-            if (SinewEngine.Check(File.ReadAllText(file), file, Path.GetDirectoryName(Path.GetFullPath(file))) is { } error)
+            var error = SinewEngine.Check(File.ReadAllText(file), file, Path.GetDirectoryName(Path.GetFullPath(file)), out var warnings);
+            foreach (var warning in warnings)
+            {
+                Console.Error.WriteLine(warning.Formatted);
+            }
+
+            if (error is not null)
             {
                 Console.Error.WriteLine(error.Formatted);
                 failures++;
