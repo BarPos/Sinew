@@ -154,6 +154,8 @@ public sealed record ReadExpr(
     /// apply; types written in <c>as { … }</c> win over it.
     /// </summary>
     public Expr? Schema { get; init; }
+    /// <summary><c>read sql db "select …" cache 1 h</c>: how long the query's rows may be reused.</summary>
+    public Expr? Cache { get; init; }
 }
 
 /// <summary>

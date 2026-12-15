@@ -969,6 +969,10 @@ public sealed class Parser
                 name = name + "." + Name(member);
                 nameToken = new Token(TokenKind.Identifier, nameToken.Span.To(member.Span), name, name);
             }
+            else if (name == "write" && Check(TokenKind.Identifier) && Current.Text == "sql")
+            {
+                return ParseWriteSql(input, nameToken);
+            }
             else if (name == "group" && Check(TokenKind.By))
             {
                 nameToken = new Token(TokenKind.Identifier, nameToken.Span.To(Advance().Span), "group by", "group by");
@@ -1013,6 +1017,53 @@ public sealed class Parser
         }
 
         return new PipeExpr(input.Span.To(end), input, function, arguments);
+    }
+
+    /// <summary>
+    /// <c>… | write sql db "visits"</c> appends the rows to a table; <c>… | write sql db "visits" upsert by id</c>
+    /// updates the rows whose key is there and appends the others. Becomes the verb "write sql" with the
+    /// database and table as plain arguments, the mode as <c>mode</c> and the keys as <c>by</c>.
+    /// </summary>
+    private PipeExpr ParseWriteSql(Expr input, Token writeToken)
+    {
+        var sqlToken = Advance();
+        var nameToken = new Token(TokenKind.Identifier, writeToken.Span.To(sqlToken.Span), "write sql", "write sql");
+        if (Check(TokenKind.Newline) || Check(TokenKind.EndOfFile) || Check(TokenKind.Pipe))
+        {
+            throw Unexpected("a database and a table name", "write: sales | write sql db \"sales\"");
+        }
+
+        var database = ParseExpression(PipePower + 1);
+        if (Check(TokenKind.Newline) || Check(TokenKind.EndOfFile) || Check(TokenKind.Pipe))
+        {
+            throw Unexpected("the name of the table to write to", "write: sales | write sql db \"sales\"");
+        }
+
+        var table = ParseExpression(PipePower + 1);
+        var arguments = new List<Argument>
+        {
+            new(database.Span, null, database),
+            new(table.Span, null, table),
+        };
+        TextSpan end = table.Span;
+        if (Check(TokenKind.Identifier) && Current.Text is "append" or "upsert")
+        {
+            var modeToken = Advance();
+            arguments.Add(new Argument(modeToken.Span, "mode", new StringExpr(modeToken.Span, [new TextSegment(modeToken.Text)]), ArgumentKind.Named));
+            end = modeToken.Span;
+            if (modeToken.Text == "upsert")
+            {
+                if (!Check(TokenKind.By))
+                {
+                    throw Unexpected("'by' and the key columns after upsert", "write: sales | write sql db \"sales\" upsert by id");
+                }
+
+                Advance();
+                ParseLooseArgumentList("by", arguments, ref end);
+            }
+        }
+
+        return new PipeExpr(input.Span.To(end), input, new NameExpr(nameToken.Span, "write sql"), arguments);
     }
 
     /// <summary><c>as bars</c> or <c>as chart(x: month, y: total)</c> after show: the representation to use.</summary>
@@ -1298,9 +1349,16 @@ public sealed class Parser
         var types = new List<ColumnTypeDecl>();
         Expr? options = null;
         Expr? schema = null;
+        Expr? cache = null;
         while (true)
         {
-            if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
+            if (Check(TokenKind.Identifier) && Current.Text == "cache" && format == "sql")
+            {
+                Advance();
+                cache = ParseExpression(PipePower + 1);
+                end = cache.Span;
+            }
+            else if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
             {
                 bool isSheet = Advance().Text == "sheet";
                 var clause = ParseExpression(PipePower + 1);
@@ -1360,6 +1418,7 @@ public sealed class Parser
             Sheet = sheet,
             Range = range,
             Schema = schema,
+            Cache = cache,
         };
     }
 
