@@ -57,7 +57,7 @@ print("A brace: \{ and a quote: \"")
 
 ## Names
 
-`=` binds a name to a value. A name is bound once in a program: binding it again is an error, so a value never changes under you. Pick a new name instead (`sales`, then `paid`, then `monthly`). In the REPL a name can be bound again. A name you bind hides a built-in function with the same name, such as `count` or `sum`, so pick names that are not functions.
+`=` binds a name to a value. A name is bound once in a program: binding it again is an error, so a value never changes under you. Pick a new name instead (`sales`, then `paid`, then `monthly`). In the REPL a name can be bound again. A name you bind never hides a built-in function: after `|` and when called, as in `count = 3` and then `count(xs)`, a name that is not a function still means the built-in, and inside table verbs `sum()`, `count()` and the other aggregates are always the built-ins, even next to a function of your own with that name. `sinew check` and `sinew run` warn when a binding takes the name of a verb or an aggregate, such as `count = …`, since the code reads better with another name.
 
 A type after the name converts the value and checks it:
 

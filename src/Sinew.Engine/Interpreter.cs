@@ -546,6 +546,12 @@ public sealed class Interpreter
             case CallExpr call:
             {
                 var callee = Evaluate(call.Callee, env);
+                if (callee is not FunctionValue && call.Callee is NameExpr { Name: var calleeName } && Root.TryGet(calleeName, out var builtin) && builtin is FunctionValue)
+                {
+                    // count = 3 does not hide count(): a binding that is not a function never hides a built-in one
+                    callee = builtin;
+                }
+
                 if (callee is not FunctionValue function)
                 {
                     throw SinewException.Runtime($"a {callee.TypeName} cannot be called like a function", call.Callee.Span);

@@ -108,13 +108,13 @@ public enum OutputFormat
 /// <summary>An error from a Sinew program, with its position.</summary>
 public sealed class SinewError
 {
-    internal SinewError(SinewException exception)
+    internal SinewError(SinewException exception, bool warning = false)
     {
         Message = exception.Message;
         Hint = exception.Hint;
-        Kind = exception.Kind.ToString().ToLowerInvariant();
+        Kind = warning ? "warning" : exception.Kind.ToString().ToLowerInvariant();
         IsIncompleteInput = exception.IsIncompleteInput;
-        Formatted = DiagnosticFormatter.Format(exception);
+        Formatted = DiagnosticFormatter.Format(exception, warning ? "warning" : null);
         if (exception.Span is { } span)
         {
             (Line, Column) = span.Source.GetPosition(span.Start);
@@ -126,7 +126,7 @@ public sealed class SinewError
     /// <summary>Where the error points, counted in characters from the start of the source.</summary>
     internal int? Offset { get; }
 
-    /// <summary>"syntax", "type" or "runtime".</summary>
+    /// <summary>"syntax", "type", "runtime", "check", or "warning" for a problem that does not stop the run.</summary>
     public string Kind { get; }
 
     /// <summary>What went wrong.</summary>
@@ -416,7 +416,13 @@ public sealed class SinewEngine : IDisposable
             {
                 try
                 {
-                    global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program); // before any data is read
+                    // before any data is read
+                    var warnings = global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program);
+                    Warnings = [.. warnings.Select(w => new SinewError(w, warning: true))];
+                    foreach (var warning in warnings)
+                    {
+                        (_options.Notes ?? _interpreter.Output).WriteLine(DiagnosticFormatter.Format(warning, "warning"));
+                    }
                 }
                 catch (SinewException ex) when (!Settings.Strict && ex.Kind != ErrorKind.Syntax)
                 {
@@ -589,10 +595,19 @@ public sealed class SinewEngine : IDisposable
     /// are certain before any data is read. Relative file names start from <paramref name="baseDirectory"/>.
     /// </summary>
     public static SinewError? Check(string code, string sourceName = "<input>", string? baseDirectory = null)
+        => Check(code, sourceName, baseDirectory, out _);
+
+    /// <summary>Like <see cref="Check(string, string, string?)"/>, and also gives the warnings, such as a binding that hides a built-in.</summary>
+    public static SinewError? Check(string code, string sourceName, string? baseDirectory, out IReadOnlyList<SinewError> warnings)
     {
         using var engine = Create(new SinewOptions { BaseDirectory = baseDirectory, Output = TextWriter.Null, Notes = TextWriter.Null });
-        return engine.CheckCode(code, sourceName);
+        var error = engine.CheckCode(code, sourceName);
+        warnings = engine.Warnings;
+        return error;
     }
+
+    /// <summary>The warnings of the last check or run, such as a binding that takes a built-in function's name.</summary>
+    public IReadOnlyList<SinewError> Warnings { get; private set; } = [];
 
     /// <summary>Parses and type-checks <paramref name="code"/> with this engine's project, packages and bindings, without running it.</summary>
     public SinewError? CheckCode(string code, string sourceName = "<input>")
@@ -610,7 +625,7 @@ public sealed class SinewEngine : IDisposable
                 RequireExpect(program);
             }
 
-            global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program);
+            Warnings = [.. global::Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program).Select(w => new SinewError(w, warning: true))];
             return null;
         }
         catch (SinewException ex)

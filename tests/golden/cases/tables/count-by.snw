@@ -1,0 +1,12 @@
+sales = read csv "../data/sales.csv"
+
+# count by is group by and summarize n = count()
+sales | count by status | show
+sales | count by status, month(date) | sort n desc | head 3 | show
+
+# without by: the number of rows, or the rows of each group
+show sales | count
+sales | group by status | count | show
+
+# count still counts a list
+show count([1, 2, 3])

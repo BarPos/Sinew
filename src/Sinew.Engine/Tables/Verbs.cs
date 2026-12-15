@@ -176,6 +176,9 @@ public static class Verbs
             env.Define(name, new BuiltinFunction(name, parameters, ctx => AggregateOutsideVerb(name, ctx)));
         }
 
+        // count is an aggregate on lists and columns, and on a table `t | count by region` counts the rows of each group.
+        Verb("count", "count by region, month(date)", Count);
+
         foreach (string name in Aggregates.WindowNames)
         {
             env.Define(name, new BuiltinFunction(name, ["...values"], ctx => throw ctx.Error(
@@ -217,6 +220,34 @@ public static class Verbs
         {
             throw ctx.Error(ex.Message, 0, ex.Hint);
         }
+    }
+
+    /// <summary>
+    /// <c>t | count by region</c>: the same as <c>t | group by region | summarize n = count()</c>.
+    /// Without by it is the number of rows, or the rows of each group after group by.
+    /// </summary>
+    private static Value Count(VerbCall call)
+    {
+        call.Allow(positional: false, assign: false, "by");
+        var by = call.Named("by");
+        var count = new Argument(call.NameSpan, "n", new CallExpr(call.NameSpan, new NameExpr(call.NameSpan, "count"), []), ArgumentKind.Assign);
+        if (by.Count == 0)
+        {
+            return call.Input.IsGrouped
+                ? Summarize(new VerbCall(call.Interpreter, call.Env, call.Verb, call.Input, [count], call.Span, call.NameSpan))
+                : new NumberValue(call.Input.Data.RowCount);
+        }
+
+        call.RequireUngrouped();
+        var keys = by.Select(a => a with { Name = null, Kind = ArgumentKind.Positional }).ToList();
+        var grouped = (TableValue)GroupBy(new VerbCall(call.Interpreter, call.Env, call.Verb, call.Input, keys, call.Span, call.NameSpan));
+        if (grouped.GroupKeys.Contains("n"))
+        {
+            throw call.Error("count by names its count column n, which is already a group key here", by[0].Span,
+                "write: group by … | summarize count = count()");
+        }
+
+        return Summarize(new VerbCall(call.Interpreter, call.Env, call.Verb, grouped, [count], call.Span, call.NameSpan));
     }
 
     private static Value Where(VerbCall call)

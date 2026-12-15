@@ -360,7 +360,13 @@ internal static class ProjectCommands
                 count++;
                 string relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/');
                 string text = File.ReadAllText(file);
-                if (SinewEngine.Check(text, relative, project.Directory) is { } error)
+                var error = SinewEngine.Check(text, relative, project.Directory, out var warnings);
+                foreach (var warning in warnings)
+                {
+                    Console.Error.WriteLine(warning.Formatted);
+                }
+
+                if (error is not null)
                 {
                     Console.Error.WriteLine(error.Formatted);
                     failures++;

@@ -1,0 +1,23 @@
+warning: 'count' is also a built-in function
+ --> shadowing.snw:2:1
+  |
+2 | count = 3
+  | ^^^^^ after | and inside table verbs count still means the built-in; a different name avoids confusion, such as count_value
+warning: 'sum' is also a built-in function
+ --> shadowing.snw:3:1
+  |
+3 | sum = 10
+  | ^^^ after | and inside table verbs sum still means the built-in; a different name avoids confusion, such as sum_value
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+sales · 1 row × 2 columns · from sales.csv
+orders     total
+number    number
+------  --------
+    24  12108.05
+2
+13
+sales · 1 row × 1 column · from sales.csv
+                           avg
+                        number
+------------------------------
+504.50208333333333333333333333

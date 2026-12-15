@@ -85,6 +85,17 @@ show sales
 
 Aggregates: `count()`, `count(x)` (rows where x is not missing), `sum`, `mean`, `median`, `min`, `max`, `quantile(x, p)`, `stdev`, `first`, `last`, and `share(x)`, a group's percentage of the total. Summing a column with missing values is an error: write `sum(x, skip na)` to leave them out, or `fill` them first (see [missing values](checks.md#missing-values)).
 
+## count by
+
+Counts the rows of each group. `count by status` is the same as `group by status | summarize n = count()`; the count is in a column named `n`. Keys work as in `group by`, so `count by month(date)` makes a column named `month`.
+
+```sinew
+show sales | count by status as table
+show sales | count by status, month(date) | sort n desc | head 3 as table
+```
+
+Without `by`, `count` gives the number of rows: `sales | count` is a number. After `group by`, a bare `count` counts each group.
+
 ## sort
 
 Orders rows by one or more keys. `desc` reverses a key, `asc` is the default. Sorting is stable, and missing values sort last.

@@ -24,8 +24,8 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 
 | # | Feature | Priority | Effort | Source | Notes |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Built-in functions are not hidden by names you bind: after `\|` and inside aggregates a built-in always wins, and the type checker warns when a binding takes a built-in's name (such as `count = …`) | High | S | idea | |
-| 2 | `count by x` shortcut for `group by x \| summarize n = count()` | High | S | spec | |
+| ~~1~~ | ~~Built-in functions are not hidden by names you bind: after `\|` and inside aggregates a built-in always wins, and the type checker warns when a binding takes a built-in's name (such as `count = …`)~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#22](https://github.com/BarPos/Sinew/pull/22) |
+| ~~2~~ | ~~`count by x` shortcut for `group by x \| summarize n = count()`~~ | ~~High~~ | ~~S~~ | ~~spec~~ | [#22](https://github.com/BarPos/Sinew/pull/22) |
 | ~~3~~ | ~~Lambdas (`x => x * 2`) with `map` and `filter` on lists~~ | ~~High~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | ~~4~~ | ~~`case` expression for many branches: `case when amount > 1000 do "big" when amount > 100 do "mid" else "small" end`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 5 | Named schemas: `type Sale = { amount: zl dec(2), date: date }`, used as `read csv "x.csv" as Sale` and exportable from packages | High | S–M | idea | |
