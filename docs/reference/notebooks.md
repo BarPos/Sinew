@@ -14,7 +14,7 @@ title: Paid sales by region
 ---
 Sales from `data/sales.csv`, paid orders only.
 
-```sinew load
+```sinew
 sales = read csv "data/sales.csv" | where status == "paid"
 sales | count
 ```
@@ -31,7 +31,7 @@ chart(by_region, x: region_id, y: total)
 ## The format
 
 - An optional front matter block, between `---` lines at the very top, may set `title:`. Without it the title is the file name.
-- A code cell starts with a line of three backticks and `sinew`, and ends at the next line of three backticks. A word after `sinew` names the cell (`load` above); editors show it, and it has no other meaning.
+- A code cell starts with a line of three backticks and `sinew`, and ends at the next line of three backticks. A word after `sinew` names the cell, as in ` ```sinew load `; editors show it, and it has no other meaning.
 - Everything else is Markdown text: headings, paragraphs, lists, quotes, links, `code` and code blocks in other languages, which stay text.
 - All code cells share one set of names, as if they were one script, in the order they appear.
 
