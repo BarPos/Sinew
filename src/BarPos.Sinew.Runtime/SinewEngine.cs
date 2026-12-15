@@ -9,6 +9,18 @@ using Sinew.Syntax;
 
 namespace BarPos.Sinew.Runtime;
 
+/// <summary>A name bound at the top level of an engine, as <see cref="SinewEngine.Bindings"/> lists it.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Type">The kind of value: number, text, bool, date, table, list, record, function, chart and so on.</param>
+/// <param name="Unit">For a number with a unit, such as 12 zl, the unit (zl); otherwise null.</param>
+/// <param name="Preview">One line of at most 80 characters: the value as the REPL shows it, or a table's size and columns.</param>
+/// <param name="Columns">For a table, its columns with their types; otherwise null.</param>
+/// <param name="Rows">For a table that has already run, its number of rows; otherwise null.</param>
+public sealed record SinewBinding(string Name, string Type, string? Unit, string Preview, IReadOnlyList<SinewBindingColumn>? Columns, long? Rows);
+
+/// <summary>A column of a table binding: its name and its type as Sinew writes it, such as zl, text or date?.</summary>
+public sealed record SinewBindingColumn(string Name, string Type);
+
 /// <summary>Options for <see cref="SinewEngine.Create"/>.</summary>
 public sealed class SinewOptions
 {
@@ -689,6 +701,46 @@ public sealed class SinewEngine : IDisposable
         var error = engine.CheckCode(code, sourceName);
         warnings = engine.Warnings;
         return error;
+    }
+
+    /// <summary>
+    /// The names bound at the top level of this engine, sorted by name, with their types and a short preview, as an
+    /// IDE's environment pane shows them. Listing never runs a table: a table that has not run yet has no row count.
+    /// </summary>
+    public IReadOnlyList<SinewBinding> Bindings
+        => [.. _interpreter.Globals.LocalNames
+            .Order(StringComparer.Ordinal)
+            .Select(name => (Name: name, Value: _interpreter.Globals.TryGet(name, out var value) ? value : NothingValue.Instance))
+            .Where(b => !(b.Name == "args" && b.Value is RecordValue { Fields: [{ Key: "raw" }] })) // the engine's own, when the script declares no arguments
+            .Select(b => Describe(b.Name, b.Value))];
+
+    /// <summary>The rows of the table bound to <paramref name="name"/>, running it first if needed; null when the name holds no table.</summary>
+    public RecordBatch? GetTable(string name)
+        => _interpreter.Globals.TryGet(name, out var value) && value is TableValue table ? table.Data.Batch : null;
+
+    private static SinewBinding Describe(string name, Value value)
+    {
+        switch (value)
+        {
+            case TableValue table:
+                var columns = table.Schema.Columns.Select(c => new SinewBindingColumn(c.Name, c.TypeLabel)).ToList();
+                long? rows = table.Plan.Result?.RowCount;
+                string size = (rows is { } n ? global::Sinew.Engine.Tables.Schema.Plural(n, "row") + ", " : "") + global::Sinew.Engine.Tables.Schema.Plural(columns.Count, "column");
+                return new SinewBinding(name, "table", null, $"{size}: {table.Schema.Describe()}", columns, rows);
+            case NumberValue number:
+                return new SinewBinding(name, "number", number.Unit?.Name, OneLine(ValueText.Repr(value)), null, null);
+            case FunctionValue:
+                return new SinewBinding(name, "function", null, OneLine(ValueText.Repr(value)), null, null);
+            default:
+                string preview = value.TypeName is "chart" or "picture" ? value.TypeName : OneLine(ValueText.Repr(value));
+                return new SinewBinding(name, value.TypeName, null, preview, null, null);
+        }
+    }
+
+    private static string OneLine(string text)
+    {
+        text = text.ReplaceLineEndings(" ");
+        return text.Length <= 80 ? text : string.Concat(text.AsSpan(0, 79), "…");
     }
 
     /// <summary>The warnings of the last check or run, such as a binding that takes a built-in function's name.</summary>
