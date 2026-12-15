@@ -1,10 +1,11 @@
 name: CI
 
-# Builds and tests every push and pull request on Windows, Linux and macOS, on both Intel/AMD and Arm
+# Builds and tests every pull request and every push to main on Windows, Linux and macOS, on both Intel/AMD and Arm
 # where a release binary is built for it. Never releases.
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
