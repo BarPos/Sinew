@@ -8,3 +8,6 @@ _pi = 3.14159
 fn circle(r) = _pi * r * r
 fn square(side) = side * side
 fn biggest(t, value: column) = t | sort value desc | head 1
+
+# a schema is exported like a function
+type Room = { room: text, area: m2 dec(1) }

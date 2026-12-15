@@ -36,6 +36,7 @@ public abstract record CType
         UserFunction user => new FunctionT(null, user.Declaration),
         FunctionValue function => new FunctionT(function, null),
         ModuleValue module => new ModuleT(module),
+        SchemaValue schema => new SchemaT(schema),
         _ => UnknownT.Instance,
     };
 
@@ -111,6 +112,12 @@ public abstract record CType
 }
 
 /// <summary>A package brought in with use; its members have the types of their values.</summary>
+/// <summary>A named schema, <c>type Sale = { … }</c>.</summary>
+public sealed record SchemaT(SchemaValue Schema) : CType
+{
+    public override string Name => "schema";
+}
+
 public sealed record ModuleT(ModuleValue Module) : CType
 {
     public override string Name => "package";

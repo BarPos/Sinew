@@ -1,0 +1,34 @@
+type Sale = { amount: zl dec(2), date: date, status: text }
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+6 rows × 3 columns
+column     type       nullable
+text       text       bool
+---------  ---------  --------
+id         number     false
+date       date       false
+region_id  number     false
+status     text       false
+amount     zl dec(2)  false
+customer   text       false
+sales · 1 row × 1 column · from sales.csv
+   total
+      zl
+--------
+12108.05
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+6 rows × 3 columns
+column     type       nullable
+text       text       bool
+---------  ---------  --------
+id         text       false
+date       date       false
+region_id  number     false
+status     text       false
+amount     zl dec(2)  false
+customer   text       false
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+error: sales.csv line 2: '592.82' in column 'amount' is not a date
+  --> tables/schemas.snw:20:16
+   |
+20 | type Wrong = { amount: date }
+   |                ^^^^^^^^^^^^ fix the file, or declare the column as text

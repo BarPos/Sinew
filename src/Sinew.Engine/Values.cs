@@ -283,3 +283,14 @@ public sealed record DurationValue(TimeSpan Value) : Value
 {
     public override string TypeName => "duration";
 }
+
+/// <summary>
+/// <c>type Sale = { amount: zl dec(2), date: date }</c>: column types with a name, for <c>read … as Sale</c>.
+/// </summary>
+public sealed record SchemaValue(string Name, IReadOnlyList<ColumnTypeDecl> Columns) : Value
+{
+    public override string TypeName => "schema";
+
+    public override string ToString()
+        => $"type {Name} = {{ {string.Join(", ", Columns.Select(c => $"{c.Name}: {c.Type.Span.Text}"))} }}";
+}

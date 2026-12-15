@@ -148,6 +148,12 @@ public sealed record ReadExpr(
 
     /// <summary><c>read xlsx "x.xlsx" range "B3:F40"</c>: the cells to read.</summary>
     public Expr? Range { get; init; }
+
+    /// <summary>
+    /// <c>read csv "x.csv" as Sale</c>: a named schema (a name, or <c>package.Sale</c>) whose column types
+    /// apply; types written in <c>as { … }</c> win over it.
+    /// </summary>
+    public Expr? Schema { get; init; }
 }
 
 /// <summary>
@@ -221,6 +227,11 @@ public sealed record ExpressionStatement(TextSpan Span, Expr Expr) : Statement(S
 /// the expression after '=' for a derived unit; <see cref="Currency"/> the code for a currency.
 /// </summary>
 public sealed record UnitStatement(TextSpan Span, string Name, TextSpan NameSpan, Expr? Definition, string? Currency) : Statement(Span);
+
+/// <summary>
+/// <c>type Sale = { amount: zl dec(2), date: date }</c>: a named schema, used as <c>read csv "x.csv" as Sale</c>.
+/// </summary>
+public sealed record SchemaStatement(TextSpan Span, string Name, TextSpan NameSpan, IReadOnlyList<ColumnTypeDecl> Columns) : Statement(Span);
 
 /// <summary><c>expect condition</c> stops the run when the data breaks it; <c>warn condition</c> reports and continues.</summary>
 public sealed record CheckStatement(TextSpan Span, bool IsWarning, Expr Condition) : Statement(Span);

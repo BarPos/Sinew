@@ -370,6 +370,15 @@ public sealed class Interpreter
                 UnitArithmetic.Declare(Units, unit, AllowRebinding);
                 return NothingValue.Instance;
 
+            case SchemaStatement schema:
+                foreach (var column in schema.Columns)
+                {
+                    ResolveType(column.Type); // a misspelt type or unit stops here, not at the read
+                }
+
+                Bind(env, schema.Name, schema.NameSpan, new SchemaValue(schema.Name, schema.Columns));
+                return NothingValue.Instance;
+
             case CheckStatement check:
                 Checks.Run(this, check, env);
                 return NothingValue.Instance;
@@ -673,6 +682,11 @@ public sealed class Interpreter
 
     private Value Read(ReadExpr read, Environment env)
     {
+        if (read.Schema is not null)
+        {
+            read = read with { Types = SchemaTypes(read, Evaluate(read.Schema, env)), Schema = null };
+        }
+
         if (read.Format == "xlsx")
         {
             return ReadXlsx(read, env);
@@ -770,6 +784,20 @@ public sealed class Interpreter
     /// <c>read json "orders.json"</c>, <c>read ndjson</c>, <c>read parquet</c> and <c>read arrow</c>: files read
     /// whole into memory. JSON also reads stdin and takes <c>with { path: "data.items" }</c>.
     /// </summary>
+    /// <summary>The column types of <c>read … as Sale</c>: the schema's, with the ones in <c>as { … }</c> winning.</summary>
+    internal static IReadOnlyList<ColumnTypeDecl> SchemaTypes(ReadExpr read, Value schema)
+    {
+        if (schema is not SchemaValue named)
+        {
+            throw SinewException.Runtime(
+                $"'{read.Schema!.Span.Text}' is a {schema.TypeName}, not a schema",
+                read.Schema.Span,
+                "declare one with: type Sale = { amount: dec(2), date: date }");
+        }
+
+        return [.. named.Columns.Where(c => !read.Types.Any(t => t.Name == c.Name)), .. read.Types];
+    }
+
     private TableValue ReadFile(ReadExpr read, Environment env)
     {
         bool json = read.Format is "json" or "ndjson";

@@ -85,7 +85,7 @@ public static class AstWalker
                 yield return ifExpr.Condition;
                 break;
             case ReadExpr read:
-                foreach (var part in new[] { read.Source, read.Query, read.Sheet, read.Range, read.Options })
+                foreach (var part in new[] { read.Source, read.Query, read.Sheet, read.Range, read.Options, read.Schema })
                 {
                     if (part is not null)
                     {
