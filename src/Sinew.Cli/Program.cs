@@ -63,6 +63,8 @@ public static class Program
                 return TestCommand.Run(rest);
             case "render":
                 return RenderCommand.Run(rest);
+            case "mcp":
+                return Mcp.McpServer.Run(rest);
             case "new":
                 return NewCommand(rest);
             case "update":
@@ -471,6 +473,7 @@ public static class Program
               sinew fmt [file.snw]... [--check] lay out files in the standard style
               sinew render notebook.snwnb   run a notebook and save it as HTML (--to md for Markdown)
               sinew lsp                     language server for editors, on stdin and stdout
+              sinew mcp                     MCP server for AI agents: run and check code, read the reference
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew task [name]             run a task from [tasks], or list them

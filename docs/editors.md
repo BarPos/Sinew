@@ -59,6 +59,29 @@ comment-token = "#"
 language-servers = ["sinew"]
 ```
 
+## AI agents
+
+`sinew mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on standard input and output, so AI agents such as Claude Code can write and run Sinew with you. It gives an agent these tools:
+
+| Tool | What it does |
+|---|---|
+| `sinew_run` | runs code in one session, so names stay bound between calls, and returns what it printed, its value or its error; a chart also comes back as a PNG picture |
+| `sinew_check` | checks code for syntax, type and unit errors without running it, knowing the names bound so far |
+| `sinew_names` | lists the bound names with their types, units and previews, and the columns of tables |
+| `sinew_table` | shows the first rows of a table (20 by default, at most 500) |
+| `sinew_docs` | reads a page of this reference, which is built into `sinew` |
+| `sinew_reset` | starts a fresh session |
+
+Files are read relative to the folder the server starts in, with that folder's project settings and secrets, as `sinew run` would. The agent can run any code you could, including `save` and `write sql`, so let it run where you would run its scripts yourself.
+
+To add it to Claude Code for one project, run this in the project's folder:
+
+```sh
+claude mcp add sinew -- sinew mcp
+```
+
+Other clients take the same command in their configuration, usually as `{"command": "sinew", "args": ["mcp"]}` under `mcpServers`.
+
 ## Other editors
 
 [`editors/vscode/syntaxes/sinew.tmLanguage.json`](https://github.com/BarPos/Sinew/blob/main/editors/vscode/syntaxes/sinew.tmLanguage.json) is a TextMate grammar, a format that Sublime Text, JetBrains IDEs (through TextMate bundles), Zed and Nova also read.

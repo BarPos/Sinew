@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The language reference, for sinew mcp's sinew_docs tool. -->
+    <EmbeddedResource Include="../../docs/reference/*.md" Exclude="../../docs/reference/index.md" LogicalName="docs/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../BarPos.Sinew.Runtime/BarPos.Sinew.Runtime.csproj" />
     <ProjectReference Include="../Sinew.Packages/Sinew.Packages.csproj" />
   </ItemGroup>
