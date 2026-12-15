@@ -158,6 +158,8 @@ public static class Verbs
         Verb("rename", "rename total = amount, day = date", Rename);
         Verb("sample", "sample 100, or sample 0.1, seed: 42", Sample);
         Verb("unnest", "unnest address, tags", Unnest);
+        Verb("write sql", SqlWriter.Usage, SqlWriter.Run);
+        Verb("compare", Compare.Usage, Compare.Run);
         Verb("head", "head 5", ctx => HeadTail(ctx, head: true));
         Verb("tail", "tail 5", ctx => HeadTail(ctx, head: false));
 

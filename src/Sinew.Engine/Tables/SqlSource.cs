@@ -64,6 +64,13 @@ public static class SqlSource
 
     /// <summary>As <see cref="Parse(string, string, TextSpan)"/>; <paramref name="pluginSchemes"/> are the schemes loaded plugins handle, for messages.</summary>
     public static Connection Parse(string text, string baseDirectory, TextSpan span, IEnumerable<string> pluginSchemes)
+        => Parse(text, baseDirectory, span, pluginSchemes, write: false);
+
+    /// <summary>
+    /// As <see cref="Parse(string, string, TextSpan, IEnumerable{string})"/>. With <paramref name="write"/>, a SQLite
+    /// file is opened for writing and created when it does not exist yet.
+    /// </summary>
+    public static Connection Parse(string text, string baseDirectory, TextSpan span, IEnumerable<string> pluginSchemes, bool write)
     {
         string trimmed = text.Trim();
         if (Scheme(trimmed) is { } scheme && KnownPlugins.TryGetValue(scheme, out string? plugin))
@@ -81,13 +88,13 @@ public static class SqlSource
 
         if (trimmed.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase))
         {
-            return SqliteFile(trimmed["sqlite:".Length..].TrimStart('/').Length == 0 ? "" : StripSqliteScheme(trimmed), baseDirectory, span);
+            return SqliteFile(trimmed["sqlite:".Length..].TrimStart('/').Length == 0 ? "" : StripSqliteScheme(trimmed), baseDirectory, span, write);
         }
 
         string lower = trimmed.ToLowerInvariant();
         if (!lower.Contains('=', StringComparison.Ordinal) && (lower.EndsWith(".db", StringComparison.Ordinal) || lower.EndsWith(".sqlite", StringComparison.Ordinal) || lower.EndsWith(".sqlite3", StringComparison.Ordinal) || lower.EndsWith(".db3", StringComparison.Ordinal)))
         {
-            return SqliteFile(trimmed, baseDirectory, span);
+            return SqliteFile(trimmed, baseDirectory, span, write);
         }
 
         if (Has(lower, "host") || Has(lower, "server") && Has(lower, "database") && Has(lower, "port"))
@@ -106,7 +113,7 @@ public static class SqlSource
         if (Has(lower, "data source"))
         {
             var builder = new SqliteConnectionStringBuilder(trimmed);
-            return SqliteFile(builder.DataSource, baseDirectory, span);
+            return SqliteFile(builder.DataSource, baseDirectory, span, write);
         }
 
         var loaded = pluginSchemes.ToList();
@@ -126,7 +133,7 @@ public static class SqlSource
     private static bool Has(string lower, string key)
         => lower.StartsWith(key + "=", StringComparison.Ordinal) || lower.Contains(";" + key + "=", StringComparison.Ordinal) || lower.Contains("; " + key + "=", StringComparison.Ordinal);
 
-    private static Connection SqliteFile(string path, string baseDirectory, TextSpan span)
+    private static Connection SqliteFile(string path, string baseDirectory, TextSpan span, bool write)
     {
         if (path.Length == 0)
         {
@@ -139,6 +146,12 @@ public static class SqlSource
         }
 
         string full = Path.GetFullPath(Path.Combine(baseDirectory, path));
+        if (write)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            return new Connection(Provider.Sqlite, new SqliteConnectionStringBuilder { DataSource = full, Mode = SqliteOpenMode.ReadWriteCreate }.ToString());
+        }
+
         if (!File.Exists(full))
         {
             throw SinewException.Runtime($"database file not found: {path}", span, "relative paths start from the folder sinew runs in");
@@ -304,7 +317,7 @@ public static class SqlSource
         }
     }
 
-    private static DbConnection Open(Connection connection, TextSpan span)
+    internal static DbConnection Open(Connection connection, TextSpan span)
     {
         DbConnection db;
         if (connection.Provider == Provider.Sqlite)
@@ -405,6 +418,8 @@ public static class SqlSource
         // SQLite types each value, so a REAL column can hold integers too; then it is read as exact numbers
         declaredFloat &= values.All(v => v is null or double or float);
         bool declaredDate = type == "date";
+        // SQLite stores a boolean column as 0 and 1
+        bool sqliteBool = provider == Provider.Sqlite && type.Contains("bool", StringComparison.Ordinal) && values.All(v => v is null or 0L or 1L);
         bool sqliteTime = provider == Provider.Sqlite && (type.Contains("date", StringComparison.Ordinal) || type.Contains("time", StringComparison.Ordinal));
         var result = new Value[values.Count];
         for (int i = 0; i < values.Count; i++)
@@ -413,6 +428,7 @@ public static class SqlSource
             {
                 null => MissingValue.Instance,
                 bool b => new BoolValue(b),
+                long l when sqliteBool => BoolValue.Of(l == 1),
                 byte or sbyte or short or ushort or int or uint or long => new NumberValue(System.Convert.ToDecimal(values[i], CultureInfo.InvariantCulture)),
                 ulong u => new NumberValue(u),
                 decimal d => new NumberValue(d),

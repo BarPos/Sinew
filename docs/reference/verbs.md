@@ -247,6 +247,18 @@ show sales
 
 Window functions: `rank`, `dense_rank`, `row_number`, `running_sum`, `lag(x)` and `lead(x)`, plus every aggregate. The [statistics](functions.md#statistics) `zscore`, `outliers` and `bins` give a value per row the same way.
 
+## compare
+
+Shows how a table changed: `old | compare new by id` matches the rows of the two tables by their key and gives one row for each row that was added, removed or changed. Rows that are the same in both are left out, so an empty result means nothing changed.
+
+```sinew
+march = sales | where date < @2026-11-01
+april = sales | where id != 3 | derive amount: dec(2) = if id == 5 do amount + 10 else amount end
+show march | compare april by id | select id, change, changed, amount, amount_before | head 4 as table
+```
+
+The result has the key columns, then `change` (`"added"`, `"removed"` or `"changed"`) and `changed` (the names of the columns whose values differ, for a changed row). Every other column comes twice: its value in the new table, and its value in the old one as `column_before`. Only columns that both tables have are compared; a column that only one of them has is shown but never makes a row "changed". Rows of the old table come first, in its order, then the added rows. Each key must appear once in each table; add key columns (`by id, date`) until it does.
+
 ## Your own verbs
 
 A function whose first parameter is a table works after `|`. A parameter typed `column` receives a column name, so the function reads like a built-in verb:

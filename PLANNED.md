@@ -33,9 +33,9 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | 7 | Syntax highlighting grammar for VS Code and other editors | High | S | idea | |
 | 8 | `sinew fmt` code formatter | Medium | M | idea | |
 | 9 | Language server built on the type checker: errors as you type, column name completion | Medium | L | idea | Builds on 7 |
-| 10 | `compare` verb: the rows added, removed and changed between two tables, by key | Medium | M | idea | |
+| ~~10~~ | ~~`compare` verb: the rows added, removed and changed between two tables, by key~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#24](https://github.com/BarPos/Sinew/pull/24) |
 | ~~11~~ | ~~`save "x.xlsx"` for tables~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
-| 12 | Writing to SQL tables: append and upsert | Medium | M | idea | |
+| ~~12~~ | ~~Writing to SQL tables: append and upsert~~ | ~~Medium~~ | ~~M~~ | ~~idea~~ | [#25](https://github.com/BarPos/Sinew/pull/25) |
 | ~~13~~ | ~~Snapshot and replay: `sinew run --snapshot` stores the inputs by their provenance hash, `--replay` runs a report again on exactly that data~~ | ~~Medium~~ | ~~M–L~~ | ~~idea~~ | [#26](https://github.com/BarPos/Sinew/pull/26) |
 | ~~14~~ | ~~Optional cache for slow `read sql` queries~~ | ~~Low~~ | ~~S~~ | ~~idea~~ | [#26](https://github.com/BarPos/Sinew/pull/26) |
 | ~~15~~ | ~~Parsing helpers: `parse_date(t, "dd.MM.yyyy")`, `parse_number(t, locale)`, regex `extract`~~ | ~~Medium~~ | ~~S~~ | ~~idea~~ | [#20](https://github.com/BarPos/Sinew/pull/20) |

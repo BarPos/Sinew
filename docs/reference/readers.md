@@ -283,3 +283,22 @@ The query and the rows it returned are hashed for provenance; the connection str
 ```sinew
 explain visits
 ```
+
+### Writing to SQL tables
+
+`write sql` stores a table's rows in a PostgreSQL or SQLite table. The database is named the same way as for `read sql`. With `append`, the default, every row is inserted. With `upsert by` and one or more key columns, a row whose key is already in the table replaces that row's values, and the other rows are inserted.
+
+<!-- no-run -->
+```sinew
+sales | where status == "paid" | write sql warehouse "reports.paid_sales"
+monthly | write sql "sqlite:out/summary.db" "monthly" upsert by region, month
+```
+
+- A table that does not exist yet is created from the columns' types: numbers become `numeric`, floats `double precision` (`real` in SQLite), text `text`, bools `boolean`, dates `date` and datetimes `timestamp`. With `upsert by`, the keys become its primary key. A SQLite file that does not exist is created.
+- An existing table must have a column for every column of the Sinew table, matched by name with case ignored. Pick the columns to write with `select` first. Extra columns in the database are left empty, or get their defaults.
+- Everything is written in one transaction. When the database refuses a row, nothing is written, and the run stops with the database's message.
+- The table name is letters, digits and `_`, with an optional schema (`"reports.paid_sales"`). Values always go in as parameters.
+- Records, lists, durations and values with an error margin cannot be stored. Turn them into text first with `derive x = text(x)`.
+- Databases added by plugins can be read but not written.
+
+`sinew run` prints what was written: `note: wrote 3 new rows and 9 updated to monthly in summary.db`.
