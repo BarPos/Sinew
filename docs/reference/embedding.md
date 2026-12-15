@@ -1,7 +1,7 @@
 ---
 title: Embedding in C#
 parent: Reference
-nav_order: 16
+nav_order: 17
 ---
 
 # Embedding in C#

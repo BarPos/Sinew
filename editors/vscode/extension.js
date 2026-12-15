@@ -15,7 +15,14 @@ function activate(context) {
     "sinew",
     "Sinew",
     { command, args: ["lsp"] },
-    { documentSelector: [{ scheme: "file", language: "sinew" }, { scheme: "untitled", language: "sinew" }] }
+    {
+      documentSelector: [
+        { scheme: "file", language: "sinew" },
+        { scheme: "untitled", language: "sinew" },
+        // notebooks are Markdown files; the server checks their sinew code cells
+        { scheme: "file", pattern: "**/*.snwnb" },
+      ],
+    }
   );
   client.start().catch((error) => {
     vscode.window.showWarningMessage(

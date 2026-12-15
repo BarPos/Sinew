@@ -47,6 +47,16 @@ internal static class ReportRenderer
                     case TextItem text:
                         sb.Append(Wrap(text.Text, width)).Append('\n');
                         break;
+                    case MarkdownItem markdown:
+                        sb.Append(markdown.Markdown).Append('\n');
+                        break;
+                    case CodeItem code:
+                        foreach (string line in code.Code.Split('\n'))
+                        {
+                            sb.Append("  ").Append(line).Append('\n');
+                        }
+
+                        break;
                     case ShowItem shown:
                         sb.Append(pictures.Show(shown.Value, shown.Label, shown.Representation, shown.RepresentationSpan)).Append('\n');
                         break;
@@ -115,6 +125,12 @@ internal static class ReportRenderer
                         sb.Append("<p>").Append(Esc(paragraph).Replace("\n", "<br>", StringComparison.Ordinal)).Append("</p>\n");
                     }
 
+                    break;
+                case MarkdownItem markdown:
+                    sb.Append(MarkdownHtml.Convert(markdown.Markdown, headingOffset: level - 2));
+                    break;
+                case CodeItem code:
+                    sb.Append("<pre class=\"code\"><code>").Append(Esc(code.Code)).Append("</code></pre>\n");
                     break;
                 case ShowItem shown:
                     HtmlShown(sb, shown, engine);
@@ -187,6 +203,12 @@ internal static class ReportRenderer
                         break;
                     case TextItem text:
                         sb.Append(text.Text).Append("\n\n");
+                        break;
+                    case MarkdownItem markdown:
+                        sb.Append(markdown.Markdown).Append("\n\n");
+                        break;
+                    case CodeItem code:
+                        sb.Append("```sinew\n").Append(code.Code).Append("\n```\n\n");
                         break;
                     case SectionItem section:
                         sb.Append(new string('#', Math.Min(level, 6))).Append(' ').Append(section.Title).Append("\n\n");

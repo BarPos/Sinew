@@ -37,7 +37,9 @@ internal static class TestCommand
         {
             if (Directory.Exists(path))
             {
-                files.AddRange(Directory.EnumerateFiles(path, "*.snw", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+                files.AddRange(Directory.EnumerateFiles(path, "*.*", SearchOption.AllDirectories)
+                    .Where(f => f.EndsWith(".snw", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".snwnb", StringComparison.OrdinalIgnoreCase))
+                    .Order(StringComparer.Ordinal));
             }
             else if (File.Exists(path))
             {
@@ -52,7 +54,7 @@ internal static class TestCommand
 
         if (files.Count == 0)
         {
-            Console.Error.WriteLine($"sinew: no .snw files in {string.Join(", ", paths)}");
+            Console.Error.WriteLine($"sinew: no .snw or .snwnb files in {string.Join(", ", paths)}");
             return 2;
         }
 

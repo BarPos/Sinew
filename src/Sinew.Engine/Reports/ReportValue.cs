@@ -15,6 +15,12 @@ public sealed record TextItem(string Text, bool Printed = false) : ReportItem;
 /// </summary>
 public sealed record ShowItem(Value Value, string? Label, string? Representation, TextSpan? RepresentationSpan) : ReportItem;
 
+/// <summary>Markdown kept as written: a notebook's text cell.</summary>
+public sealed record MarkdownItem(string Markdown) : ReportItem;
+
+/// <summary>Source code shown as a block: a notebook's code cell.</summary>
+public sealed record CodeItem(string Code) : ReportItem;
+
 /// <summary><c>section "Title" do … end</c>.</summary>
 public sealed record SectionItem(string Title, ImmutableArray<ReportItem> Items) : ReportItem;
 

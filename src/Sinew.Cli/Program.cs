@@ -61,6 +61,8 @@ public static class Program
                 return Lsp.LanguageServer.Run(rest);
             case "test":
                 return TestCommand.Run(rest);
+            case "render":
+                return RenderCommand.Run(rest);
             case "new":
                 return NewCommand(rest);
             case "update":
@@ -83,7 +85,7 @@ public static class Program
                 return ProjectCommands.Build(rest);
         }
 
-        if (command.EndsWith(".snw", StringComparison.OrdinalIgnoreCase))
+        if (command.EndsWith(".snw", StringComparison.OrdinalIgnoreCase) || command.EndsWith(".snwnb", StringComparison.OrdinalIgnoreCase))
         {
             return RunCommand(args);
         }
@@ -342,7 +344,7 @@ public static class Program
                 continue;
             }
 
-            var error = SinewEngine.Check(File.ReadAllText(file), file, Path.GetDirectoryName(Path.GetFullPath(file)), out var warnings);
+            var error = SinewEngine.Check(SinewEngine.ReadProgram(file), file, Path.GetDirectoryName(Path.GetFullPath(file)), out var warnings);
             foreach (var warning in warnings)
             {
                 Console.Error.WriteLine(warning.Formatted);
@@ -467,6 +469,7 @@ public static class Program
               sinew serve [file.snw]        show the file as a report in the browser; it reloads on changes
               sinew check [file.snw]...     check syntax, types and units without running
               sinew fmt [file.snw]... [--check] lay out files in the standard style
+              sinew render notebook.snwnb   run a notebook and save it as HTML (--to md for Markdown)
               sinew lsp                     language server for editors, on stdin and stdout
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin

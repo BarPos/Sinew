@@ -245,6 +245,26 @@ public sealed class Interpreter
             Clock());
     }
 
+    /// <summary>
+    /// Runs a notebook cell: what it shows and prints goes into <paramref name="items"/>, as in a report,
+    /// and its value comes back. The items stay in the list when the cell fails.
+    /// </summary>
+    public Value ExecuteCollecting(ProgramSyntax program, List<ReportItem> items)
+    {
+        _reports.Push(items);
+        _printIntoReport = true;
+        try
+        {
+            return Execute(program);
+        }
+        finally
+        {
+            _reports.Pop();
+            _printIntoReport = false;
+            _lastPrint = null;
+        }
+    }
+
     private bool _printIntoReport;
     private TextItem? _lastPrint;
 

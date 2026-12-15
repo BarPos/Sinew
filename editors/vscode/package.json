@@ -18,7 +18,9 @@
     "Linters"
   ],
   "main": "./extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
   "contributes": {
     "languages": [
       {
@@ -31,6 +33,12 @@
           ".snw"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "markdown",
+        "extensions": [
+          ".snwnb"
+        ]
       }
     ],
     "grammars": [
