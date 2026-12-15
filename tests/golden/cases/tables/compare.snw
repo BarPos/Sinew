@@ -1,0 +1,12 @@
+old = read csv "../data/sales.csv" as { amount: dec(2) }
+
+# a new version of the table: one row removed, one changed, one added
+new = old
+  | where id != 3
+  | derive amount: dec(2) = if id == 5 do amount + 10 else amount end, status = if id == 7 do "refunded" else status end
+  | union (read csv "../data/archive.csv" as { amount: dec(2) } | head 1)
+
+old | compare new by id | select id, change, changed, amount, amount_before, status, status_before | show
+
+# no differences: no rows
+old | compare old by id | count | show
