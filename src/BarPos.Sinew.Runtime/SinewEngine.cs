@@ -576,11 +576,28 @@ public sealed class SinewEngine : IDisposable
         }
     }
 
-    /// <summary>Parses and runs <paramref name="code"/>. Asynchronous readers arrive with tables.</summary>
+    /// <summary>
+    /// Parses and runs <paramref name="code"/>. Cancelling <paramref name="cancellationToken"/> stops the run before its
+    /// next statement, function call or table verb, and the task then fails with <see cref="OperationCanceledException"/>.
+    /// Bindings made before that stay. The run happens on the calling thread; hosts that want to keep their UI
+    /// responsive call this from a background task.
+    /// </summary>
     public Task<SinewResult> RunAsync(string code, string sourceName = "<input>", CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Run(code, sourceName));
+        _interpreter.Cancellation = cancellationToken;
+        try
+        {
+            return Task.FromResult(Run(code, sourceName));
+        }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken)
+        {
+            return Task.FromCanceled<SinewResult>(cancellationToken);
+        }
+        finally
+        {
+            _interpreter.Cancellation = default;
+        }
     }
 
     /// <summary>
