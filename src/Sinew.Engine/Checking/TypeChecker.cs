@@ -1076,6 +1076,13 @@ public sealed class TypeChecker
                     return table is null ? UnknownT.Instance : table with { GroupKeys = [] };
 
                 case "write sql":
+                case "compare":
+                    _verb = null;
+                    foreach (var argument in arguments.Where(a => a.IsPositional))
+                    {
+                        Expression(argument.Value, scope);
+                    }
+
                     In(table);
                     foreach (var argument in arguments.Where(a => a.Name == "by"))
                     {
@@ -1083,6 +1090,7 @@ public sealed class TypeChecker
                     }
 
                     return SimpleT.Missing;
+                    return UnknownT.Instance;
 
                 case "distinct":
                     In(table);
