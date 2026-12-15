@@ -1075,6 +1075,15 @@ public sealed class TypeChecker
 
                     return table is null ? UnknownT.Instance : table with { GroupKeys = [] };
 
+                case "write sql":
+                    In(table);
+                    foreach (var argument in arguments.Where(a => a.Name == "by"))
+                    {
+                        Expression(argument.Value, scope);
+                    }
+
+                    return SimpleT.Missing;
+
                 case "distinct":
                     In(table);
                     foreach (var argument in arguments)

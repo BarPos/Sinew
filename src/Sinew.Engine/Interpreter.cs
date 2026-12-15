@@ -1034,7 +1034,7 @@ public sealed class Interpreter
     }
 
     /// <summary>The connection text behind <c>read sql db</c>, with secrets filled in, and a label for messages ("" when it comes from the text).</summary>
-    private (string Text, string Label, TextSpan Span) SqlConnectionText(Expr source, Environment env)
+    internal (string Text, string Label, TextSpan Span) SqlConnectionText(Expr source, Environment env)
     {
         if (source is NameExpr name && !env.TryGet(name.Name, out _))
         {
