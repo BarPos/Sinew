@@ -60,6 +60,20 @@ public sealed class Interpreter
 
     public TextWriter Output { get; set; }
 
+    /// <summary>
+    /// Stops the run when cancelled: checked before each statement, each function call and each table verb.
+    /// A built-in that is already working on a table finishes that step first.
+    /// </summary>
+    public CancellationToken Cancellation { get; set; }
+
+    private void ThrowIfCancelled()
+    {
+        if (Cancellation.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("the run was cancelled", Cancellation);
+        }
+    }
+
     /// <summary>Lets top-level names be bound again, as the REPL needs. Programs bind each name once.</summary>
     public bool AllowRebinding { get; set; }
 
@@ -304,6 +318,7 @@ public sealed class Interpreter
 
     private Value ExecuteStatement(Statement statement, Environment env)
     {
+        ThrowIfCancelled();
         switch (statement)
         {
             case BindingStatement binding:
@@ -1445,6 +1460,7 @@ public sealed class Interpreter
 
     private Value InvokeVerb(VerbFunction verb, Value input, TextSpan inputSpan, IReadOnlyList<Argument> arguments, Environment env, TextSpan span, TextSpan nameSpan)
     {
+        ThrowIfCancelled();
         if (input is not TableValue table)
         {
             throw SinewException.Runtime(
@@ -1573,6 +1589,7 @@ public sealed class Interpreter
 
     private Value InvokeUser(UserFunction function, IReadOnlyList<ArgumentValue> arguments, TextSpan span)
     {
+        ThrowIfCancelled();
         var parameters = function.Declaration.Parameters;
         var names = parameters.Select(p => p.Name).ToList();
         var (bound, spans, _) = BindArguments(function.Name, names, arguments, hasRest: false);
