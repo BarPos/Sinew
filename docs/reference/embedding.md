@@ -66,6 +66,8 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `Run(code, sourceName)`, `RunAsync(…)` | runs code and returns a `SinewResult`; `sourceName` appears in error messages. Cancelling the token passed to `RunAsync` stops the run before its next statement, function call or table verb; the task then fails with `OperationCanceledException`, and bindings made before that stay |
 | `RunFile(path)` | reads a file and runs it; relative paths in it start from `BaseDirectory`, as for `Run` |
 | `RunLive(code, sourceName)` | runs a program that watches its sources ([below](#live-programs)) |
+| `Bindings` | the names bound at the top level, sorted, each a `SinewBinding` with its `Type`, `Unit` (for numbers with a unit), a one-line `Preview`, and for tables `Columns` and, once the table has run, `Rows`. Listing never runs a table |
+| `GetTable(name)` | the rows of the table bound to `name` as an Arrow `RecordBatch`, running it first if needed; null when the name holds no table |
 | `SetVariable(name, value)` | makes a .NET value available to Sinew code as `name` or `$name` |
 | `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv`, `Markdown` or `Xlsx` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
 | `CheckCode(code)` | type-checks without running, with this engine's project and bindings; returns the first error or null |
