@@ -1,0 +1,21 @@
+unit zl = currency "PLN"
+
+# a named schema: column types once, used by every read
+type Sale = {
+  amount: zl dec(2),
+  date: date,
+  status: text,
+}
+
+show Sale
+
+sales = read csv "../data/sales.csv" as Sale
+show schema(sales)
+sales | summarize total = sum(amount) | show
+
+# as { … } next to a schema adds columns or wins over the schema
+again = read csv "../data/sales.csv" as Sale as { id: text }
+show schema(again)
+
+type Wrong = { amount: date }
+read csv "../data/sales.csv" as Wrong | show

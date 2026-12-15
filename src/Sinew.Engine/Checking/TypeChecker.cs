@@ -179,6 +179,15 @@ public sealed class TypeChecker
                 UnitArithmetic.Declare(_units, unit, _interpreter.AllowRebinding);
                 return SimpleT.Missing;
 
+            case SchemaStatement schema:
+                foreach (var column in schema.Columns)
+                {
+                    Resolve(column.Type);
+                }
+
+                scope.Define(schema.Name, new SchemaT(new SchemaValue(schema.Name, schema.Columns)));
+                return SimpleT.Missing;
+
             case CheckStatement check:
             {
                 bool saved = _rowwise;
@@ -855,8 +864,25 @@ public sealed class TypeChecker
             Expression(read.Options, scope);
         }
 
+        var columnTypes = read.Types;
+        if (read.Schema is not null)
+        {
+            var schema = Expression(read.Schema, scope);
+            if (schema is SchemaT named)
+            {
+                columnTypes = Interpreter.SchemaTypes(read, named.Schema);
+            }
+            else if (schema is not UnknownT)
+            {
+                throw SinewException.Runtime(
+                    $"'{read.Schema.Span.Text}' is a {schema.Name}, not a schema",
+                    read.Schema.Span,
+                    "declare one with: type Sale = { amount: dec(2), date: date }");
+            }
+        }
+
         var declared = new List<(string Name, CType Type, bool Nullable)>();
-        foreach (var column in read.Types)
+        foreach (var column in columnTypes)
         {
             var type = CType.Of(Resolve(column.Type), out bool nullable);
             declared.Add((column.Name, type, nullable));

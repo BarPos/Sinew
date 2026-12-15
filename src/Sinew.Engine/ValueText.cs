@@ -85,6 +85,9 @@ public static class ValueText
             case SecretValue:
                 sb.Append(SecretValue.Mask);
                 break;
+            case SchemaValue schema:
+                sb.Append(schema);
+                break;
             case ModuleValue module:
                 sb.Append("<package ").Append(module.Name).Append(": ")
                     .Append(string.Join(", ", module.Members.Select(m => m.Key))).Append('>');

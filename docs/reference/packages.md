@@ -38,7 +38,7 @@ use charts_extra (waterfall, house_theme as theme)   # chosen names, without the
 monthly | waterfall(total)
 ```
 
-Everything a package defines at top level is public, except names that start with `_`. Units a package declares can be used by the program too. `sinew check` loads the packages a program uses, so a misspelt package function or a wrong unit is found before any data is read.
+Everything a package defines at top level is public, except names that start with `_`. That includes named schemas (`type Sale = { … }`), which a program reads with `as pkg.Sale`. Units a package declares can be used by the program too. `sinew check` loads the packages a program uses, so a misspelt package function or a wrong unit is found before any data is read.
 
 ## Packages from GitHub
 

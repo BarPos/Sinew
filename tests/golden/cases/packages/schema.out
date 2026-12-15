@@ -1,0 +1,14 @@
+note: rooms.csv: 3 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+2 rows × 3 columns
+column  type                  nullable
+text    text                  bool
+------  --------------------  --------
+room    text                  false
+area    m2 dec(1, round: up)  false
+type Room = { room: text, area: m2 dec(1) }
+note: rooms.csv: 3 rows, 2 columns; delimiter ',', decimal point, UTF-8, header row
+1 row × 1 column · from rooms.csv
+total
+   m2
+-----
+ 48.0

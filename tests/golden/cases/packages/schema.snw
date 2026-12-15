@@ -1,0 +1,8 @@
+# a package can export a named schema
+use shapes
+rooms = read csv "rooms.csv" as shapes.Room
+show schema(rooms)
+
+use shapes (Room)
+show Room
+read csv "rooms.csv" as Room | summarize total = sum(area) | show

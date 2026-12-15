@@ -20,6 +20,15 @@ public sealed class Parser
     private readonly IReadOnlyList<Token> _tokens;
     private int _pos;
 
+    /// <summary>True while the source of a watch statement is parsed, where a final <c>as name</c> names the table.</summary>
+    private bool _inWatch;
+
+    /// <summary>
+    /// True while the value of a show statement is parsed, where <c>as table</c> at the end is how to show it.
+    /// There a read takes <c>as Sale</c> only when another <c>as</c> follows.
+    /// </summary>
+    private bool _inShowValue;
+
     private Parser(SourceText source, IReadOnlyList<Token> tokens)
     {
         _source = source;
@@ -134,11 +143,23 @@ public sealed class Parser
             case TokenKind.Show:
             {
                 Advance();
-                var value = ParseExpression();
+                Expr value;
+                _inShowValue = true;
+                try
+                {
+                    value = ParseExpression();
+                }
+                finally
+                {
+                    _inShowValue = false;
+                }
+
                 var representation = ParseShowAs();
                 return new ShowStatement(token.Span.To(representation?.Span ?? value.Span), value, representation);
             }
 
+            case TokenKind.Identifier when token.Text == "type" && Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Equal:
+                return ParseSchema();
             case TokenKind.Identifier when Peek(1).Kind is TokenKind.Equal or TokenKind.Colon:
                 return ParseBinding();
             case TokenKind.Live:
@@ -198,22 +219,34 @@ public sealed class Parser
     /// <c>watch "logs/*.csv" as logs</c>, <c>watch read csv "a.csv" with { sep: ";" } as a</c>, or
     /// <c>watch sql db "select …" as visits every 5 min</c>.
     /// </summary>
+    private Expr ParseWatchSource()
+    {
+        if (Check(TokenKind.Identifier) && Current.Text == "read" && Peek(1).Kind == TokenKind.Identifier)
+        {
+            return ParseRead();
+        }
+
+        if (Check(TokenKind.Identifier) && Current.Text is "sql" or "csv" or "xlsx" && Peek(1).Kind is not (TokenKind.As or TokenKind.Newline or TokenKind.EndOfFile))
+        {
+            _pos--; // ParseRead skips the word before the format
+            return ParseRead();
+        }
+
+        return ParseExpression(PipePower + 1);
+    }
+
     private WatchStatement ParseWatch()
     {
         var watchToken = Advance();
         Expr source;
-        if (Check(TokenKind.Identifier) && Current.Text == "read" && Peek(1).Kind == TokenKind.Identifier)
+        _inWatch = true;
+        try
         {
-            source = ParseRead();
+            source = ParseWatchSource();
         }
-        else if (Check(TokenKind.Identifier) && Current.Text is "sql" or "csv" or "xlsx" && Peek(1).Kind is not (TokenKind.As or TokenKind.Newline or TokenKind.EndOfFile))
+        finally
         {
-            _pos--; // ParseRead skips the word before the format
-            source = ParseRead();
-        }
-        else
-        {
-            source = ParseExpression(PipePower + 1);
+            _inWatch = false;
         }
 
         if (!Check(TokenKind.As))
@@ -819,9 +852,18 @@ public sealed class Parser
             case TokenKind.LParen:
             {
                 Advance();
-                var inner = ParseExpression();
-                Expect(TokenKind.RParen, "')'");
-                return inner;
+                bool inShow = _inShowValue;
+                _inShowValue = false; // show (read csv "x.csv" as Sale): inside parentheses 'as' belongs to the read
+                try
+                {
+                    var inner = ParseExpression();
+                    Expect(TokenKind.RParen, "')'");
+                    return inner;
+                }
+                finally
+                {
+                    _inShowValue = inShow;
+                }
             }
 
             case TokenKind.LBracket:
@@ -1255,6 +1297,7 @@ public sealed class Parser
 
         var types = new List<ColumnTypeDecl>();
         Expr? options = null;
+        Expr? schema = null;
         while (true)
         {
             if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
@@ -1272,23 +1315,32 @@ public sealed class Parser
 
                 end = clause.Span;
             }
-            else if (Check(TokenKind.As) && !WatchNameAhead())
+            else if (Check(TokenKind.As) && !WatchNameAhead() && !(Peek(1).Kind == TokenKind.Identifier && ShowAsAhead(1)))
             {
                 Advance();
-                Expect(TokenKind.LBrace, "'{' with column types, as in as { amount: dec(2) }");
-                while (!Check(TokenKind.RBrace))
+                if (Check(TokenKind.Identifier) && !ShowAsAhead())
                 {
-                    var nameToken = Expect(TokenKind.Identifier, "a column name");
-                    Expect(TokenKind.Colon, "':' after the column name");
-                    var type = ParseType();
-                    types.Add(new ColumnTypeDecl(nameToken.Span.To(type.Span), Name(nameToken), type));
-                    if (!Match(TokenKind.Comma))
+                    // as Sale, or as sales_types.Sale: a named schema
+                    if (schema is not null)
                     {
-                        break;
+                        throw Unexpected("one schema name", "a read takes one named schema; add more columns with as { … }");
                     }
+
+                    var nameToken = Advance();
+                    schema = new NameExpr(nameToken.Span, Name(nameToken));
+                    if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.Identifier)
+                    {
+                        Advance();
+                        var member = Advance();
+                        schema = new MemberExpr(nameToken.Span.To(member.Span), schema, Name(member), member.Span);
+                    }
+
+                    end = schema.Span;
+                    continue;
                 }
 
-                end = Expect(TokenKind.RBrace, "'}' or ','").Span;
+                Expect(TokenKind.LBrace, "'{' with column types, as in as { amount: dec(2) }, or a schema name");
+                end = ParseColumnTypes(types);
             }
             else if (Check(TokenKind.Identifier) && Current.Text == "with")
             {
@@ -1307,12 +1359,77 @@ public sealed class Parser
             Query = query,
             Sheet = sheet,
             Range = range,
+            Schema = schema,
         };
+    }
+
+    /// <summary>The <c>name: type, …</c> list of <c>as { … }</c> and of a schema, after its '{'; returns the '}'.</summary>
+    private TextSpan ParseColumnTypes(List<ColumnTypeDecl> types)
+    {
+        SkipNewlines();
+        while (!Check(TokenKind.RBrace))
+        {
+            var nameToken = Expect(TokenKind.Identifier, "a column name");
+            Expect(TokenKind.Colon, "':' after the column name");
+            var type = ParseType();
+            if (types.Any(t => t.Name == Name(nameToken)))
+            {
+                throw SinewException.Syntax($"column '{Name(nameToken)}' has two types here", nameToken.Span);
+            }
+
+            types.Add(new ColumnTypeDecl(nameToken.Span.To(type.Span), Name(nameToken), type));
+            SkipNewlines();
+            if (!Match(TokenKind.Comma))
+            {
+                break;
+            }
+
+            SkipNewlines();
+        }
+
+        return Expect(TokenKind.RBrace, "'}' or ','").Span;
+    }
+
+    /// <summary><c>type Sale = { amount: zl dec(2), date: date }</c>.</summary>
+    private SchemaStatement ParseSchema()
+    {
+        var typeToken = Advance();
+        var nameToken = Expect(TokenKind.Identifier, "a name for the schema");
+        Expect(TokenKind.Equal, "'='");
+        Expect(TokenKind.LBrace, "'{' with column types, as in type Sale = { amount: dec(2), date: date }");
+        var columns = new List<ColumnTypeDecl>();
+        var end = ParseColumnTypes(columns);
+        if (columns.Count == 0)
+        {
+            throw SinewException.Syntax("a schema needs at least one column", typeToken.Span.To(end), "write: type Sale = { amount: dec(2), date: date }");
+        }
+
+        return new SchemaStatement(typeToken.Span.To(end), Name(nameToken), nameToken.Span, columns);
+    }
+
+    /// <summary>
+    /// True when the name at <paramref name="offset"/> is the representation of the show statement being
+    /// parsed, as in <c>show read csv "x.csv" as table</c>, rather than a schema.
+    /// </summary>
+    private bool ShowAsAhead(int offset = 0)
+    {
+        if (!_inShowValue)
+        {
+            return false;
+        }
+
+        int i = offset + 1;
+        if (Peek(i).Kind == TokenKind.Dot && Peek(i + 1).Kind == TokenKind.Identifier)
+        {
+            i += 2;
+        }
+
+        return Peek(i).Kind != TokenKind.As;
     }
 
     /// <summary><c>as visits</c> at the end of a watch line names the table; <c>as { … }</c> declares column types.</summary>
     private bool WatchNameAhead() =>
-        Peek(1).Kind == TokenKind.Identifier &&
+        _inWatch && Peek(1).Kind == TokenKind.Identifier &&
         (Peek(2).Kind is TokenKind.Newline or TokenKind.EndOfFile or TokenKind.End || (Peek(2).Kind == TokenKind.Identifier && Peek(2).Text == "every"));
 
     private ListExpr ParseList()

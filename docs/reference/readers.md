@@ -78,6 +78,26 @@ unit zl = currency "PLN"
 paid = read csv "data/sales.csv" as { amount: zl dec(2), date: date, id: int }
 ```
 
+### Named schemas
+
+When several reads share column types, name them once with `type` and read `as` that name. A schema works with every reader, and `as { … }` after it adds columns or overrides the schema's type for a column:
+
+```sinew
+unit zl = currency "PLN"
+
+type Sale = {
+  amount: zl dec(2),
+  date: date,
+  status: text,
+}
+
+paid   = read csv "data/sales.csv" as Sale
+by_id  = read csv "data/sales.csv" as Sale as { id: text }
+show Sale
+```
+
+A package can export a schema like a function, so every project that uses it reads its files the same way: `read csv "x.csv" as finance.Sale`, or `use finance (Sale)` and then `as Sale` ([packages](packages.md)). After `show`, a final `as` names how to show the value, so write `show read csv "x.csv" as Sale as table`, or put the read in parentheses.
+
 A blank cell is a missing value; a column with blanks gets a `?` type, such as `number?` ([missing values](checks.md#missing-values)). Reading is lazy: only the columns a pipeline uses are converted.
 
 `read csv stdin` reads a table piped into `sinew`, as in `cat sales.csv | sinew run totals.snw` ([more](arguments.md#piped-input)).

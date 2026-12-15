@@ -28,7 +28,7 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | ~~2~~ | ~~`count by x` shortcut for `group by x \| summarize n = count()`~~ | ~~High~~ | ~~S~~ | ~~spec~~ | [#22](https://github.com/BarPos/Sinew/pull/22) |
 | ~~3~~ | ~~Lambdas (`x => x * 2`) with `map` and `filter` on lists~~ | ~~High~~ | ~~M~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | ~~4~~ | ~~`case` expression for many branches: `case when amount > 1000 do "big" when amount > 100 do "mid" else "small" end`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
-| 5 | Named schemas: `type Sale = { amount: zl dec(2), date: date }`, used as `read csv "x.csv" as Sale` and exportable from packages | High | S–M | idea | |
+| ~~5~~ | ~~Named schemas: `type Sale = { amount: zl dec(2), date: date }`, used as `read csv "x.csv" as Sale` and exportable from packages~~ | ~~High~~ | ~~S–M~~ | ~~idea~~ | [#23](https://github.com/BarPos/Sinew/pull/23) |
 | ~~6~~ | ~~`complete` verb that adds a row for every missing period in a range: `complete month(date) fill total = 0`~~ | ~~High~~ | ~~S~~ | ~~idea~~ | [#19](https://github.com/BarPos/Sinew/pull/19) |
 | 7 | Syntax highlighting grammar for VS Code and other editors | High | S | idea | |
 | 8 | `sinew fmt` code formatter | Medium | M | idea | |
