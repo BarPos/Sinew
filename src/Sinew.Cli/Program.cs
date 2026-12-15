@@ -57,6 +57,8 @@ public static class Program
                 return CheckCommand(rest);
             case "fmt":
                 return FmtCommand.Run(rest);
+            case "lsp":
+                return Lsp.LanguageServer.Run(rest);
             case "test":
                 return TestCommand.Run(rest);
             case "new":
@@ -465,6 +467,7 @@ public static class Program
               sinew serve [file.snw]        show the file as a report in the browser; it reloads on changes
               sinew check [file.snw]...     check syntax, types and units without running
               sinew fmt [file.snw]... [--check] lay out files in the standard style
+              sinew lsp                     language server for editors, on stdin and stdout
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew task [name]             run a task from [tasks], or list them

@@ -1,7 +1,7 @@
 {
   "name": "sinew",
   "displayName": "Sinew",
-  "description": "Syntax highlighting for the Sinew data language",
+  "description": "Syntax highlighting, errors as you type, completion and formatting for the Sinew data language",
   "version": "0.1.0",
   "publisher": "barpos",
   "license": "MIT",
@@ -10,11 +10,15 @@
     "url": "https://github.com/BarPos/Sinew"
   },
   "engines": {
-    "vscode": "^1.80.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Formatters",
+    "Linters"
   ],
+  "main": "./extension.js",
+  "activationEvents": [],
   "contributes": {
     "languages": [
       {
@@ -45,6 +49,24 @@
           "meta.embedded.block.sinew": "sinew"
         }
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Sinew",
+      "properties": {
+        "sinew.path": {
+          "type": "string",
+          "default": "sinew",
+          "description": "The sinew command, or its full path."
+        },
+        "sinew.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run sinew lsp for errors as you type, completion, hover and formatting."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
   }
 }

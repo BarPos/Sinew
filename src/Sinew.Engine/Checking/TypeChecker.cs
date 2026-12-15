@@ -38,6 +38,9 @@ public sealed class TypeChecker
     /// <summary>Problems that do not stop the run, such as a binding that takes a built-in function's name.</summary>
     public List<SinewException> Warnings { get; } = [];
 
+    /// <summary>Where to record bindings and verb tables for an editor, or null.</summary>
+    public CheckInsight? Insight { get; init; }
+
     /// <summary>
     /// Checks a whole program against the interpreter's current names. Throws the first error found and
     /// returns the warnings.
@@ -49,6 +52,10 @@ public sealed class TypeChecker
     /// package's files, which cannot see the program that uses them.
     /// </summary>
     public static IReadOnlyList<SinewException> Check(Interpreter interpreter, ProgramSyntax program, bool includeGlobals)
+        => Check(interpreter, program, includeGlobals, insight: null);
+
+    /// <summary>Checks a program and records what it learns in <paramref name="insight"/>, for an editor.</summary>
+    public static IReadOnlyList<SinewException> Check(Interpreter interpreter, ProgramSyntax program, bool includeGlobals, CheckInsight? insight)
     {
         var root = new CheckScope();
         foreach (string name in interpreter.Root.AllNames())
@@ -56,6 +63,7 @@ public sealed class TypeChecker
             if (interpreter.Root.TryGet(name, out var value))
             {
                 root.Define(name, CType.Of(value));
+                insight?.Builtins.Add((name, CType.Of(value), value is VerbFunction));
             }
         }
 
@@ -73,7 +81,15 @@ public sealed class TypeChecker
             globals.Define("args", new RecordT(default));
         }
 
-        var checker = new TypeChecker(interpreter);
+        foreach (string name in globals.LocalNames)
+        {
+            if (globals.TryGet(name, out var type))
+            {
+                insight?.Bindings.Add((name, -1, type));
+            }
+        }
+
+        var checker = new TypeChecker(interpreter) { Insight = insight };
         checker.Statements(program.Statements, globals);
         return checker.Warnings;
     }
@@ -121,6 +137,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(binding.Name, type);
+                Insight?.Bindings.Add((binding.Name, binding.Span.Start, type));
                 return SimpleT.Missing;
             }
 
@@ -139,6 +156,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(watch.Name, table);
+                Insight?.Bindings.Add((watch.Name, watch.Span.Start, table));
                 return SimpleT.Missing;
             }
 
@@ -158,6 +176,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(function.Name, new FunctionT(null, function));
+                Insight?.Bindings.Add((function.Name, function.Span.Start, new FunctionT(null, function)));
                 functions.Add((function, scope));
                 return SimpleT.Missing;
 
@@ -688,6 +707,7 @@ public sealed class TypeChecker
         {
             if (input is TableT table)
             {
+                Insight?.Verbs.Add((pipe.Function.Span.Start, pipe.Span.Start + pipe.Span.Length, table));
                 return Verb(verb.VerbName, table, pipe.Arguments, scope);
             }
 

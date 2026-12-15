@@ -24,7 +24,7 @@ public sealed class EditorGrammarTests
     [Fact]
     public void The_extension_files_are_valid_json()
     {
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(Root, "editors", "vscode"), "*.json", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(Root, "editors", "vscode"), "*.json", SearchOption.AllDirectories).Where(f => !f.Contains("node_modules", StringComparison.Ordinal)))
         {
             using var _ = JsonDocument.Parse(File.ReadAllText(file));
         }
