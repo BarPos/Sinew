@@ -851,7 +851,7 @@ public sealed class TypeChecker
             Expression(read.Source, scope);
         }
 
-        foreach (var clause in new[] { read.Query, read.Sheet, read.Range })
+        foreach (var clause in new[] { read.Query, read.Sheet, read.Range, read.Cache })
         {
             if (clause is not null)
             {

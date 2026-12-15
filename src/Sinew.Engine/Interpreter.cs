@@ -78,6 +78,31 @@ public sealed class Interpreter
     /// <summary>The current time, for today(), now(), within and provenance. Tests fix it.</summary>
     public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
 
+    /// <summary>A snapshot being recorded or replayed (sinew run --snapshot, --replay), or null.</summary>
+    public Snapshots.InputStore? Inputs { get; set; }
+
+    /// <summary>Where <c>read sql … cache 1 h</c> keeps rows, or null when there is no folder for it.</summary>
+    public Snapshots.QueryCache? QueryCache { get; set; }
+
+    /// <summary>
+    /// The file to read for <paramref name="full"/>: the file itself, or its copy during a replay. Records a copy
+    /// while a snapshot is taken.
+    /// </summary>
+    internal string InputFile(string full, TextSpan span)
+    {
+        if (Inputs is not { } inputs)
+        {
+            return full;
+        }
+
+        string key = Path.GetRelativePath(Tables.BaseDirectory, full).Replace('\\', '/');
+        return inputs.File(full, key, span);
+    }
+
+    /// <summary>All of piped input, through the snapshot when one is recorded or replayed.</summary>
+    internal string ReadStdin(TextReader stdin, TextSpan span)
+        => Inputs is { } inputs ? inputs.Stdin(stdin.ReadToEnd, span) : stdin.ReadToEnd();
+
     /// <summary>The base currency from <c>[currency] base</c> in sinew.toml: its rate is 1.</summary>
     public string? CurrencyBase { get; set; }
 
@@ -713,8 +738,8 @@ public sealed class Interpreter
             string pluginSource = sourceValue switch
             {
                 TextValue t when !t.Value.Contains("://", StringComparison.Ordinal) && !Path.IsPathRooted(t.Value) &&
-                                 File.Exists(Path.Combine(Tables.BaseDirectory, t.Value)) =>
-                    Path.GetFullPath(Path.Combine(Tables.BaseDirectory, t.Value)),
+                                 (File.Exists(Path.Combine(Tables.BaseDirectory, t.Value)) || Inputs is { IsReplay: true }) =>
+                    InputFile(Path.GetFullPath(Path.Combine(Tables.BaseDirectory, t.Value)), read.Source.Span),
                 TextValue t => t.Value,
                 SecretValue secret => secret.Secret,
                 _ => throw SinewException.Runtime($"read {read.Format} needs text after the format, got a {sourceValue.TypeName}", read.Source.Span),
@@ -756,7 +781,7 @@ public sealed class Interpreter
                 throw SinewException.Runtime("nothing was piped into this script", read.Span, "pipe a file in: sinew run script.snw < data.csv");
             }
 
-            source = CsvSource.FromText(stdin.ReadToEnd(), "stdin", options, declared, read.Span, Tables.Notes);
+            source = CsvSource.FromText(ReadStdin(stdin, read.Span), "stdin", options, declared, read.Span, Tables.Notes);
             source.ReadAt = Clock();
             Tables.Stdin = null;
             return new TableValue(new DataNode(read.Span, Tables.Execute(new ScanNode(read.Span, source))) { Source = source }, Tables);
@@ -769,12 +794,12 @@ public sealed class Interpreter
         }
 
         string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
-        if (!File.Exists(full))
+        if (!File.Exists(full) && Inputs is not { IsReplay: true })
         {
             throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
         }
 
-        source = CsvSource.FromFile(full, Path.GetFileName(full), options, declared, read.Span, Tables.Notes);
+        source = CsvSource.FromFile(InputFile(full, read.Source.Span), Path.GetFileName(full), options, declared, read.Span, Tables.Notes);
         source.ReadAt = Clock();
         _ = source.Schema; // detect and report the file's shape now, before anything else runs
         return new TableValue(new ScanNode(read.Span, source), Tables);
@@ -836,7 +861,7 @@ public sealed class Interpreter
                 throw SinewException.Runtime("nothing was piped into this script", read.Span, "pipe a file in: sinew run script.snw < data.json");
             }
 
-            bytes = System.Text.Encoding.UTF8.GetBytes(stdin.ReadToEnd());
+            bytes = System.Text.Encoding.UTF8.GetBytes(ReadStdin(stdin, read.Span));
             Tables.Stdin = null;
             name = "stdin";
         }
@@ -849,12 +874,12 @@ public sealed class Interpreter
             }
 
             string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
-            if (!File.Exists(full))
+            if (!File.Exists(full) && Inputs is not { IsReplay: true })
             {
                 throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
             }
 
-            bytes = File.ReadAllBytes(full);
+            bytes = File.ReadAllBytes(InputFile(full, read.Source.Span));
             name = Path.GetFileName(full);
         }
 
@@ -935,12 +960,12 @@ public sealed class Interpreter
         }
 
         string full = Path.GetFullPath(Path.Combine(Tables.BaseDirectory, path.Value));
-        if (!File.Exists(full))
+        if (!File.Exists(full) && Inputs is not { IsReplay: true })
         {
             throw SinewException.Runtime($"file not found: {path.Value}", read.Source.Span, "relative paths start from the folder sinew runs in");
         }
 
-        return ReadXlsxFile(full, sheet, range, read.Types, read.Span);
+        return ReadXlsxFile(InputFile(full, read.Source.Span), sheet, range, read.Types, read.Span);
     }
 
     internal TableValue ReadXlsxFile(string full, string? sheet, string? range, IReadOnlyList<ColumnTypeDecl> types, TextSpan span)
@@ -986,7 +1011,6 @@ public sealed class Interpreter
     /// </summary>
     private TableValue ReadSql(ReadExpr read, Environment env)
     {
-        var (text, label, connectionSpan) = SqlConnectionText(read.Source!, env);
         var queryValue = Evaluate(read.Query!, env);
         if (queryValue is not TextValue query)
         {
@@ -1000,27 +1024,80 @@ public sealed class Interpreter
                 ?? throw SinewException.Runtime("the parameters after 'with' must be a record, as in with { since: @2026-11-01 }", read.Options.Span);
         }
 
-        string oneLine = string.Join(' ', query.Value.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        string name = $"{(label.Length > 0 ? label : "database")}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
-        DataNode node;
-        if (SqlSource.Scheme(text) is { } scheme && SqlProviders.TryGetValue(scheme, out var provider))
+        TimeSpan? cacheFor = null;
+        if (read.Cache is not null)
         {
-            var rows = provider.Query(text.Trim(), query.Value, parameters, read.Span);
-            node = SqlSource.WithProvenance(rows, name, query.Value, Clock(), read.Span);
+            cacheFor = Evaluate(read.Cache, env) is DurationValue { Value: var age } && age > TimeSpan.Zero
+                ? age
+                : throw SinewException.Runtime("cache needs how long rows may be reused, such as cache 1 h or cache 30 min", read.Cache.Span);
+        }
+
+        string oneLine = string.Join(' ', query.Value.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        string Name(string label) => $"{(label.Length > 0 ? label : "database")}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
+
+        // a query is known by the database as written in the script, the query and its parameters, never by
+        // the connection's secrets, so a replay needs no connection
+        string key = read.Source!.Span.Text + "\n" + query.Value + "\n" + (parameters is null ? "" : ValueText.Repr(parameters));
+        string label;
+        Func<TableData> run;
+        DataNode? direct = null; // the rows as the database gave them, with their provenance, when they were not stored
+        if (Inputs is { IsReplay: true })
+        {
+            label = read.Source switch
+            {
+                NameExpr databaseName when !env.TryGet(databaseName.Name, out _) => databaseName.Name,
+                StringExpr { Segments: [TextSegment { Text: var literal }] } when !literal.Contains('=', StringComparison.Ordinal) =>
+                    Path.GetFileName(literal.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? literal[7..] : literal),
+                _ => "database",
+            };
+            run = () => throw new InvalidOperationException("a replay sends no queries");
         }
         else
         {
-            var connection = SqlSource.Parse(text, Tables.BaseDirectory, connectionSpan, SqlProviders.Keys);
-            if (label.Length == 0)
+            (string text, label, var connectionSpan) = SqlConnectionText(read.Source!, env);
+            if (SqlSource.Scheme(text) is { } scheme && SqlProviders.TryGetValue(scheme, out var provider))
             {
-                label = connection.Provider == SqlSource.Provider.Sqlite && !text.Contains('=', StringComparison.Ordinal)
-                    ? Path.GetFileName(text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text[7..] : text)
-                    : "database";
-                name = $"{label}: {(oneLine.Length > 60 ? oneLine[..57] + "…" : oneLine)}";
+                run = () => provider.Query(text.Trim(), query.Value, parameters, read.Span);
+            }
+            else
+            {
+                var connection = SqlSource.Parse(text, Tables.BaseDirectory, connectionSpan, SqlProviders.Keys);
+                if (label.Length == 0)
+                {
+                    label = connection.Provider == SqlSource.Provider.Sqlite && !text.Contains('=', StringComparison.Ordinal)
+                        ? Path.GetFileName(text.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase) ? text[7..] : text)
+                        : "database";
+                }
+
+                string queryName = Name(label);
+                run = () =>
+                {
+                    direct = SqlSource.Read(connection, queryName, query.Value, parameters, Clock(), read.Span);
+                    return direct.Result!;
+                };
             }
 
-            node = SqlSource.Read(connection, name, query.Value, parameters, Clock(), read.Span);
+            if (cacheFor is { } maxAge && QueryCache is { } cache)
+            {
+                var uncached = run;
+                string cacheKey = text + "\n" + key; // the cache is per connection, which it stores only as part of a hash
+                string cacheLabel = label;
+                run = () =>
+                {
+                    var (rows, cachedAt) = cache.Get(cacheKey, maxAge, Clock(), Name(cacheLabel), uncached, read.Span);
+                    if (cachedAt is { } at)
+                    {
+                        Tables.Notes.WriteLine($"note: {(cacheLabel.Length > 0 ? cacheLabel : "database")}: rows from the cache, {Snapshots.QueryCache.Age(at, Clock())} old");
+                    }
+
+                    return rows;
+                };
+            }
         }
+
+        string name = Name(label);
+        var rows = Inputs is { } inputs ? inputs.Query(key, name, run, read.Span) : run();
+        DataNode node = direct is not null && ReferenceEquals(direct.Result, rows) ? direct : SqlSource.WithProvenance(rows, name, query.Value, Clock(), read.Span);
         var data = node.Result!;
         Tables.Notes.WriteLine($"note: read {(label.Length > 0 ? label : "database")}: {Schema.Plural(data.RowCount, "row")}, {Schema.Plural(data.Schema.Count, "column")}");
         if (read.Types.Count > 0)
