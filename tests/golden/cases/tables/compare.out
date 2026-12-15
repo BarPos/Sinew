@@ -1,0 +1,11 @@
+note: sales.csv: 24 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+note: archive.csv: 3 rows, 6 columns; delimiter ',', decimal point, UTF-8, header row
+old · 4 rows × 7 columns · from sales.csv, archive.csv
+    id  change   changed   amount  amount_before  status    status_before
+number  text     text?    dec(2)?        dec(2)?  text?     text?
+------  -------  -------  -------  -------------  --------  -------------
+     3  removed  missing  missing         387.99  missing   paid
+     5  changed  amount     73.64          63.64  paid      paid
+     7  changed  status    738.19         738.19  refunded  pending
+   101  added    missing   120.00        missing  paid      missing
+0

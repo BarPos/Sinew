@@ -114,6 +114,9 @@ public static class Program
         string? file = null;
         string? environment = null;
         bool noInput = false;
+        bool snapshot = false;
+        bool refresh = false;
+        string? replay = null;
         for (int i = 0; i < own.Length; i++)
         {
             string arg = own[i];
@@ -121,6 +124,20 @@ public static class Program
             {
                 case "--no-input":
                     noInput = true;
+                    break;
+                case "--snapshot" when !watch:
+                    snapshot = true;
+                    break;
+                case "--refresh":
+                    refresh = true;
+                    break;
+                case "--replay" when !watch:
+                    if (i + 1 >= own.Length)
+                    {
+                        return Fail("--replay needs a snapshot folder, such as --replay .sinew/snapshots/20261215-091500-report", 2);
+                    }
+
+                    replay = own[++i];
                     break;
                 case "--env":
                     if (i + 1 >= own.Length)
@@ -135,11 +152,18 @@ public static class Program
                     break;
                 case "--help" or "-h":
                     Console.WriteLine($"""
-                        Usage: sinew {verb} [--no-input] [--env name] [file.snw] [--help] [-- arguments for the script]
+                        Usage: sinew {verb} [options] [file.snw] [--help] [-- arguments for the script]
 
-                          --no-input   never ask questions; ask and choose use their defaults
-                          --env name   also read secrets from .env.<name>, such as .env.prod
-                          --help       after a file: show the arguments the script takes
+                          --no-input       never ask questions; ask and choose use their defaults
+                          --env name       also read secrets from .env.<name>, such as .env.prod
+                          --refresh        run read sql … cache queries again instead of using kept rows
+                        """ + (watch ? "" : "\n" + """
+                          --snapshot       keep a copy of every input (files, query rows, piped input, arguments,
+                                           the time) in .sinew/snapshots, to replay the run later
+                          --replay folder  run on a snapshot's inputs instead of the real ones; without a file,
+                                           runs the script the snapshot was taken of
+                        """) + "\n" + """
+                          --help           after a file: show the arguments the script takes
                         """ + (watch ? """
 
                         sinew watch runs the file, then keeps it running: when a file or query named by
@@ -163,6 +187,23 @@ public static class Program
             }
         }
 
+        if (snapshot && replay is not null)
+        {
+            return Fail("use --snapshot or --replay, not both", 2);
+        }
+
+        if (file is null && replay is not null)
+        {
+            try
+            {
+                file = SinewEngine.SnapshotScript(replay);
+            }
+            catch (FileNotFoundException ex)
+            {
+                return Fail(ex.Message, 2);
+            }
+        }
+
         if (file is null)
         {
             file = ProjectEntry(out string? problem);
@@ -179,8 +220,28 @@ public static class Program
 
         bool stdinPiped = Console.IsInputRedirected;
         bool interactive = !noInput && !stdinPiped;
+        string? snapshotFolder = null;
+        if (snapshot)
+        {
+            string root = Workspace.Find(Directory.GetCurrentDirectory())?.SinewDirectory ?? Path.Combine(Directory.GetCurrentDirectory(), ".sinew");
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            snapshotFolder = Path.Combine(root, "snapshots", $"{stamp}-{Path.GetFileNameWithoutExtension(file)}");
+            for (int n = 2; Directory.Exists(snapshotFolder); n++)
+            {
+                snapshotFolder = Path.Combine(root, "snapshots", $"{stamp}-{Path.GetFileNameWithoutExtension(file)}-{n}");
+            }
+        }
+
+        if (replay is not null && !File.Exists(Path.Combine(replay, "snapshot.json")))
+        {
+            return Fail($"{replay} is not a snapshot: it has no snapshot.json", 2);
+        }
+
         using var engine = SinewEngine.Create(new SinewOptions
         {
+            Snapshot = snapshotFolder,
+            Replay = replay,
+            RefreshCache = refresh,
             Environment = environment,
             Output = Console.Out,
             Notes = Console.Error,
@@ -197,12 +258,22 @@ public static class Program
         }
 
         string display = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/');
+        if (replay is not null)
+        {
+            Console.Error.WriteLine($"note: replaying the snapshot in {replay}: no file is read and no query is sent");
+        }
+
         if (watch)
         {
             return WatchCommand.Run(engine, file, display);
         }
 
         var result = engine.RunFile(file, display);
+        if (snapshotFolder is not null)
+        {
+            Console.Error.WriteLine($"note: snapshot saved in {Path.GetRelativePath(Directory.GetCurrentDirectory(), snapshotFolder).Replace('\\', '/')}; replay it with sinew run --replay <that folder>");
+        }
+
         if (result.Error is { } error)
         {
             Console.Out.Flush();

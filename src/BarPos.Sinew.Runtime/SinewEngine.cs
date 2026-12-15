@@ -78,6 +78,21 @@ public sealed class SinewOptions
 
     /// <summary>The time today() and now() return, and files are read at. Golden tests fix it.</summary>
     internal Func<DateTime>? Clock { get; init; }
+
+    /// <summary>
+    /// A folder to record a snapshot into: a copy of every file the run reads, the rows of its queries, piped
+    /// input, the arguments and the time (<c>sinew run --snapshot</c>). The folder must not hold one yet.
+    /// </summary>
+    public string? Snapshot { get; init; }
+
+    /// <summary>
+    /// A snapshot folder to replay (<c>sinew run --replay</c>): reads come from its copies, no query is sent,
+    /// today() and now() return the time it was taken, and without <see cref="Arguments"/> the run gets its arguments.
+    /// </summary>
+    public string? Replay { get; init; }
+
+    /// <summary>Run every <c>read sql … cache</c> query again instead of using kept rows (<c>sinew run --refresh</c>).</summary>
+    public bool RefreshCache { get; init; }
 }
 
 /// <summary>The formats <see cref="SinewEngine.Render"/> can produce.</summary>
@@ -257,7 +272,46 @@ public sealed class SinewEngine : IDisposable
         }
 
         UseProject(options.ProjectPath ?? _interpreter.Tables.BaseDirectory);
+        _interpreter.QueryCache = new global::Sinew.Engine.Snapshots.QueryCache(
+            Path.Combine(Workspace?.SinewDirectory ?? Path.Combine(_interpreter.Tables.BaseDirectory, ".sinew"), "cache", "sql"))
+        {
+            Refresh = options.RefreshCache,
+        };
+        if (options.Replay is { } replay)
+        {
+            if (options.Snapshot is not null)
+            {
+                throw new ArgumentException("a run can take a snapshot or replay one, not both", nameof(options));
+            }
+
+            var store = global::Sinew.Engine.Snapshots.InputStore.Open(Path.GetFullPath(replay, _interpreter.Tables.BaseDirectory));
+            _interpreter.Inputs = store;
+            _interpreter.Clock = () => store.TakenAt;
+            _interpreter.Tables.Stdin ??= TextReader.Null; // piped input comes from the snapshot
+            if (options.Arguments is null or { Count: 0 })
+            {
+                _interpreter.Arguments = store.Arguments;
+            }
+        }
+        else if (options.Snapshot is { } snapshot)
+        {
+            _interpreter.Inputs = global::Sinew.Engine.Snapshots.InputStore.Record(
+                Path.GetFullPath(snapshot, _interpreter.Tables.BaseDirectory), "", options.Arguments ?? [], _interpreter.Clock());
+        }
     }
+
+    /// <summary>The script a snapshot was taken of, as it was named; throws <see cref="FileNotFoundException"/> when the folder holds none.</summary>
+    public static string SnapshotScript(string directory) => global::Sinew.Engine.Snapshots.InputStore.Open(directory).Script;
+
+    /// <summary>Deletes the rows kept by <c>read sql … cache</c> for the project around <paramref name="directory"/>; returns how many queries there were.</summary>
+    public static int ClearQueryCache(string directory)
+    {
+        using var engine = Create(new SinewOptions { BaseDirectory = directory, Output = TextWriter.Null, Notes = TextWriter.Null });
+        return engine._interpreter.QueryCache!.Clear();
+    }
+
+    /// <summary>The snapshot this engine records or replays, or null.</summary>
+    public string? SnapshotDirectory => _interpreter.Inputs?.Directory;
 
     /// <summary>The project around the engine's folder: its settings, secrets and packages.</summary>
     internal Workspace? Workspace { get; private set; }
@@ -435,7 +489,17 @@ public sealed class SinewEngine : IDisposable
                 }
             }
 
-            Value value = asReport is { } title ? _interpreter.ExecuteAsReport(program, title) : _interpreter.Execute(program);
+            _interpreter.Inputs?.SetScript(sourceName);
+            Value value;
+            try
+            {
+                value = asReport is { } title ? _interpreter.ExecuteAsReport(program, title) : _interpreter.Execute(program);
+            }
+            finally
+            {
+                _interpreter.Inputs?.Save(); // a failed run's inputs are kept too, to find out why it failed
+            }
+
             return new SinewResult(value, captured?.ToString() ?? "", null, _pictures) { ShowedHelp = _interpreter.StoppedForHelp };
         }
         catch (SinewException ex)
