@@ -34,7 +34,9 @@ internal sealed class Document
     public Document(string uri, string text, CheckInsight? lastGood = null)
     {
         Uri = uri;
-        Text = text;
+        // In a notebook only the code cells are Sinew; the other lines are left blank, so lines and columns still match the file.
+        Text = Notebook.IsNotebookPath(uri) ? Notebook.ToProgram(text) : text;
+        text = Text;
         Path = ToPath(uri);
         LastGood = lastGood;
         var starts = new List<int> { 0 };

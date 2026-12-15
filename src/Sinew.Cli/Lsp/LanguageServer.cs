@@ -235,6 +235,11 @@ internal sealed class LanguageServer
 
     private static JsonArray Format(Document document)
     {
+        if (Notebook.IsNotebookPath(document.Uri))
+        {
+            return []; // formatting a notebook would rewrite its Markdown too
+        }
+
         string formatted;
         try
         {

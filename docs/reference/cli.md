@@ -1,7 +1,7 @@
 ---
 title: Command line
 parent: Reference
-nav_order: 13
+nav_order: 14
 ---
 
 # Command line
@@ -20,6 +20,7 @@ nav_order: 13
 | `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
 | `sinew fmt [file or folder]... [--check]` | lays out files in the standard style; `--check` changes nothing and fails when a file is not formatted ([more](#sinew-fmt)) |
+| `sinew render notebook.snwnb [--to html\|md] [-o file]` | runs a notebook and saves its text, code and outputs as one HTML or Markdown page ([more](notebooks.md#running-a-notebook)) |
 | `sinew lsp` | the language server, for editors: errors as you type, completion, hover and formatting ([more](../editors.md#language-server)) |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |

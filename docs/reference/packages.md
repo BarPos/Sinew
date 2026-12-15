@@ -1,7 +1,7 @@
 ---
 title: Packages and plugins
 parent: Reference
-nav_order: 15
+nav_order: 16
 ---
 
 # Packages and plugins

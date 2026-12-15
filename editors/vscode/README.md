@@ -1,6 +1,6 @@
 # Sinew for VS Code
 
-Syntax highlighting for [Sinew](https://github.com/BarPos/Sinew) scripts (`.snw`) and for ```` ```sinew ```` blocks in Markdown, with comment toggling, bracket matching and indentation after `do`, `else` and `case`.
+Syntax highlighting for [Sinew](https://github.com/BarPos/Sinew) scripts (`.snw`) and for ```` ```sinew ```` blocks in Markdown and `.snwnb` notebooks, with comment toggling, bracket matching and indentation after `do`, `else` and `case`.
 
 The extension also starts `sinew lsp`, the language server, for errors as you type, completion of names and column names, hover and formatting. It needs `sinew` on `PATH`, or its full path in the `sinew.path` setting. Set `sinew.languageServer.enabled` to `false` to keep only highlighting.
 

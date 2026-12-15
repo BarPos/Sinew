@@ -17,6 +17,7 @@ has_children: true
 - [Functions](functions.md): numbers, text, dates and the rest.
 - [Arguments and questions](arguments.md): `args` blocks, `--help`, `ask`, `confirm`, `choose`, `--no-input` and piped input.
 - [Reports](reports.md): `report`, `text`, `section` and `describe`; reports saved as HTML with a sources footer, or as Markdown.
+- [Notebooks](notebooks.md): `.snwnb` files that mix Markdown text and code cells, and `sinew render` to save them as HTML or Markdown.
 - [Live data](live.md): `watch`, `live` bindings and the `sinew watch` dashboard.
 - [Command line](cli.md): every `sinew` command, output, environment variables and exit codes.
 - [Projects and settings](projects.md): `sinew.toml`, solutions, settings, `[databases]`, tasks and secrets.

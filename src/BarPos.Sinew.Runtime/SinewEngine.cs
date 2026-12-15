@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections;
 using Apache.Arrow;
 using Sinew.Engine;
@@ -458,7 +459,7 @@ public sealed class SinewEngine : IDisposable
     /// </summary>
     public SinewResult RunAsReport(string code, string title, string sourceName = "<input>") => Run(code, sourceName, asReport: title);
 
-    private SinewResult Run(string code, string sourceName, string? asReport)
+    private SinewResult Run(string code, string sourceName, string? asReport, List<global::Sinew.Engine.Reports.ReportItem>? collect = null)
     {
         var captured = _options.Output is null ? new StringWriter() : null;
         if (captured is not null)
@@ -505,7 +506,9 @@ public sealed class SinewEngine : IDisposable
             Value value;
             try
             {
-                value = asReport is { } title ? _interpreter.ExecuteAsReport(program, title) : _interpreter.Execute(program);
+                value = collect is not null ? _interpreter.ExecuteCollecting(program, collect)
+                    : asReport is { } title ? _interpreter.ExecuteAsReport(program, title)
+                    : _interpreter.Execute(program);
             }
             finally
             {
@@ -636,7 +639,71 @@ public sealed class SinewEngine : IDisposable
 
     /// <summary>Reads and runs a .snw file. Error messages name the file as <paramref name="displayName"/> when given.</summary>
     public SinewResult RunFile(string path, string? displayName = null)
-        => Run(File.ReadAllText(path), displayName ?? path);
+        => Run(ReadProgram(path), displayName ?? path);
+
+    /// <summary>
+    /// The program in a file: a .snw file as it is, or the code cells of a .snwnb notebook with every
+    /// other line blank, so that errors point at the notebook's own lines.
+    /// </summary>
+    public static string ReadProgram(string path)
+    {
+        string text = File.ReadAllText(path);
+        return Notebook.IsNotebookPath(path) ? Notebook.ToProgram(text) : text;
+    }
+
+    /// <summary>
+    /// Runs a notebook cell by cell in this engine and saves it, with each cell's printed output and value
+    /// under its code, as an .html page or .md file (by the extension of <paramref name="targetPath"/>).
+    /// Charts in Markdown are written next to it as SVG files. A cell that fails shows its error, and the
+    /// cells after it still run. Returns the errors, in order; an empty list means every cell ran.
+    /// </summary>
+    public IReadOnlyList<SinewError> SaveNotebook(string text, string sourceName, string targetPath)
+    {
+        var notebook = Notebook.Parse(text);
+        var items = ImmutableArray.CreateBuilder<global::Sinew.Engine.Reports.ReportItem>();
+        var errors = new List<SinewError>();
+        foreach (var cell in notebook.Cells)
+        {
+            if (!cell.IsCode)
+            {
+                items.Add(new global::Sinew.Engine.Reports.MarkdownItem(cell.Source));
+                continue;
+            }
+
+            items.Add(new global::Sinew.Engine.Reports.CodeItem(cell.Source));
+            var shown = new List<global::Sinew.Engine.Reports.ReportItem>();
+            var result = Run(Notebook.Positioned(cell), sourceName, asReport: null, collect: shown);
+            items.AddRange(shown.Select(i => i is global::Sinew.Engine.Reports.ShowItem { Value: global::Sinew.Engine.Reports.ReportValue inner }
+                ? new global::Sinew.Engine.Reports.SectionItem(inner.Title, inner.Items)
+                : i));
+            if (result.Error is { } error)
+            {
+                errors.Add(error);
+                items.Add(new global::Sinew.Engine.Reports.TextItem(error.Formatted, Printed: true));
+            }
+            else if (result.RawValue is { } value and not NothingValue)
+            {
+                // the cell's last value, as a notebook shows it
+                items.Add(value is global::Sinew.Engine.Reports.ReportValue cellReport
+                    ? new global::Sinew.Engine.Reports.SectionItem(cellReport.Title, cellReport.Items)
+                    : new global::Sinew.Engine.Reports.ShowItem(value, null, null, null));
+            }
+        }
+
+        string title = notebook.Title ?? Path.GetFileNameWithoutExtension(sourceName);
+        var report = new global::Sinew.Engine.Reports.ReportValue(title, items.ToImmutable(), DateTime.Now);
+        string fullPath = Path.GetFullPath(targetPath);
+        try
+        {
+            _pictures.Save(report, fullPath, targetPath, default, default);
+        }
+        catch (SinewException ex)
+        {
+            errors.Add(new SinewError(ex));
+        }
+
+        return errors;
+    }
 
     /// <summary>
     /// Renders the value of a run: a chart, or a table, in <paramref name="format"/>. Text formats come

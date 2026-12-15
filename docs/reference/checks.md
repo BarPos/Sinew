@@ -137,7 +137,7 @@ why monthly[1] | show
 
 ## sinew test
 
-`sinew test` runs every `.snw` file under `tests/` (or the folders and files given):
+`sinew test` runs every `.snw` file and [notebook](notebooks.md) (`.snwnb`) under `tests/` (or the folders and files given):
 
 - a file with a `.out` file next to it is a golden test: what it prints, and any error, must match that file;
 - a file without one passes when it runs without an error, so its `expect` checks hold.
