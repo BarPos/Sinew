@@ -1,0 +1,50 @@
+{
+  "name": "sinew",
+  "displayName": "Sinew",
+  "description": "Syntax highlighting for the Sinew data language",
+  "version": "0.1.0",
+  "publisher": "barpos",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BarPos/Sinew"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "sinew",
+        "aliases": [
+          "Sinew",
+          "sinew"
+        ],
+        "extensions": [
+          ".snw"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sinew",
+        "scopeName": "source.sinew",
+        "path": "./syntaxes/sinew.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.sinew.codeblock",
+        "path": "./syntaxes/sinew.markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.sinew": "sinew"
+        }
+      }
+    ]
+  }
+}

@@ -55,6 +55,8 @@ public static class Program
                 return ServeCommand.Run(rest);
             case "check":
                 return CheckCommand(rest);
+            case "fmt":
+                return FmtCommand.Run(rest);
             case "test":
                 return TestCommand.Run(rest);
             case "new":
@@ -391,6 +393,7 @@ public static class Program
               sinew watch [file.snw]        run, then redraw whenever a watched file or query changes
               sinew serve [file.snw]        show the file as a report in the browser; it reloads on changes
               sinew check [file.snw]...     check syntax, types and units without running
+              sinew fmt [file.snw]... [--check] lay out files in the standard style
               sinew test [folder] [--update] run the tests in tests/: golden outputs and expect checks
               sinew new <kind> <name>       create a solution, project, package or plugin
               sinew task [name]             run a task from [tasks], or list them
