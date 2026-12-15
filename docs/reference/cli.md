@@ -19,6 +19,7 @@ nav_order: 13
 | `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
 | `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
+| `sinew fmt [file or folder]... [--check]` | lays out files in the standard style; `--check` changes nothing and fails when a file is not formatted ([more](#sinew-fmt)) |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |
 | `sinew new <kind> <name>` | creates a solution, project, package or plugin ([more](projects.md)) |
 | `sinew task [name]` | runs a task from `[tasks]`, or lists them ([more](projects.md#tasks)) |
@@ -47,6 +48,19 @@ nav_order: 13
 `sinew serve report.snw` runs the script as one report: what it shows, prints and writes with `text` becomes a page, with charts drawn as pictures and tables as tables. A script that shows a report of its own serves that report. The page is at `http://localhost:4747` (`--port` picks another port; `--open` opens it in the browser). When the script or any file in its folder changes, Sinew runs it again, and the page reloads by itself; when the run stops with an error, the page shows the error until the next save.
 
 The server listens only on this computer. Questions take their defaults, as with `--no-input`, and `--env` and `-- arguments` work as with `sinew run`. Ctrl+C stops it.
+
+## sinew fmt
+
+`sinew fmt` rewrites `.snw` files in one layout, so that a diff shows only real changes:
+
+- two spaces of indentation inside `do … end`, `case … end` and brackets that span lines; a line that starts with `|` and the lines after a line ending in `=` go one level in;
+- one space around operators, after commas and colons, and inside `{ … }`; none inside `(…)` and `[…]`;
+- `*`, `/` and `%` stay tight when they were written tight, as in `kg*m` or `zl/kg`;
+- one blank line at most, none at the start or end, a newline at the end, and two spaces before a comment at the end of a line, unless the comments of a run of lines were lined up, which keeps them lined up.
+
+Text inside strings and comments is never changed. A file with a syntax error is left alone, and the error is shown.
+
+Without files, `sinew fmt` formats every `.snw` file of the project in this folder (or of this folder, outside a project), skipping `.sinew`. A folder argument formats the files under it. `sinew fmt --check` changes nothing: it lists the files it would change and exits with 1, for CI. `sinew fmt -` reads a script on standard input and writes it formatted to standard output, for editors.
 
 ## Snapshots and replay
 
