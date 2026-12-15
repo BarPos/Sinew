@@ -851,7 +851,7 @@ public sealed class TypeChecker
             Expression(read.Source, scope);
         }
 
-        foreach (var clause in new[] { read.Query, read.Sheet, read.Range })
+        foreach (var clause in new[] { read.Query, read.Sheet, read.Range, read.Cache })
         {
             if (clause is not null)
             {
@@ -1076,6 +1076,14 @@ public sealed class TypeChecker
                     return table is null ? UnknownT.Instance : table with { GroupKeys = [] };
 
                 case "write sql":
+                    In(table);
+                    foreach (var argument in arguments.Where(a => a.Name == "by"))
+                    {
+                        Expression(argument.Value, scope);
+                    }
+
+                    return SimpleT.Missing;
+
                 case "compare":
                     _verb = null;
                     foreach (var argument in arguments.Where(a => a.IsPositional))
@@ -1089,7 +1097,6 @@ public sealed class TypeChecker
                         Expression(argument.Value, scope);
                     }
 
-                    return SimpleT.Missing;
                     return UnknownT.Instance;
 
                 case "distinct":

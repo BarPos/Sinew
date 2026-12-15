@@ -1349,9 +1349,16 @@ public sealed class Parser
         var types = new List<ColumnTypeDecl>();
         Expr? options = null;
         Expr? schema = null;
+        Expr? cache = null;
         while (true)
         {
-            if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
+            if (Check(TokenKind.Identifier) && Current.Text == "cache" && format == "sql")
+            {
+                Advance();
+                cache = ParseExpression(PipePower + 1);
+                end = cache.Span;
+            }
+            else if (Check(TokenKind.Identifier) && Current.Text is "sheet" or "range" && format == "xlsx")
             {
                 bool isSheet = Advance().Text == "sheet";
                 var clause = ParseExpression(PipePower + 1);
@@ -1411,6 +1418,7 @@ public sealed class Parser
             Sheet = sheet,
             Range = range,
             Schema = schema,
+            Cache = cache,
         };
     }
 
