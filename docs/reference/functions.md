@@ -168,6 +168,21 @@ show [1, 2, 3, 4, 100] | outliers
 | `missing` | the missing value; see [missing values](checks.md#missing-values) |
 | `save(value, path)` | writes a chart or table to a file, such as `.png` or `.xlsx`; see [charts](charts.md#saving) |
 
+## Places
+
+Relative paths start from the folder the script runs in. To name a file by where it sits in the [project](projects.md), whatever folder the script is in or runs from, start the path from one of these:
+
+| Function | Result |
+| --- | --- |
+| `project_dir()` | the folder of the project around the script: the nearest folder above it with a `sinew.toml` |
+| `solution_dir()` | the folder of the solution the project belongs to |
+
+```
+sales = read csv "{project_dir()}/data/sales.csv"
+```
+
+Outside a project, or in a project that no solution lists in its `members`, they stop the script with a message that says so.
+
 ```sinew
 print("rows:", 24, "ok:", true)
 show type_of(12.5)

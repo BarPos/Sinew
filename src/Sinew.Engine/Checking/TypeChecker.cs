@@ -814,7 +814,7 @@ public sealed class TypeChecker
                 return NumberT.Plain;
             case "float" or "sqrt" or "log" or "exp" or "sin" or "cos" or "tan":
                 return NumberT.Float;
-            case "text" or "lower" or "upper" or "trim" or "replace" or "type_of":
+            case "text" or "lower" or "upper" or "trim" or "replace" or "type_of" or "project_dir" or "solution_dir":
                 return SimpleT.Text;
             case "today":
                 return SimpleT.Date;

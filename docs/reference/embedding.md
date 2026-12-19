@@ -70,6 +70,8 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `GetTable(name)` | the rows of the table bound to `name` as an Arrow `RecordBatch`, running it first if needed; null when the name holds no table |
 | `GetText(name)` | the whole value bound to `name` as the console prints it, over as many lines as it takes (a table shows its columns and first rows); null when the name is not bound |
 | `Remove(name)`, `ClearBindings()` | remove one top-level binding, or all of them, as an IDE's environment pane does; built-in names stay. `Remove` returns false when the name was not bound |
+| `BaseDirectory` | the folder relative paths start from; an editor sets it to the folder of the file it runs. Changing it keeps the bindings and the project |
+| `ProjectDirectory`, `SolutionDirectory` | the folders `project_dir()` and `solution_dir()` return, or null |
 | `SetVariable(name, value)` | makes a .NET value available to Sinew code as `name` or `$name` |
 | `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv`, `Markdown` or `Xlsx` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
 | `CheckCode(code)` | type-checks without running, with this engine's project and bindings; returns the first error or null |
