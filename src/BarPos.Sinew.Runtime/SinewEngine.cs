@@ -781,6 +781,29 @@ public sealed class SinewEngine : IDisposable
             .Where(b => !(b.Name == "args" && b.Value is RecordValue { Fields: [{ Key: "raw" }] })) // the engine's own, when the script declares no arguments
             .Select(b => Describe(b.Name, b.Value))];
 
+    /// <summary>
+    /// Removes the top-level binding <paramref name="name"/>, as an IDE's environment pane does; built-in names are
+    /// not touched. Returns false when the name was not bound.
+    /// </summary>
+    public bool Remove(string name) => _interpreter.Globals.Remove(name);
+
+    /// <summary>Removes every top-level binding, as starting a new session would, but keeps the engine's options and project.</summary>
+    public void ClearBindings() => _interpreter.Globals.Clear();
+
+    /// <summary>
+    /// The whole value bound to <paramref name="name"/> as the console would print it, over as many lines as it takes;
+    /// a table shows its schema and first rows. Null when the name is not bound.
+    /// </summary>
+    public string? GetText(string name)
+    {
+        if (!_interpreter.Globals.ContainsLocal(name) || !_interpreter.Globals.TryGet(name, out var value))
+        {
+            return null;
+        }
+
+        return value is TableValue ? ShowRenderer.Echo(value) : ValueText.Repr(value);
+    }
+
     /// <summary>The rows of the table bound to <paramref name="name"/>, running it first if needed; null when the name holds no table.</summary>
     public RecordBatch? GetTable(string name)
         => _interpreter.Globals.TryGet(name, out var value) && value is TableValue table ? table.Data.Batch : null;

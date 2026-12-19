@@ -67,4 +67,38 @@ public sealed class BindingsTests : IDisposable
         Assert.Equal(80, preview.Length);
         Assert.EndsWith("…", preview, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Removes_one_binding_or_all_of_them()
+    {
+        var engine = SinewEngine.Create(new SinewOptions { BaseDirectory = _dir, Notes = TextWriter.Null });
+        engine.Run("a = 1\nb = 2\nsales = read csv \"sales.csv\"");
+
+        Assert.True(engine.Remove("a"));
+        Assert.False(engine.Remove("a"));
+        Assert.False(engine.Remove("sum")); // built-ins are not bindings
+        Assert.Equal(["b", "sales"], engine.Bindings.Select(b => b.Name));
+        var error = engine.Run("a + 1").Error;
+        Assert.NotNull(error);
+        Assert.Equal("3", Convert.ToString(engine.Run("b + 1").Value, System.Globalization.CultureInfo.InvariantCulture));
+
+        engine.ClearBindings();
+
+        Assert.Empty(engine.Bindings);
+        Assert.Equal("6", Convert.ToString(engine.Run("sum([1, 2, 3])").Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.NotNull(engine.CheckCode("b + 1"));
+    }
+
+    [Fact]
+    public void Gets_a_whole_value_as_text()
+    {
+        var engine = SinewEngine.Create(new SinewOptions { BaseDirectory = _dir, Notes = TextWriter.Null });
+        engine.Run("xs = [1, 2, 3]\nperson = {name: \"Ada\", age: 36}\nsales = read csv \"sales.csv\"");
+
+        Assert.Equal("[1, 2, 3]", engine.GetText("xs"));
+        Assert.Contains("Ada", engine.GetText("person"), StringComparison.Ordinal);
+        Assert.Contains("North", engine.GetText("sales"), StringComparison.Ordinal);
+        Assert.Null(engine.GetText("missing"));
+        Assert.Null(engine.GetText("sum"));
+    }
 }
