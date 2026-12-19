@@ -92,6 +92,12 @@ public sealed class Interpreter
     /// <summary>The current time, for today(), now(), within and provenance. Tests fix it.</summary>
     public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
 
+    /// <summary>The folder of the project around the script (its sinew.toml), or null outside a project. project_dir() returns it.</summary>
+    public string? ProjectDirectory { get; set; }
+
+    /// <summary>The folder of the solution around the script, or null when there is none. solution_dir() returns it.</summary>
+    public string? SolutionDirectory { get; set; }
+
     /// <summary>A snapshot being recorded or replayed (sinew run --snapshot, --replay), or null.</summary>
     public Snapshots.InputStore? Inputs { get; set; }
 

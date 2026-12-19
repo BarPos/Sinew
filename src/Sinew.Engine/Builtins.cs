@@ -119,6 +119,14 @@ public static class Builtins
         // time
         Add("today", [], ctx => new DateValue(DateOnly.FromDateTime(ctx.Interpreter.Clock())));
         Add("now", [], ctx => new DateTimeValue(ctx.Interpreter.Clock()));
+
+        // places: the project and solution folders, for paths that work wherever the script runs from
+        Add("project_dir", [], ctx => new TextValue(ctx.Interpreter.ProjectDirectory
+            ?? throw ctx.Error("project_dir() needs a project: there is no sinew.toml in this folder or above it",
+                hint: "create one with: sinew new project <name>, or use a path relative to the script")));
+        Add("solution_dir", [], ctx => new TextValue(ctx.Interpreter.SolutionDirectory
+            ?? throw ctx.Error("solution_dir() needs a solution: no sinew.toml with [solution] lists this project",
+                hint: "create one with: sinew new solution <name>, and add the project to its members")));
         Add("secret", ["name"], ctx =>
         {
             if (ctx[0] is not TextValue name)

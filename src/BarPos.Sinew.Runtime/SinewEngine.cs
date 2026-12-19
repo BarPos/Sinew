@@ -326,6 +326,23 @@ public sealed class SinewEngine : IDisposable
     /// <summary>The snapshot this engine records or replays, or null.</summary>
     public string? SnapshotDirectory => _interpreter.Inputs?.Directory;
 
+    /// <summary>
+    /// The folder relative file names are read from, as <see cref="SinewOptions.BaseDirectory"/> set it. An editor
+    /// changes it to the folder of the file it runs, so a script reads the same files there as with sinew run. The
+    /// project, its settings and its packages stay those the engine was created with.
+    /// </summary>
+    public string BaseDirectory
+    {
+        get => _interpreter.Tables.BaseDirectory;
+        set => _interpreter.Tables.BaseDirectory = Path.GetFullPath(value);
+    }
+
+    /// <summary>The folder of the project the engine uses (the one with sinew.toml), or null outside a project; what project_dir() returns.</summary>
+    public string? ProjectDirectory => _interpreter.ProjectDirectory;
+
+    /// <summary>The folder of the solution the project belongs to, or null; what solution_dir() returns.</summary>
+    public string? SolutionDirectory => _interpreter.SolutionDirectory;
+
     /// <summary>The project around the engine's folder: its settings, secrets and packages.</summary>
     internal Workspace? Workspace { get; private set; }
 
@@ -368,6 +385,8 @@ public sealed class SinewEngine : IDisposable
 
         Workspace = workspace;
         Settings = workspace.Settings;
+        _interpreter.ProjectDirectory = workspace.Project?.Directory;
+        _interpreter.SolutionDirectory = workspace.Solution?.Directory;
         _interpreter.CurrencyBase = Settings.CurrencyBase;
         _interpreter.CurrencyRatesFile = Settings.CurrencyRates;
         _interpreter.CsvDecimalComma = Settings.DecimalComma;
