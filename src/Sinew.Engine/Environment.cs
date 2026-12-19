@@ -31,6 +31,12 @@ public sealed class Environment
 
     public void Define(string name, Value value) => _values[name] = value;
 
+    /// <summary>Removes a name from this scope (not from its parents); false when it was not bound here.</summary>
+    public bool Remove(string name) => _values.Remove(name);
+
+    /// <summary>Removes every name from this scope.</summary>
+    public void Clear() => _values.Clear();
+
     public IEnumerable<string> LocalNames => _values.Keys;
 
     public IEnumerable<string> AllNames()
