@@ -168,6 +168,13 @@ show [1, 2, 3, 4, 100] | outliers
 | `missing` | the missing value; see [missing values](checks.md#missing-values) |
 | `save(value, path)` | writes a chart or table to a file, such as `.png` or `.xlsx`; see [charts](charts.md#saving) |
 
+```sinew
+print("rows:", 24, "ok:", true)
+show type_of(12.5)
+show type_of(@2026-12-13)
+show type_of([1, 2, 3])
+```
+
 ## Places
 
 Relative paths start from the folder the script runs in. To name a file by where it sits in the [project](projects.md), whatever folder the script is in or runs from, start the path from one of these:
@@ -182,10 +189,3 @@ sales = read csv "{project_dir()}/data/sales.csv"
 ```
 
 Outside a project, or in a project that no solution lists in its `members`, they stop the script with a message that says so.
-
-```sinew
-print("rows:", 24, "ok:", true)
-show type_of(12.5)
-show type_of(@2026-12-13)
-show type_of([1, 2, 3])
-```
