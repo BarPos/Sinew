@@ -317,7 +317,7 @@ public static class SqlSource
         }
     }
 
-    internal static DbConnection Open(Connection connection, TextSpan span)
+    public static DbConnection Open(Connection connection, TextSpan span)
     {
         DbConnection db;
         if (connection.Provider == Provider.Sqlite)

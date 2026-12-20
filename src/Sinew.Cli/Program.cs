@@ -85,6 +85,8 @@ public static class Program
                 return ProjectCommands.Secrets(rest);
             case "snapshots":
                 return SnapshotCommands.Snapshots(rest);
+            case "sql":
+                return SqlCommands.Sql(rest);
             case "build":
                 return ProjectCommands.Build(rest);
         }
@@ -481,6 +483,7 @@ public static class Program
               sinew task [name]             run a task from [tasks], or list them
               sinew build                   check every file of the project into .sinew/build
               sinew snapshots [--json]      list the snapshots of sinew run --snapshot; remove <folder> deletes one
+              sinew sql [--json]            list the [databases]; tables <name> shows their tables; cache [clear] the cached queries
 
             Packages:
               sinew add <package>[@range]   add a dependency (sinew add common --path ../common for a local one)

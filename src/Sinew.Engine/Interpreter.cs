@@ -1125,7 +1125,7 @@ public sealed class Interpreter
                 string cacheLabel = label;
                 run = () =>
                 {
-                    var (rows, cachedAt) = cache.Get(cacheKey, maxAge, Clock(), Name(cacheLabel), uncached, read.Span);
+                    var (rows, cachedAt) = cache.Get(cacheKey, maxAge, Clock(), Name(cacheLabel), uncached, read.Span, cacheLabel, query.Value);
                     if (cachedAt is { } at)
                     {
                         Tables.Notes.WriteLine($"note: {(cacheLabel.Length > 0 ? cacheLabel : "database")}: rows from the cache, {Snapshots.QueryCache.Age(at, Clock())} old");
@@ -1193,7 +1193,7 @@ public sealed class Interpreter
     }
 
     /// <summary>Fills <c>${NAME}</c> in a connection string from secrets; a missing one is an error.</summary>
-    private string ExpandSecrets(string template, TextSpan span)
+    public string ExpandSecrets(string template, TextSpan span)
     {
         var sb = new System.Text.StringBuilder();
         int i = 0;
