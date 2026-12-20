@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Tomlyn.Model;
 
 namespace Sinew.Packages;
@@ -79,7 +82,7 @@ public interface IRegistry
 /// The SinewPackages registry, read over HTTPS from GitHub, or from a folder (a local clone, or tests).
 /// SINEW_REGISTRY overrides the location.
 /// </summary>
-public sealed class Registry : IRegistry, IDisposable
+public sealed partial class Registry : IRegistry, IDisposable
 {
     public const string DefaultLocation = "https://raw.githubusercontent.com/BarPos/SinewPackages/main";
 
@@ -135,6 +138,79 @@ public sealed class Registry : IRegistry, IDisposable
         _cache[name] = entry;
         return entry;
     }
+
+    /// <summary>
+    /// The names of every package in the registry, sorted: the folders under packages/ that hold a package.toml. A
+    /// registry in a folder is read directly; one on GitHub (raw.githubusercontent.com/owner/repo/branch) through the
+    /// GitHub API, which allows 60 requests an hour without GITHUB_TOKEN or GH_TOKEN.
+    /// </summary>
+    public IReadOnlyList<string> List()
+    {
+        if (!IsRemote)
+        {
+            string packages = Path.Combine(LocalPath(Location), "packages");
+            return Directory.Exists(packages)
+                ? [.. Directory.EnumerateDirectories(packages)
+                    .Where(d => File.Exists(Path.Combine(d, "package.toml")))
+                    .Select(d => Path.GetFileName(d))
+                    .Order(StringComparer.Ordinal)]
+                : [];
+        }
+
+        var match = RawGitHub().Match(Location);
+        if (!match.Success)
+        {
+            throw new PackageException($"cannot list the packages of {Location}: only a registry in a folder or on GitHub can be listed");
+        }
+
+        string url = $"https://api.github.com/repos/{match.Groups["owner"].Value}/{match.Groups["repo"].Value}/contents/packages?ref={Uri.EscapeDataString(match.Groups["ref"].Value)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        if ((System.Environment.GetEnvironmentVariable("GITHUB_TOKEN") is { Length: > 0 } t ? t
+                : System.Environment.GetEnvironmentVariable("GH_TOKEN")) is { Length: > 0 } token)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        HttpResponseMessage response;
+        try
+        {
+            response = Http.SendAsync(request, HttpCompletionOption.ResponseContentRead).GetAwaiter().GetResult();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new PackageException($"could not reach api.github.com: {ex.Message}");
+        }
+        catch (TaskCanceledException)
+        {
+            throw new PackageException("api.github.com did not answer within 100 seconds");
+        }
+
+        using (response)
+        {
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            {
+                throw new PackageException($"GitHub refused to list the registry ({(int)response.StatusCode}); it allows 60 requests an hour without a token. Set GITHUB_TOKEN and try again");
+            }
+
+            Ensure(response, "the list of packages");
+            using var json = JsonDocument.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+            if (json.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            return [.. json.RootElement.EnumerateArray()
+                .Where(e => e.TryGetProperty("type", out var type) && type.GetString() == "dir")
+                .Select(e => e.TryGetProperty("name", out var name) ? name.GetString() : null)
+                .OfType<string>()
+                .Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [GeneratedRegex(@"^https://raw\.githubusercontent\.com/(?<owner>[^/]+)/(?<repo>[^/]+)/(?<ref>.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RawGitHub();
 
     public byte[] Download(string url)
     {

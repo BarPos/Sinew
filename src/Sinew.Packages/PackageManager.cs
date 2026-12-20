@@ -14,6 +14,36 @@ public sealed record InstalledPackage(string Name, string Kind, string Directory
 /// sinew add, remove, install and upgrade: resolves [dependencies] against the registry, downloads and
 /// checks archives, unpacks them into .sinew/packages and keeps sinew.lock in step.
 /// </summary>
+/// <summary>
+/// One dependency of the project, as <c>sinew packages</c> reports it: what sinew.toml asks for, what sinew.lock pins,
+/// and what the registry (or the GitHub repository) has.
+/// </summary>
+/// <param name="Source">registry, github:owner/repo, or path.</param>
+/// <param name="Range">The version range in sinew.toml; null for a path dependency.</param>
+/// <param name="Path">The folder of a path dependency, else null.</param>
+/// <param name="Kind">sinew or plugin; unknown until it is installed or looked up.</param>
+/// <param name="Locked">The version sinew.lock pins (a path dependency's own version), or null when it is not installed.</param>
+/// <param name="Newest">The newest version the range allows, or null when it was not looked up.</param>
+/// <param name="Latest">The newest version published, or null when it was not looked up.</param>
+/// <param name="Approved">For a plugin: whether its pinned version was allowed to run.</param>
+/// <param name="Problem">Why the lookup failed (offline, rate limit, not in the registry), or null.</param>
+public sealed record DependencyStatus(
+    string Name,
+    string Source,
+    string? Range,
+    string? Path,
+    string Kind,
+    SemanticVersion? Locked,
+    SemanticVersion? Newest,
+    SemanticVersion? Latest,
+    string Description,
+    bool Approved,
+    string? Problem)
+{
+    /// <summary>Whether sinew upgrade would move it: the range allows a newer version than the one pinned.</summary>
+    public bool CanUpgrade => Locked is not null && Newest is not null && Newest > Locked;
+}
+
 public sealed class PackageManager(Workspace workspace, IRegistry registry, TextWriter log)
 {
     private const string HashMarker = ".sinew-sha256";
@@ -167,6 +197,77 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
 
         var lockFile = Resolve(current, keepAll: false, unlock: names.Count == 0 ? null : new HashSet<string>(names, StringComparer.Ordinal));
         return Apply(current, lockFile);
+    }
+
+    /// <summary>
+    /// The project's own dependencies with what is pinned and what is published. With <paramref name="lookUp"/> false,
+    /// nothing is downloaded: only sinew.toml and sinew.lock are read.
+    /// </summary>
+    public IReadOnlyList<DependencyStatus> Status(bool lookUp = true)
+    {
+        var manifest = workspace.Manifest;
+        if (manifest is null)
+        {
+            return [];
+        }
+
+        var lockFile = LockFile.TryLoad(workspace.LockPath);
+        var list = new List<DependencyStatus>();
+        foreach (var spec in manifest.Dependencies)
+        {
+            if (spec.IsPath)
+            {
+                string folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(manifest.Directory, spec.Path!));
+                try
+                {
+                    var local = PathPackage(spec, manifest);
+                    var file = ProjectFile.Load(System.IO.Path.Combine(local.Directory, ProjectFile.FileName));
+                    list.Add(new DependencyStatus(spec.Name, "path", null, folder, local.Kind, local.Version, null, null,
+                        file.Get(file.Kind ?? "package", "description") ?? "", true, null));
+                }
+                catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException)
+                {
+                    list.Add(new DependencyStatus(spec.Name, "path", null, folder, "unknown", null, null, null, "", false, ex.Message));
+                }
+
+                continue;
+            }
+
+            var locked = lockFile?.Find(spec.Name);
+            string source = spec.IsGitHub ? GitHubRepository.SourcePrefix + spec.GitHub : "registry";
+            string kind = locked?.Kind ?? "unknown";
+            SemanticVersion? newest = null, latest = null;
+            string description = "";
+            string? problem = null;
+            if (lookUp)
+            {
+                try
+                {
+                    IndexEntry? entry = spec.IsGitHub ? OpenGitHub(spec.GitHub!).Load() : registry.Find(spec.Name);
+                    if (entry is null)
+                    {
+                        problem = $"{spec.Name} is not in the registry";
+                    }
+                    else
+                    {
+                        kind = entry.Kind;
+                        description = entry.Description;
+                        var published = entry.Versions.Where(v => !v.Yanked).Select(v => v.Version).ToList();
+                        latest = published.Where(v => !v.IsPreRelease).DefaultIfEmpty().Max() ?? published.DefaultIfEmpty().Max();
+                        newest = spec.Range is { } text && VersionRange.TryParse(text, out var range, out _) ? range.Best(published) : latest;
+                    }
+                }
+                catch (Exception ex) when (ex is PackageException or IOException or FormatException or HttpRequestException)
+                {
+                    problem = ex.Message;
+                }
+            }
+
+            list.Add(new DependencyStatus(spec.Name, source, spec.Range, null, kind, locked?.Version, newest, latest, description,
+                locked?.Approved ?? false, problem));
+        }
+
+        return list;
     }
 
     /// <summary>The packages a program here can <c>use</c>: everything in the lockfile, and path dependencies.</summary>
