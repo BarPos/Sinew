@@ -144,6 +144,91 @@ public sealed class LanguageServerTests : IDisposable
         Assert.Contains(output.Messages, m => (int?)m["id"] == 3);
     }
 
+    private static List<string> Places(Document document, string text, int offset)
+        => document.SymbolAt(offset)?.Places.OrderBy(p => p.Start).Select(p => $"{p.Start}:{text.Substring(p.Start, p.Length)}{(p.IsDefinition ? "=" : "")}").ToList() ?? [];
+
+    [Fact]
+    public void References_cover_bindings_uses_calls_and_text()
+    {
+        const string text = "total = 10\ntotal = total + 1\nfn double(x) = x * 2\nprint(\"{total}\")\ny = double(total)\nz = total | double\n";
+        var document = Open(text);
+        Assert.Empty(document.Analyze());
+
+        Assert.Equal(["0:total=", "11:total=", "19:total", "58:total", "78:total", "89:total"], Places(document, text, 2));
+        Assert.Equal(["32:double=", "71:double", "97:double"], Places(document, text, text.IndexOf("double(total)", StringComparison.Ordinal) + 1));
+        Assert.Equal(["39:x=", "44:x"], Places(document, text, 44));
+        Assert.Empty(Places(document, text, text.IndexOf("print", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Columns_and_shadowing_names_are_kept_apart()
+    {
+        const string text = "amount = 5\nsales = read csv \"sales.csv\"\nbig = sales | where amount > amount_limit\n";
+        var document = Open(text.Replace("amount_limit", "$amount", StringComparison.Ordinal));
+        string code = document.Text;
+        Assert.Empty(document.Analyze());
+
+        // In the verb, amount is the column; $amount is the variable.
+        Assert.Equal(["0:amount=", $"{code.IndexOf("$amount", StringComparison.Ordinal) + 1}:amount"], Places(document, code, 1));
+        Assert.Empty(Places(document, code, code.IndexOf("where amount", StringComparison.Ordinal) + 7));
+
+        const string inner = "x = 1\nfn f(x) = x + 1\nprint(x)\n";
+        var shadow = Open(inner);
+        shadow.Analyze();
+        Assert.Equal(["0:x=", "28:x"], Places(shadow, inner, 0));
+        Assert.Equal(["11:x=", "16:x"], Places(shadow, inner, 16));
+    }
+
+    [Fact]
+    public void Rename_checks_the_new_name()
+    {
+        Assert.Null(LanguageServer.RenameProblem("net_total"));
+        Assert.NotNull(LanguageServer.RenameProblem("2x"));
+        Assert.NotNull(LanguageServer.RenameProblem("a-b"));
+        Assert.NotNull(LanguageServer.RenameProblem("where"));
+    }
+
+    [Fact]
+    public void Rename_and_references_over_the_protocol()
+    {
+        const string text = "rate = 2\nprint(rate * 3)\n";
+        JsonObject Request(int id, string method, JsonObject extra)
+        {
+            var parameters = new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["position"] = new JsonObject { ["line"] = 1, ["character"] = 7 } };
+            foreach (var (key, value) in extra)
+            {
+                parameters[key] = value?.DeepClone();
+            }
+
+            return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = parameters };
+        }
+
+        var output = Exchange(
+            new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "initialize", ["params"] = new JsonObject() },
+            new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["method"] = "textDocument/didOpen",
+                ["params"] = new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Uri, ["languageId"] = "sinew", ["version"] = 1, ["text"] = text } },
+            },
+            Request(2, "textDocument/references", new JsonObject { ["context"] = new JsonObject { ["includeDeclaration"] = true } }),
+            Request(3, "textDocument/rename", new JsonObject { ["newName"] = "price" }),
+            Request(4, "textDocument/rename", new JsonObject { ["newName"] = "not a name" }),
+            Request(5, "textDocument/definition", new JsonObject()),
+            new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "exit" });
+
+        var initialize = output.Messages.Single(m => (int?)m["id"] == 1);
+        Assert.True((bool)initialize["result"]!["capabilities"]!["referencesProvider"]!);
+        var references = output.Messages.Single(m => (int?)m["id"] == 2)["result"]!.AsArray();
+        Assert.Equal([0, 1], references.Select(r => (int)r!["range"]!["start"]!["line"]!));
+        var edits = output.Messages.Single(m => (int?)m["id"] == 3)["result"]!["changes"]![Uri]!.AsArray();
+        Assert.Equal(2, edits.Count);
+        Assert.All(edits, e => Assert.Equal("price", (string)e!["newText"]!));
+        Assert.Equal(-32602, (int)output.Messages.Single(m => (int?)m["id"] == 4)["error"]!["code"]!);
+        var definition = output.Messages.Single(m => (int?)m["id"] == 5)["result"]!.AsArray();
+        Assert.Equal(0, (int)definition[0]!["range"]!["start"]!["line"]!);
+    }
+
     private static (int ExitCode, List<JsonNode> Messages) Exchange(params JsonObject[] messages)
     {
         var input = new MemoryStream();

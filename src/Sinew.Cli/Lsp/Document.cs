@@ -58,6 +58,20 @@ internal sealed class Document
     /// <summary>The file's path, for file: addresses; relative file names in the script start from its folder.</summary>
     public string? Path { get; }
 
+    /// <summary>Whether the last check stopped at an error, so names after it were not seen.</summary>
+    public bool HasError { get; private set; }
+
+    /// <summary>The name the program binds under <paramref name="offset"/>, with every place it is written; null for anything else.</summary>
+    public SymbolInfo? SymbolAt(int offset)
+    {
+        if (_insight is null || InStringOrComment(offset))
+        {
+            return null;
+        }
+
+        return _insight.SymbolAt(offset) ?? (offset > 0 ? _insight.SymbolAt(offset - 1) : null);
+    }
+
     /// <summary>What the checker learned from the last version of the file that parsed.</summary>
     public CheckInsight? LastGood { get; private set; }
 
@@ -90,6 +104,7 @@ internal sealed class Document
     {
         var (error, warnings, insight) = Check(Text);
         _insight = insight;
+        HasError = error is not null;
         if (insight.Builtins.Count > 0)
         {
             LastGood = insight;
