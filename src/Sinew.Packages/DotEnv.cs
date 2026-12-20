@@ -5,25 +5,36 @@ namespace Sinew.Packages;
 /// <summary>
 /// Secrets from .env files. Files are read in this order, later ones winning: <c>.env</c>,
 /// <c>.env.local</c>, then <c>.env.&lt;environment&gt;</c> (from <c>sinew run --env prod</c>), first in the
-/// solution folder and then in the project folder. Real environment variables beat every file.
+/// solution folder and then in the project folder. Real environment variables beat every file. A name set nowhere
+/// else is looked up in the OS keychain (<see cref="IKeychain"/>), first for the environment, then for any.
 /// </summary>
 public sealed class Secrets
 {
-    private readonly Dictionary<string, (string Value, string Source)> _values = new(StringComparer.Ordinal);
-    private readonly Func<string, string?> _environment;
+    /// <summary>The <see cref="SourceOf"/> of a secret from the OS keychain.</summary>
+    public const string KeychainSource = "keychain";
 
-    public Secrets(Func<string, string?>? environment = null)
+    private readonly Dictionary<string, (string Value, string Source)> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _fromKeychain = new(StringComparer.Ordinal);
+    private readonly Func<string, string?> _environment;
+    private readonly IKeychain? _keychain;
+    private readonly string? _service;
+    private readonly string? _environmentName;
+
+    public Secrets(Func<string, string?>? environment = null, IKeychain? keychain = null, string? service = null, string? environmentName = null)
     {
         _environment = environment ?? System.Environment.GetEnvironmentVariable;
+        _keychain = service is null ? null : keychain;
+        _service = service;
+        _environmentName = environmentName;
     }
 
     /// <summary>The files that were read, in order.</summary>
     public List<string> Files { get; } = [];
 
     /// <summary>Loads the .env files of each folder in turn; later folders win.</summary>
-    public static Secrets Load(IEnumerable<string> directories, string? environmentName = null, Func<string, string?>? environment = null)
+    public static Secrets Load(IEnumerable<string> directories, string? environmentName = null, Func<string, string?>? environment = null, IKeychain? keychain = null, string? keychainService = null)
     {
-        var secrets = new Secrets(environment);
+        var secrets = new Secrets(environment, keychain, keychainService, environmentName);
         foreach (string directory in directories.Distinct(StringComparer.Ordinal))
         {
             foreach (string name in FileNames(environmentName))
@@ -61,11 +72,39 @@ public sealed class Secrets
     }
 
     /// <summary>The secret's value, or null when it is set nowhere.</summary>
-    public string? Get(string name) => _environment(name) ?? (_values.TryGetValue(name, out var entry) ? entry.Value : null);
+    public string? Get(string name) => _environment(name) ?? (_values.TryGetValue(name, out var entry) ? entry.Value : FromKeychain(name));
 
-    /// <summary>Where the value comes from: "environment", a file path, or null when it is not set.</summary>
+    /// <summary>Where the value comes from: "environment", a file path, "keychain", or null when it is not set.</summary>
     public string? SourceOf(string name)
-        => _environment(name) is not null ? "environment" : _values.TryGetValue(name, out var entry) ? entry.Source : null;
+        => _environment(name) is not null ? "environment"
+            : _values.TryGetValue(name, out var entry) ? entry.Source
+            : FromKeychain(name) is not null ? KeychainSource : null;
+
+    /// <summary>The value kept in the OS keychain for this environment, or for any; read once per name.</summary>
+    private string? FromKeychain(string name)
+    {
+        if (_keychain is null || _service is null)
+        {
+            return null;
+        }
+
+        if (!_fromKeychain.TryGetValue(name, out string? value))
+        {
+            try
+            {
+                value = (string.IsNullOrEmpty(_environmentName) ? null : _keychain.Get(_service, Keychain.AccountFor(name, _environmentName)))
+                    ?? _keychain.Get(_service, name);
+            }
+            catch (IOException)
+            {
+                value = null; // a locked or missing keychain is the same as no value there
+            }
+
+            _fromKeychain[name] = value;
+        }
+
+        return value;
+    }
 
     /// <summary>The names set in the .env files.</summary>
     public IEnumerable<string> FileNamesSet => _values.Keys;

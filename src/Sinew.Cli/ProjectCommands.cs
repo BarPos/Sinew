@@ -228,15 +228,123 @@ internal static class ProjectCommands
         }
     }
 
-    /// <summary>sinew secrets check: the secrets the code uses, and which are missing.</summary>
+    private const string SecretsUsage = "sinew secrets check [--env <name>] [--json] | sinew secrets set <NAME> [--env <name>] | sinew secrets remove <NAME> [--env <name>]";
+
+    /// <summary>
+    /// sinew secrets check: the secrets the code uses, and which are missing. sinew secrets set and remove keep a
+    /// secret in the OS keychain, for this project or solution (and one --env), so it never sits in a file.
+    /// </summary>
     public static int Secrets(string[] args)
     {
         string? environment = Option(ref args, "--env");
-        if (args is not ["check"])
+        bool json = args.Contains("--json");
+        args = [.. args.Where(a => a != "--json")];
+        switch (args)
         {
-            return Usage("sinew secrets check [--env <name>]");
+            case ["check"] or ["list"]:
+                return CheckSecrets(environment, json);
+            case ["set", var name]:
+                return SetSecret(name, environment, Console.IsInputRedirected ? Console.In.ReadToEnd().TrimEnd('\r', '\n') : ReadHidden($"Value of {name}: "));
+            case ["remove", var name]:
+                return RemoveSecret(name, environment);
+            default:
+                return Usage(SecretsUsage);
+        }
+    }
+
+    /// <summary>Stores <paramref name="value"/> as the secret <paramref name="name"/> in the OS keychain.</summary>
+    internal static int SetSecret(string name, string? environment, string? value, IKeychain? keychain = null)
+    {
+        if (!IsSecretName(name))
+        {
+            Console.Error.WriteLine($"'{name}' cannot name a secret: use letters, digits, _ . and -");
+            return 2;
         }
 
+        if (string.IsNullOrEmpty(value))
+        {
+            Console.Error.WriteLine("No value given; nothing stored.");
+            return 1;
+        }
+
+        keychain ??= Keychain.Default;
+        if (keychain is null)
+        {
+            Console.Error.WriteLine("There is no keychain here (or SINEW_KEYCHAIN=off): put the secret in .env instead.");
+            return 1;
+        }
+
+        string root = FindWorkspace()?.RootDirectory ?? Directory.GetCurrentDirectory();
+        try
+        {
+            keychain.Set(Keychain.ServiceFor(root), Keychain.AccountFor(name, environment), value);
+        }
+        catch (IOException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+
+        Console.WriteLine($"Stored {name}{(environment is null ? "" : $" for --env {environment}")} in the {keychain.Name} for {root}.");
+        return 0;
+    }
+
+    /// <summary>Removes the secret <paramref name="name"/> from the OS keychain.</summary>
+    internal static int RemoveSecret(string name, string? environment, IKeychain? keychain = null)
+    {
+        keychain ??= Keychain.Default;
+        if (keychain is null)
+        {
+            Console.Error.WriteLine("There is no keychain here (or SINEW_KEYCHAIN=off).");
+            return 1;
+        }
+
+        string root = FindWorkspace()?.RootDirectory ?? Directory.GetCurrentDirectory();
+        try
+        {
+            bool removed = keychain.Remove(Keychain.ServiceFor(root), Keychain.AccountFor(name, environment));
+            Console.WriteLine(removed ? $"Removed {name}{(environment is null ? "" : $" for --env {environment}")} from the {keychain.Name}." : $"{name} was not in the {keychain.Name}.");
+            return 0;
+        }
+        catch (IOException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    private static bool IsSecretName(string name) => name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-');
+
+    /// <summary>Reads a line at the terminal without showing it.</summary>
+    private static string? ReadHidden(string prompt)
+    {
+        Console.Error.Write(prompt);
+        var value = new System.Text.StringBuilder();
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter)
+            {
+                Console.Error.WriteLine();
+                return value.ToString();
+            }
+
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (value.Length > 0)
+                {
+                    value.Length--;
+                }
+            }
+            else if (!char.IsControl(key.KeyChar))
+            {
+                value.Append(key.KeyChar);
+            }
+        }
+    }
+
+    private static int CheckSecrets(string? environment, bool json, IKeychain? keychain = null)
+    {
         var workspace = FindWorkspace();
         var roots = workspace is null ? [Directory.GetCurrentDirectory()] : workspace.Projects.Select(p => p.Directory).DefaultIfEmpty(workspace.RootDirectory).ToList();
         var used = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
@@ -293,13 +401,54 @@ internal static class ProjectCommands
             }
         }
 
+        keychain ??= Keychain.Default;
+        string folder = workspace?.RootDirectory ?? Directory.GetCurrentDirectory();
+        var store = global::Sinew.Packages.Secrets.Load(workspace?.SecretDirectories ?? [Directory.GetCurrentDirectory()], environment, keychain: keychain, keychainService: Keychain.ServiceFor(folder));
+        string? Shown(string? source) => source switch
+        {
+            null or "environment" or global::Sinew.Packages.Secrets.KeychainSource => source,
+            _ => Path.GetRelativePath(Directory.GetCurrentDirectory(), source).Replace('\\', '/'),
+        };
+
+        if (json)
+        {
+            using var stream = Console.OpenStandardOutput();
+            using var writer = new System.Text.Json.Utf8JsonWriter(stream, new System.Text.Json.JsonWriterOptions { Indented = true });
+            writer.WriteStartObject();
+            writer.WriteString("root", folder);
+            writer.WriteString("environment", environment);
+            writer.WriteString("keychain", keychain?.Name);
+            writer.WriteStartArray("secrets");
+            foreach (var (name, files) in used)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", name);
+                string? source = Shown(store.SourceOf(name));
+                writer.WriteBoolean("set", source is not null);
+                writer.WriteString("source", source);
+                writer.WriteStartArray("usedIn");
+                foreach (string file in files)
+                {
+                    writer.WriteStringValue(file);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.Flush();
+            stream.WriteByte((byte)'\n');
+            return used.Keys.All(n => store.SourceOf(n) is not null) ? 0 : 1;
+        }
+
         if (used.Count == 0)
         {
             Console.WriteLine("The code uses no secrets.");
             return 0;
         }
 
-        var store = global::Sinew.Packages.Secrets.Load(workspace?.SecretDirectories ?? [Directory.GetCurrentDirectory()], environment);
         int missing = 0;
         int width = used.Keys.Max(k => k.Length);
         foreach (var (name, files) in used)
@@ -314,14 +463,15 @@ internal static class ProjectCommands
             {
                 null => "MISSING",
                 "environment" => "set (environment variable)",
-                _ => "set (" + Path.GetRelativePath(Directory.GetCurrentDirectory(), source).Replace('\\', '/') + ")",
+                global::Sinew.Packages.Secrets.KeychainSource => "set (keychain)",
+                _ => "set (" + Shown(source) + ")",
             };
             Console.WriteLine($"  {name.PadRight(width)}  {where,-30}  used in {string.Join(", ", files)}");
         }
 
         if (missing > 0)
         {
-            Console.Error.WriteLine($"{missing} secret{(missing == 1 ? " is" : "s are")} missing: add {(missing == 1 ? "it" : "them")} to .env (see .env.example) or set the environment variable{(missing == 1 ? "" : "s")}.");
+            Console.Error.WriteLine($"{missing} secret{(missing == 1 ? " is" : "s are")} missing: add {(missing == 1 ? "it" : "them")} to .env (see .env.example), store {(missing == 1 ? "it" : "them")} with sinew secrets set NAME, or set the environment variable{(missing == 1 ? "" : "s")}.");
             return 1;
         }
 

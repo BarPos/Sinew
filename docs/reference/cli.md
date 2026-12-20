@@ -33,7 +33,8 @@ nav_order: 14
 | `sinew install [--locked]` | installs exactly what `sinew.lock` lists |
 | `sinew upgrade [package]...` | moves packages to the newest versions their ranges allow |
 | `sinew pack [--registry folder] [--url address]` | builds a package archive and its registry entry ([more](packages.md#publishing)) |
-| `sinew secrets check [--env name]` | lists the secrets the code uses and which are missing |
+| `sinew secrets check [--env name] [--json]` | lists the secrets the code uses and which are missing |
+| `sinew secrets set NAME [--env name]` / `sinew secrets remove NAME [--env name]` | keeps a secret in the OS keychain for this project, or takes it out ([more](projects.md#in-the-keychain)) |
 | `sinew update [--check]` | updates sinew itself to the latest release ([more](../install.md#update)) |
 | `sinew --version`, `-v` | prints the version |
 | `sinew --help`, `-h`, `sinew help` | lists the commands |

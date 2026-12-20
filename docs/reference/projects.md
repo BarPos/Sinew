@@ -141,6 +141,19 @@ API_KEY="key with spaces"
 
 Files are read in this order, later ones winning: `.env`, `.env.local`, then `.env.<environment>` when the program runs with `sinew run --env <environment>` (so `--env prod` reads `.env.prod`). In a solution, the solution's files are read first and the project's after them. Real environment variables beat every file, which is how CI and servers pass secrets.
 
+### In the keychain
+
+A secret can also live in the computer's own password store instead of a file: the macOS Keychain, the Windows Credential Manager, or on Linux the Secret Service (GNOME Keyring or KWallet, through `secret-tool` from libsecret). Sinew reads it there only when the name is set neither in the environment nor in a `.env` file.
+
+```sh
+sinew secrets set DB_URL              # asks for the value without showing it
+sinew secrets set DB_URL --env prod   # only for sinew run --env prod
+echo "$TOKEN" | sinew secrets set API_KEY
+sinew secrets remove DB_URL
+```
+
+Entries belong to the folder of the project, or of the solution when there is one, so two projects can keep different values under the same name. A value stored for an environment wins over one stored for all. Set `SINEW_KEYCHAIN=off` to stop Sinew from looking there, for example on a build server.
+
 `secret("NAME")` returns a value of the `secret` type. It can be passed to readers and plugins, but it is never shown, printed, joined into text, saved or recorded: anywhere it would appear, Sinew writes `****`. `explain` shows which secret was used, by name, never its value.
 
 <!-- no-run -->
@@ -151,7 +164,7 @@ print("using {key}")          # using ****
 pass = ask secret("Database password")   # typing is hidden; returns a secret
 ```
 
-A secret that is not set stops the program with a message naming it. `sinew secrets check` lists every `secret("…")` the code uses and whether each one is set, and where:
+A secret that is not set stops the program with a message naming it. `sinew secrets check` lists every `secret("…")` the code uses and whether each one is set, and where (a file, the environment or the keychain); `--json` writes the same as JSON, for editors:
 
 ```text
 $ sinew secrets check

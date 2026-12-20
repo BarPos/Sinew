@@ -51,6 +51,7 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `Arguments` | the script's arguments, checked against its `args` block |
 | `Environment` | also read secrets from `.env.<name>`, as `sinew run --env <name>` does |
 | `Secrets` | secrets given by the program; they win over environment variables and `.env` files |
+| `UseKeychain` | whether `secret()` may read the OS keychain when a name is set nowhere else ([more](projects.md#in-the-keychain)); `true` by default |
 | `UserInput` | answers to `ask`, `confirm`, `choose` and `ask secret` |
 | `Output`, `Notes` | where `print` and `show` write, and where readers' notes go; by default output is collected in `result.Output` |
 | `CheckTypes` | type-check each program before it runs (the default) |
