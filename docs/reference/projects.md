@@ -62,7 +62,11 @@ repl_partial   = true
 require_expect = false
 ```
 
-A project belongs to the solution above it only when the solution lists it in `members`. Run `sinew` commands from a project folder; `sinew install`, `sinew build` and `sinew check` in the solution folder cover every member.
+A project belongs to the solution above it only when the solution lists it in `members`. `sinew new project` run in the solution folder adds the new project to `members` for you. A project that sits in the solution's folder but is not listed gets none of its settings, and `sinew run` warns about it.
+
+Every member gets the solution's settings. A setting the project writes in its own `sinew.toml` wins over the solution's for that project only; settings it does not write keep the solution's values. `sinew run file.snw` uses the project the file is in, so `sinew run reports/src/main.snw` from the solution folder runs with the reports project's settings. Relative file names in the script still start at the folder you run it from.
+
+Run `sinew` commands from a project folder; `sinew install`, `sinew build` and `sinew check` in the solution folder cover every member.
 
 ## A project
 

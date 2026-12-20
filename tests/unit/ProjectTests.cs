@@ -139,6 +139,63 @@ public sealed class ProjectFileTests : IDisposable
     }
 
     [Fact]
+    public void A_project_inside_a_solution_that_does_not_list_it_gets_a_warning()
+    {
+        Write("sinew.toml", "[solution]\nname = \"shop\"\nmembers = []\n");
+        Write("loose/sinew.toml", "[project]\nname = \"loose\"\n");
+        var workspace = Workspace.Find(Path.Combine(_dir, "loose"))!;
+        Assert.Equal("shop", workspace.UnlistedIn?.Name);
+        Assert.Contains(workspace.Settings.Warnings, w => w.Contains("not in its members", StringComparison.Ordinal) && w.Contains("\"loose\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Solution_settings_reach_every_member_unless_it_sets_its_own()
+    {
+        Write("sinew.toml", "[solution]\nname = \"shop\"\nmembers = [\"sales\", \"hr\"]\n\n[settings]\ntimezone = \"Asia/Tokyo\"\nlocale = \"pl-PL\"\n");
+        Write("sales/sinew.toml", "[project]\nname = \"sales\"\n\n[settings]\ntimezone = \"America/New_York\"\n");
+        Write("hr/sinew.toml", "[project]\nname = \"hr\"\n");
+        var sales = Workspace.Find(Path.Combine(_dir, "sales", "src"))!.Settings;
+        var hr = Workspace.Find(Path.Combine(_dir, "hr"))!.Settings;
+        Assert.Equal("America/New_York", sales.Timezone);
+        Assert.Equal(Path.Combine(_dir, "sales", "sinew.toml"), sales.Sources["settings.timezone"]);
+        Assert.Equal("pl-PL", sales.Locale);
+        Assert.Equal(Path.Combine(_dir, "sinew.toml"), sales.Sources["settings.locale"]);
+        Assert.Equal("Asia/Tokyo", hr.Timezone);
+        Assert.Empty(hr.Warnings);
+    }
+
+    [Fact]
+    public void The_engine_uses_the_project_around_the_script_it_is_given()
+    {
+        Write("sinew.toml", "[solution]\nname = \"shop\"\nmembers = [\"sales\"]\n\n[numbers]\nround = \"up\"\n");
+        Write("sales/sinew.toml", "[project]\nname = \"sales\"\n\n[numbers]\nround = \"down\"\n");
+        using var fromSolution = SinewEngine.Create(new SinewOptions { BaseDirectory = _dir, Output = TextWriter.Null });
+        using var fromScript = SinewEngine.Create(new SinewOptions { BaseDirectory = _dir, ProjectPath = Path.Combine(_dir, "sales"), Output = TextWriter.Null });
+        Assert.Null(fromSolution.ProjectDirectory);
+        Assert.Equal(Path.Combine(_dir, "sales"), fromScript.ProjectDirectory);
+        Assert.Equal(_dir, fromScript.SolutionDirectory);
+    }
+
+    [Fact]
+    public void AddMember_writes_the_relative_folder_into_members_and_keeps_the_rest()
+    {
+        Write("sinew.toml", "# shop\n[solution]\nname = \"shop\"\nmembers = [\n  \"sales\", # money\n]\n\n[settings]\ntimezone = \"UTC\"\n");
+        Directory.CreateDirectory(Path.Combine(_dir, "apps", "hr"));
+        Assert.Equal("apps/hr", Workspace.AddMember(_dir, Path.Combine(_dir, "apps", "hr")));
+        Assert.Null(Workspace.AddMember(_dir, Path.Combine(_dir, "sales")));
+        string text = File.ReadAllText(Path.Combine(_dir, "sinew.toml"));
+        Assert.Equal("# shop\n[solution]\nname = \"shop\"\nmembers = [\"sales\", \"apps/hr\"]\n\n[settings]\ntimezone = \"UTC\"\n", text);
+        Assert.Equal(["sales", "apps/hr"], ProjectFile.Load(Path.Combine(_dir, "sinew.toml")).Members);
+    }
+
+    [Fact]
+    public void SetMembers_adds_the_key_when_the_solution_has_none()
+    {
+        string text = ManifestEditor.SetMembers("[solution]\nname = \"s\"\n\n[numbers]\nround = \"up\"\n", ["a"]);
+        Assert.Equal("[solution]\nname = \"s\"\nmembers = [\"a\"]\n\n[numbers]\nround = \"up\"\n", text);
+    }
+
+    [Fact]
     public void Unknown_keys_are_warnings_and_bad_values_are_errors()
     {
         Write("sinew.toml", "[project]\nname = \"p\"\n\n[numbers]\nrond = \"up\"\n");

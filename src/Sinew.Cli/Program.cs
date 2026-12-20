@@ -235,7 +235,7 @@ public static class Program
         string? snapshotFolder = null;
         if (snapshot)
         {
-            string root = Workspace.Find(Directory.GetCurrentDirectory())?.SinewDirectory ?? Path.Combine(Directory.GetCurrentDirectory(), ".sinew");
+            string root = Workspace.Find(Path.GetDirectoryName(Path.GetFullPath(file))!)?.SinewDirectory ?? Path.Combine(Directory.GetCurrentDirectory(), ".sinew");
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             snapshotFolder = Path.Combine(root, "snapshots", $"{stamp}-{Path.GetFileNameWithoutExtension(file)}");
             for (int n = 2; Directory.Exists(snapshotFolder); n++)
@@ -251,6 +251,9 @@ public static class Program
 
         using var engine = SinewEngine.Create(new SinewOptions
         {
+            // The project around the script, not around the current folder: sinew run sales/src/main.snw from the
+            // solution's folder uses the sales project's settings. Relative file names still start at the current folder.
+            ProjectPath = Path.GetDirectoryName(Path.GetFullPath(file)),
             Snapshot = snapshotFolder,
             Replay = replay,
             RefreshCache = refresh,
@@ -392,6 +395,16 @@ public static class Program
         foreach (string file in files.Distinct())
         {
             Console.WriteLine("  " + Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/'));
+        }
+
+        if (kind == ScaffoldKind.Project && Workspace.Find(Directory.GetCurrentDirectory()) is { Project: null, Solution: { } solution })
+        {
+            // Made inside a solution's folder (not inside one of its projects): it becomes a member, so the
+            // solution's settings apply to it.
+            if (Workspace.AddMember(solution.Directory, Path.Combine(Directory.GetCurrentDirectory(), name)) is { } member)
+            {
+                Console.WriteLine($"Added \"{member}\" to the members of the solution '{solution.Name}'; its settings apply unless the project sets its own.");
+            }
         }
 
         if (kind == ScaffoldKind.Project)
