@@ -91,6 +91,14 @@ On a fresh clone, run `sinew install` once; after that `sinew run` works exactly
 
 When two packages need different ranges of the same package, Sinew picks one version that fits both, or stops and says who needs what.
 
+## Seeing what you have
+
+`sinew packages` lists the dependencies of the project: where each comes from (the registry, GitHub or a folder), its range, the version `sinew.lock` pins, the newest version the range allows and the newest version published. A package marked `upgrade` moves with `sinew upgrade`. `--offline` reads only `sinew.toml` and `sinew.lock`, and `--json` prints the same for editors such as Sinew Studio.
+
+`sinew search [text]` lists the packages in the registry whose name or description contains the text, with their latest version; with no text it lists them all. Packages from GitHub are not in the registry: add them by `owner/repo`.
+
+A registry on GitHub is listed through the GitHub API, which allows 60 requests an hour without a token; set `GITHUB_TOKEN` (or `GH_TOKEN`) for more.
+
 ## Plugins
 
 A plugin runs its own program on your computer, so it is never installed silently. The first time a plugin version is installed, `sinew` shows what it is and asks for confirmation; it asks again for every new version, including after `sinew upgrade`. `--yes` confirms without asking, for CI:

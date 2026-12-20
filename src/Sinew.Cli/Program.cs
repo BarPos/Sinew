@@ -87,6 +87,10 @@ public static class Program
                 return SnapshotCommands.Snapshots(rest);
             case "sql":
                 return SqlCommands.Sql(rest);
+            case "packages":
+                return PackageCommands.Packages(rest);
+            case "search":
+                return PackageCommands.Search(rest);
             case "build":
                 return ProjectCommands.Build(rest);
         }
@@ -491,6 +495,8 @@ public static class Program
               sinew remove <package>        remove a dependency
               sinew install [--locked]      install exactly what sinew.lock lists
               sinew upgrade [package]...    move to the newest versions the ranges allow
+              sinew packages [--json]       list the dependencies with their locked and newest versions
+              sinew search [text] [--json]  list the packages in the registry, filtered by name or description
               sinew pack [--registry dir]   build a package archive and its registry entry
               sinew secrets check           list the secrets the code uses and which are missing
 
