@@ -216,10 +216,11 @@ public sealed class Settings
 /// </summary>
 public sealed class Workspace
 {
-    private Workspace(string directory, ProjectFile? project, ProjectFile? solution)
+    private Workspace(string directory, ProjectFile? project, ProjectFile? solution, ProjectFile? unlisted = null)
     {
         Project = project;
         Solution = solution;
+        UnlistedIn = unlisted;
         RootDirectory = solution?.Directory ?? project?.Directory ?? directory;
         Settings = new Settings();
         if (solution is not null)
@@ -231,7 +232,20 @@ public sealed class Workspace
         {
             Settings.Apply(project);
         }
+
+        if (project is not null && unlisted is not null)
+        {
+            string member = Path.GetRelativePath(unlisted.Directory, project.Directory).Replace('\\', '/');
+            Settings.Warnings.Add($"{project.Path}: this {project.Kind} is inside the solution '{unlisted.Name}' but not in its members, " +
+                $"so the solution's settings do not apply to it; add \"{member}\" to members in {unlisted.Path}");
+        }
     }
+
+    /// <summary>
+    /// The solution whose folder holds the project although its <c>members</c> do not list it, or null. Its settings
+    /// do not apply; <see cref="Settings"/> warns about it.
+    /// </summary>
+    public ProjectFile? UnlistedIn { get; }
 
     /// <summary>The nearest project, package or plugin file, or null when only a solution was found.</summary>
     public ProjectFile? Project { get; }
@@ -309,12 +323,39 @@ public sealed class Workspace
             return new Workspace(directory, null, nearest);
         }
 
-        return new Workspace(directory, nearest, FindSolution(nearest));
+        var solution = FindSolution(nearest, out var unlisted);
+        return new Workspace(directory, nearest, solution, nearest.Kind == "project" ? unlisted : null);
     }
 
-    /// <summary>The solution above <paramref name="project"/> that lists it as a member.</summary>
-    private static ProjectFile? FindSolution(ProjectFile project)
+    /// <summary>
+    /// Adds <paramref name="projectDirectory"/> to the members of the solution in <paramref name="solutionDirectory"/>,
+    /// as a path relative to it; returns that path, or null when the solution already lists it.
+    /// </summary>
+    public static string? AddMember(string solutionDirectory, string projectDirectory)
     {
+        var solution = ProjectFile.Load(Path.Combine(solutionDirectory, ProjectFile.FileName));
+        if (solution.Kind != "solution")
+        {
+            throw new FormatException($"{solution.Path} is not a solution");
+        }
+
+        if (solution.Members.Any(m => SamePath(Path.Combine(solution.Directory, m), projectDirectory)))
+        {
+            return null;
+        }
+
+        string member = Path.GetRelativePath(solution.Directory, projectDirectory).Replace('\\', '/');
+        File.WriteAllText(solution.Path, ManifestEditor.SetMembers(File.ReadAllText(solution.Path), [.. solution.Members, member]));
+        return member;
+    }
+
+    /// <summary>
+    /// The solution above <paramref name="project"/> that lists it as a member. When the nearest sinew.toml above
+    /// is a solution that does not list it, <paramref name="unlisted"/> is that solution.
+    /// </summary>
+    private static ProjectFile? FindSolution(ProjectFile project, out ProjectFile? unlisted)
+    {
+        unlisted = null;
         for (var dir = new DirectoryInfo(project.Directory).Parent; dir is not null; dir = dir.Parent)
         {
             string candidate = Path.Combine(dir.FullName, ProjectFile.FileName);
@@ -328,6 +369,11 @@ public sealed class Workspace
                 file.Members.Any(m => SamePath(Path.Combine(dir.FullName, m), project.Directory)))
             {
                 return file;
+            }
+
+            if (file.Kind == "solution")
+            {
+                unlisted = file;
             }
 
             return null; // the nearest sinew.toml above is not a solution that has this project

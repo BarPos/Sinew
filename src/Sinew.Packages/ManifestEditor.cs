@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Sinew.Packages;
 
-/// <summary>Changes the [dependencies] table of a sinew.toml while keeping the rest of the file as written.</summary>
+/// <summary>Changes the [dependencies] table or a solution's members in a sinew.toml while keeping the rest of the file as written.</summary>
 public static partial class ManifestEditor
 {
     /// <summary>Sets <c>name = value</c> in [dependencies], adding the table when there is none.</summary>
@@ -61,6 +61,85 @@ public static partial class ManifestEditor
 
         lines.RemoveAt(existing);
         return Join(lines);
+    }
+
+    /// <summary>
+    /// Sets the solution's <c>members</c> to <paramref name="members"/>, written on one line. The old list may span
+    /// several lines; it is replaced whole. Adds the key to [solution] when it is missing.
+    /// </summary>
+    public static string SetMembers(string text, IEnumerable<string> members)
+    {
+        var lines = Lines(text);
+        string newLine = "members = [" + string.Join(", ", members.Select(LockFile.Quote)) + "]";
+        var (start, end) = FindTable(lines, "solution");
+        if (start < 0)
+        {
+            throw new FormatException("the file has no [solution] table");
+        }
+
+        int existing = FindKey(lines, start, end, "members");
+        if (existing < 0)
+        {
+            int insertAt = start + 1;
+            for (int i = start + 1; i < end; i++)
+            {
+                if (lines[i].Trim().Length > 0)
+                {
+                    insertAt = i + 1;
+                }
+            }
+
+            lines.Insert(insertAt, newLine);
+            return Join(lines);
+        }
+
+        // The list ends at the line where its brackets balance, outside quotes and comments.
+        int last = existing;
+        while (last < end - 1 && !ListCloses(string.Join("\n", lines.GetRange(existing, last - existing + 1))))
+        {
+            last++;
+        }
+
+        string indent = lines[existing][..(lines[existing].Length - lines[existing].TrimStart().Length)];
+        lines.RemoveRange(existing, last - existing + 1);
+        lines.Insert(existing, indent + newLine);
+        return Join(lines);
+    }
+
+    private static bool ListCloses(string text)
+    {
+        int depth = 0;
+        bool comment = false;
+        char quote = '\0';
+        foreach (char c in text[(text.IndexOf('=', StringComparison.Ordinal) + 1)..])
+        {
+            if (comment)
+            {
+                comment = c != '\n';
+            }
+            else if (quote != '\0')
+            {
+                quote = c == quote ? '\0' : quote;
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == '#')
+            {
+                comment = true;
+            }
+            else if (c == '[')
+            {
+                depth++;
+            }
+            else if (c == ']' && --depth == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<string> Lines(string text) => [.. text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
