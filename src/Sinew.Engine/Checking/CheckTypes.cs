@@ -238,6 +238,20 @@ public sealed class CheckScope
 
     public void Define(string name, CType type) => _names[name] = type;
 
+    /// <summary>The scope, this one or an outer one, where <paramref name="name"/> is bound; null when it is not.</summary>
+    public CheckScope? Owner(string name)
+    {
+        for (var scope = this; scope is not null; scope = scope.Parent)
+        {
+            if (scope._names.ContainsKey(name))
+            {
+                return scope;
+            }
+        }
+
+        return null;
+    }
+
     public bool TryGet(string name, out CType type)
     {
         for (var scope = this; scope is not null; scope = scope.Parent)

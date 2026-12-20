@@ -65,7 +65,7 @@ internal sealed class LanguageServer
                 {
                     ["jsonrpc"] = "2.0",
                     ["id"] = id.DeepClone(),
-                    ["error"] = new JsonObject { ["code"] = -32603, ["message"] = ex.Message },
+                    ["error"] = new JsonObject { ["code"] = ex is LspError lsp ? lsp.Code : -32603, ["message"] = ex.Message },
                 });
                 continue;
             }
@@ -89,7 +89,8 @@ internal sealed class LanguageServer
         return _shutdown ? 0 : 1;
     }
 
-    private static bool Known(string method) => method is "initialize" or "shutdown" or "textDocument/completion" or "textDocument/formatting" or "textDocument/hover";
+    private static bool Known(string method) => method is "initialize" or "shutdown" or "textDocument/completion" or "textDocument/formatting" or "textDocument/hover"
+        or "textDocument/references" or "textDocument/documentHighlight" or "textDocument/definition" or "textDocument/prepareRename" or "textDocument/rename";
 
     private JsonNode? Handle(string? method, JsonNode? parameters)
     {
@@ -104,6 +105,10 @@ internal sealed class LanguageServer
                         ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("|", ".") },
                         ["documentFormattingProvider"] = true,
                         ["hoverProvider"] = true,
+                        ["referencesProvider"] = true,
+                        ["documentHighlightProvider"] = true,
+                        ["definitionProvider"] = true,
+                        ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
                     },
                     ["serverInfo"] = new JsonObject { ["name"] = "sinew", ["version"] = BarPos.Sinew.Runtime.SinewEngine.Version },
                 };
@@ -157,6 +162,90 @@ internal sealed class LanguageServer
             {
                 var (document, offset) = At(parameters!);
                 return document is null ? null : Hover(document, offset);
+            }
+
+            case "textDocument/references":
+            {
+                var (document, offset) = At(parameters!);
+                bool declaration = parameters!["context"]?["includeDeclaration"]?.GetValue<bool>() ?? true;
+                return document?.SymbolAt(offset) is { } symbol
+                    ? Locations(document, symbol.Places.Where(p => declaration || !p.IsDefinition))
+                    : new JsonArray();
+            }
+
+            case "textDocument/documentHighlight":
+            {
+                var (document, offset) = At(parameters!);
+                var list = new JsonArray();
+                if (document?.SymbolAt(offset) is { } symbol)
+                {
+                    foreach (var place in symbol.Places.OrderBy(p => p.Start))
+                    {
+                        // 3 = write (where it is bound), 2 = read
+                        list.Add((JsonNode)new JsonObject { ["range"] = RangeOf(document, place.Start, place.Length), ["kind"] = place.IsDefinition ? 3 : 2 });
+                    }
+                }
+
+                return list;
+            }
+
+            case "textDocument/definition":
+            {
+                var (document, offset) = At(parameters!);
+                if (document?.SymbolAt(offset) is not { } symbol)
+                {
+                    return null;
+                }
+
+                // The binding in force at the cursor: the last one before it, else the first.
+                var definitions = symbol.Places.Where(p => p.IsDefinition).OrderBy(p => p.Start).ToList();
+                var place = definitions.LastOrDefault(p => p.Start <= offset);
+                if (place == default)
+                {
+                    place = definitions.FirstOrDefault();
+                }
+
+                return place == default ? null : Locations(document, [place]);
+            }
+
+            case "textDocument/prepareRename":
+            {
+                var (document, offset) = At(parameters!);
+                if (document?.SymbolAt(offset) is not { } symbol)
+                {
+                    throw new LspError(-32602, "Only names this file binds can be renamed: variables, functions, parameters and arguments.");
+                }
+
+                var place = symbol.Places.First(p => p.Start <= offset && offset <= p.Start + p.Length);
+                return new JsonObject { ["range"] = RangeOf(document, place.Start, place.Length), ["placeholder"] = symbol.Name };
+            }
+
+            case "textDocument/rename":
+            {
+                var (document, offset) = At(parameters!);
+                string newName = parameters!["newName"]?.GetValue<string>()?.Trim() ?? "";
+                if (document?.SymbolAt(offset) is not { } symbol)
+                {
+                    throw new LspError(-32602, "Only names this file binds can be renamed: variables, functions, parameters and arguments.");
+                }
+
+                if (document.HasError)
+                {
+                    throw new LspError(-32603, "Fix the error in this file first: names after it cannot be found yet.");
+                }
+
+                if (RenameProblem(newName) is { } problem)
+                {
+                    throw new LspError(-32602, problem);
+                }
+
+                var edits = new JsonArray();
+                foreach (var place in symbol.Places.OrderBy(p => p.Start))
+                {
+                    edits.Add((JsonNode)new JsonObject { ["range"] = RangeOf(document, place.Start, place.Length), ["newText"] = newName });
+                }
+
+                return new JsonObject { ["changes"] = new JsonObject { [document.Uri] = edits } };
             }
 
             case "textDocument/formatting":
@@ -259,6 +348,40 @@ internal sealed class LanguageServer
         return new JsonArray(new JsonObject { ["range"] = Range(0, 0, endLine, endCharacter), ["newText"] = formatted });
     }
 
+    /// <summary>Why <paramref name="name"/> cannot be a Sinew name, or null when it can.</summary>
+    internal static string? RenameProblem(string name)
+    {
+        if (name.Length == 0)
+        {
+            return "The new name is empty.";
+        }
+
+        if (!(char.IsLetter(name[0]) || name[0] == '_') || !name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+        {
+            return $"'{name}' is not a name: use letters, digits and _, starting with a letter.";
+        }
+
+        return Keywords.All.Contains(name) ? $"'{name}' is a keyword." : null;
+    }
+
+    private static JsonArray Locations(Document document, IEnumerable<(int Start, int Length, bool IsDefinition)> places)
+    {
+        var list = new JsonArray();
+        foreach (var place in places.OrderBy(p => p.Start))
+        {
+            list.Add((JsonNode)new JsonObject { ["uri"] = document.Uri, ["range"] = RangeOf(document, place.Start, place.Length) });
+        }
+
+        return list;
+    }
+
+    private static JsonObject RangeOf(Document document, int start, int length)
+    {
+        var (startLine, startCharacter) = document.PositionOf(start);
+        var (endLine, endCharacter) = document.PositionOf(start + length);
+        return Range(startLine, startCharacter, endLine, endCharacter);
+    }
+
     private static JsonObject Range(int startLine, int startCharacter, int endLine, int endCharacter) => new()
     {
         ["start"] = new JsonObject { ["line"] = startLine, ["character"] = startCharacter },
@@ -332,4 +455,10 @@ internal sealed class LanguageServer
         _output.Write(body);
         _output.Flush();
     }
+}
+
+/// <summary>An error answer to a request, with the protocol's code.</summary>
+internal sealed class LspError(int code, string message) : Exception(message)
+{
+    public int Code { get; } = code;
 }

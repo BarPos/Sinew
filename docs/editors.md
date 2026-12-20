@@ -31,6 +31,8 @@ Settings:
 - **Completion.** Inside a table verb, such as after `where` or in `summarize`, the columns of the table at that point of the pipeline come first, followed by your names and the built-ins. After `|` it offers verbs and functions. After `sales.` it offers the columns of `sales`, and after `r.` the fields of a record.
 - **Hover.** The type of a name, the columns of a table, or the type of a column inside a verb, when the checker knows it.
 - **Formatting.** The same layout as `sinew fmt`.
+- **Find references, highlight and go to definition.** For a name the file binds (a variable, a function, a parameter, an `args` argument or a watched source), every place it is bound or used, including `$name` and `{name}` inside text. A column of the same name inside a table verb is a different thing and is left out, and so is a parameter that hides an outer name.
+- **Rename.** Renames such a name everywhere it is written in the file. Binding the same name again in the same block is the same name, so every binding is renamed together. The new name must be a valid name and not a keyword, and the file must have no error, since the checker stops at the first one and later uses would be missed. Rename works within one file: names a package or another file uses are not changed.
 
 For Neovim, with its built-in client:
 

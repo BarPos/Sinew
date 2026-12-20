@@ -38,6 +38,45 @@ public sealed class TypeChecker
     /// <summary>Problems that do not stop the run, such as a binding that takes a built-in function's name.</summary>
     public List<SinewException> Warnings { get; } = [];
 
+    private readonly Dictionary<(CheckScope Scope, string Name), SymbolInfo> _symbols = [];
+    private SourceText? _source;
+
+    /// <summary>Records that <paramref name="name"/> is bound in <paramref name="scope"/> at <paramref name="span"/>, for an editor.</summary>
+    private void Bound(CheckScope scope, string name, TextSpan span, SymbolKind kind)
+    {
+        if (Insight is null || span.Source != _source || span.Length <= 0)
+        {
+            return;
+        }
+
+        // Binding a name again in the same scope is the same name: renaming one place renames them all.
+        if (!_symbols.TryGetValue((scope, name), out var symbol))
+        {
+            symbol = new SymbolInfo(name, kind);
+            _symbols[(scope, name)] = symbol;
+            Insight.Symbols.Add(symbol);
+        }
+
+        if (!symbol.Places.Any(p => p.Start == span.Start))
+        {
+            symbol.Places.Add((span.Start, span.Length, true));
+        }
+    }
+
+    /// <summary>Records a use of <paramref name="name"/>, written at <paramref name="span"/>, for an editor.</summary>
+    private void Used(CheckScope scope, string name, TextSpan span)
+    {
+        if (Insight is null || span.Source != _source || scope.Owner(name) is not { } owner || !_symbols.TryGetValue((owner, name), out var symbol))
+        {
+            return;
+        }
+
+        if (!symbol.Places.Any(p => p.Start == span.Start))
+        {
+            symbol.Places.Add((span.Start, span.Length, false));
+        }
+    }
+
     /// <summary>Where to record bindings and verb tables for an editor, or null.</summary>
     public CheckInsight? Insight { get; init; }
 
@@ -89,7 +128,7 @@ public sealed class TypeChecker
             }
         }
 
-        var checker = new TypeChecker(interpreter) { Insight = insight };
+        var checker = new TypeChecker(interpreter) { Insight = insight, _source = program.Source };
         checker.Statements(program.Statements, globals);
         return checker.Warnings;
     }
@@ -137,6 +176,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(binding.Name, type);
+                Bound(scope, binding.Name, binding.NameSpan, SymbolKind.Variable);
                 Insight?.Bindings.Add((binding.Name, binding.Span.Start, type));
                 return SimpleT.Missing;
             }
@@ -156,6 +196,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(watch.Name, table);
+                Bound(scope, watch.Name, watch.NameSpan, SymbolKind.Variable);
                 Insight?.Bindings.Add((watch.Name, watch.Span.Start, table));
                 return SimpleT.Missing;
             }
@@ -176,6 +217,7 @@ public sealed class TypeChecker
                 }
 
                 scope.Define(function.Name, new FunctionT(null, function));
+                Bound(scope, function.Name, function.NameSpan, SymbolKind.Function);
                 Insight?.Bindings.Add((function.Name, function.Span.Start, new FunctionT(null, function)));
                 functions.Add((function, scope));
                 return SimpleT.Missing;
@@ -233,6 +275,7 @@ public sealed class TypeChecker
 
                     var type = CType.Of(Resolve(argument.Type), out _);
                     scope.Define(argument.Name, type);
+                    Bound(scope, argument.Name, argument.NameSpan, SymbolKind.Argument);
                 }
 
                 return SimpleT.Missing;
@@ -289,6 +332,7 @@ public sealed class TypeChecker
             }
 
             scope.Define(parameter.Name, type);
+            Bound(scope, parameter.Name, new TextSpan(parameter.Span.Source, parameter.Span.Start, Math.Min(parameter.Name.Length, parameter.Span.Length)), SymbolKind.Parameter);
         }
 
         var saved = _verb;
@@ -365,9 +409,23 @@ public sealed class TypeChecker
             case DateTimeExpr:
                 return SimpleT.DateTime;
             case NameExpr name:
-                return Name(name.Name, name.Span, scope, variable: false);
+            {
+                var type = Name(name.Name, name.Span, scope, variable: false, out bool column);
+                if (!column)
+                {
+                    Used(scope, name.Name, name.Span);
+                }
+
+                return type;
+            }
+
             case VariableExpr variable:
-                return Name(variable.Name, variable.Span, scope, variable: true);
+            {
+                var type = Name(variable.Name, variable.Span, scope, variable: true, out _);
+                // $name: the name starts after the $.
+                Used(scope, variable.Name, new TextSpan(variable.Span.Source, variable.Span.End - variable.Name.Length, variable.Name.Length));
+                return type;
+            }
             case ListExpr list:
                 return new ListT(CType.Join(list.Items.Select(item => Expression(item, scope)).ToList()));
             case RecordExpr record:
@@ -444,12 +502,14 @@ public sealed class TypeChecker
     }
 
     /// <summary>A name: a variable, or inside a table verb a column first.</summary>
-    private CType Name(string name, TextSpan span, CheckScope scope, bool variable)
+    private CType Name(string name, TextSpan span, CheckScope scope, bool variable, out bool isColumn)
     {
+        isColumn = false;
         if (_verb is { } verb)
         {
             if (!variable && verb.Table?.Column(name) is { } column)
             {
+                isColumn = true;
                 return column.Type;
             }
 
@@ -465,6 +525,7 @@ public sealed class TypeChecker
 
             if (verb.Table is not { } table)
             {
+                isColumn = true;
                 return UnknownT.Instance; // a column of a table whose columns only the data shows
             }
 
@@ -658,7 +719,12 @@ public sealed class TypeChecker
         }
         else
         {
-            function = Name(name, callee.Span, scope, variable: false);
+            function = Name(name, callee.Span, scope, variable: false, out _);
+        }
+
+        if (function is FunctionT { Builtin: null })
+        {
+            Used(scope, name, callee.Span);
         }
 
         if (_interpreter.Root.TryGet(name, out var builtin) && builtin is FunctionValue builtinFunction &&
@@ -684,7 +750,7 @@ public sealed class TypeChecker
         int dot = name.IndexOf('.', StringComparison.Ordinal);
         if (dot > 0)
         {
-            var target = Name(name[..dot], pipe.Function.Span with { Length = dot }, scope, variable: false);
+            var target = Name(name[..dot], pipe.Function.Span with { Length = dot }, scope, variable: false, out _);
             function = target is ModuleT module
                 ? CType.Of(ModuleMembers.Get(module.Module, name[(dot + 1)..], pipe.Function.Span))
                 : UnknownT.Instance;
@@ -695,7 +761,12 @@ public sealed class TypeChecker
         }
         else
         {
-            function = Name(name, pipe.Function.Span, scope, variable: false);
+            function = Name(name, pipe.Function.Span, scope, variable: false, out _);
+        }
+
+        if (function is FunctionT { Builtin: null } && dot < 0)
+        {
+            Used(scope, name, pipe.Function.Span);
         }
 
         if (function is not FunctionT && _interpreter.Root.TryGet(name, out var builtin) && builtin is FunctionValue builtinFunction)
