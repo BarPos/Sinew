@@ -22,6 +22,17 @@ public sealed record SinewBinding(string Name, string Type, string? Unit, string
 /// <summary>A column of a table binding: its name and its type as Sinew writes it, such as zl, text or date?.</summary>
 public sealed record SinewBindingColumn(string Name, string Type);
 
+/// <summary>A snapshot kept by <c>sinew run --snapshot</c>: what ran, when, and the inputs it kept.</summary>
+/// <param name="Directory">The snapshot's folder; pass it to <c>sinew run --replay</c>.</param>
+/// <param name="Script">The script that ran, as it was named.</param>
+/// <param name="TakenAt">When it ran; today() and now() return this during a replay.</param>
+/// <param name="Arguments">The script's arguments.</param>
+/// <param name="Files">The files it read, as the script named them.</param>
+/// <param name="Queries">How many read sql queries it sent.</param>
+/// <param name="PipedInputs">How many times it read piped input.</param>
+/// <param name="Bytes">The size of the snapshot on disk.</param>
+public sealed record SnapshotInfo(string Directory, string Script, DateTime TakenAt, IReadOnlyList<string> Arguments, IReadOnlyList<string> Files, int Queries, int PipedInputs, long Bytes);
+
 /// <summary>Options for <see cref="SinewEngine.Create"/>.</summary>
 public sealed class SinewOptions
 {
@@ -321,6 +332,56 @@ public sealed class SinewEngine : IDisposable
 
     /// <summary>The script a snapshot was taken of, as it was named; throws <see cref="FileNotFoundException"/> when the folder holds none.</summary>
     public static string SnapshotScript(string directory) => global::Sinew.Engine.Snapshots.InputStore.Open(directory).Script;
+
+    /// <summary>
+    /// The snapshots of the project around <paramref name="directory"/> (or of that folder, outside a project),
+    /// newest first: the ones <c>sinew run --snapshot</c> keeps in <c>.sinew/snapshots</c>. A folder whose
+    /// snapshot.json cannot be read is left out.
+    /// </summary>
+    public static IReadOnlyList<SnapshotInfo> ListSnapshots(string directory)
+    {
+        string folder = SnapshotsDirectory(directory);
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var list = new List<SnapshotInfo>();
+        foreach (string snapshot in Directory.EnumerateDirectories(folder))
+        {
+            try
+            {
+                var store = global::Sinew.Engine.Snapshots.InputStore.Open(snapshot);
+                long bytes = new DirectoryInfo(snapshot).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+                list.Add(new SnapshotInfo(snapshot, store.Script, store.TakenAt, store.Arguments, store.InputFiles, store.QueryCount, store.PipedInputCount, bytes));
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or KeyNotFoundException or FormatException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                // Not a snapshot, or one written half-way: skip it.
+            }
+        }
+
+        return [.. list.OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Directory, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The folder <c>sinew run --snapshot</c> keeps snapshots in, for the project around <paramref name="directory"/>.</summary>
+    public static string SnapshotsDirectory(string directory)
+        => Path.Combine(Workspace.Find(directory)?.SinewDirectory ?? Path.Combine(directory, ".sinew"), "snapshots");
+
+    /// <summary>
+    /// Deletes the snapshot in <paramref name="snapshot"/>. Refuses (with <see cref="InvalidOperationException"/>) a
+    /// folder that holds no snapshot.json or is not directly in a <c>snapshots</c> folder, so nothing else is deleted.
+    /// </summary>
+    public static void RemoveSnapshot(string snapshot)
+    {
+        string full = Path.GetFullPath(snapshot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!global::Sinew.Engine.Snapshots.InputStore.IsSnapshot(full) || !string.Equals(Path.GetFileName(Path.GetDirectoryName(full)), "snapshots", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"{snapshot} is not a snapshot folder in .sinew/snapshots, so nothing was deleted");
+        }
+
+        Directory.Delete(full, recursive: true);
+    }
 
     /// <summary>Deletes the rows kept by <c>read sql … cache</c> for the project around <paramref name="directory"/>; returns how many queries there were.</summary>
     public static int ClearQueryCache(string directory)
