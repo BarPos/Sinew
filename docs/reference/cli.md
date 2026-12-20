@@ -16,6 +16,7 @@ nav_order: 14
 | `sinew run --snapshot [file.snw]` | runs a file and keeps a copy of everything it read, to replay later ([more](#snapshots-and-replay)) |
 | `sinew run --replay <folder> [file.snw]` | runs a file on the inputs of a snapshot instead of the real files and databases ([more](#snapshots-and-replay)) |
 | `sinew snapshots [--json]` / `sinew snapshots remove <folder>` | lists the snapshots of the project, newest first, or deletes one ([more](#snapshots-and-replay)) |
+| `sinew sql [--json]` / `sinew sql tables <name> [--json]` / `sinew sql cache [--json]` / `sinew sql cache clear` | lists the databases under `[databases]`, the tables and columns of one, or the queries `read sql … cache` keeps ([more](#databases)) |
 | `sinew run --refresh` | runs `read sql … cache` queries again instead of using their kept rows ([more](readers.md#caching-slow-queries)) |
 | `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
 | `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
@@ -81,6 +82,16 @@ Without files, `sinew fmt` formats every `.snw` file of the project in this fold
 `sinew snapshots` lists the snapshots of the project, newest first, with the script, the time, how many files and queries each kept and its size. `--json` gives the same as JSON (the folder, the script, `takenAt`, the arguments, the files read, the number of queries and piped inputs, and the size in bytes), for editors such as Sinew Studio. `sinew snapshots remove .sinew/snapshots/20261215-091500-report` deletes one; it refuses any folder that is not a snapshot in a `snapshots` folder.
 
 A replay stops with an error when the script reads a file that the snapshotted run did not read, or sends a query (or parameters) that it did not send. Secrets and connection strings are never stored. The query is stored with the database as the script names it, so a replay needs no database and no secrets. `.sinew/` is in the `.gitignore` of new projects. Snapshots can hold real data, so share them as carefully as the data itself.
+
+## Databases
+
+`sinew sql` lists the databases the project names under `[databases]` in `sinew.toml`: the name, what it is (`postgres`, `sqlite`, or the scheme of the plugin that reads it, such as `duckdb`) and the connection as written there, with secrets left as `${NAME}`. A database whose secrets are not set says which ones are missing. Nothing is connected to.
+
+`sinew sql tables clinic` connects to `clinic` and lists its tables and views with their columns and the database's own type names. It works for PostgreSQL (every schema but the system ones) and SQLite; for a database a plugin reads it says so, and you can still query it with `read sql`.
+
+`sinew sql cache` lists the queries `read sql … cache` keeps in `.sinew/cache/sql`, newest first, with the database, the query, when and how many rows, and `sinew sql cache clear` deletes them. Rows kept by an older Sinew show no database or query.
+
+With `--json`, each command writes the same as JSON, for editors such as Sinew Studio: `databases` (`name`, `kind`, `connection`, `missingSecrets`, `error`), `tables` (`schema`, `name`, `kind`, `columns` with `name` and `type`), and `queries` (`file`, `database`, `query`, `cachedAt`, `rows`, `bytes`).
 
 ## Output
 

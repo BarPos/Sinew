@@ -22,6 +22,19 @@ public sealed record SinewBinding(string Name, string Type, string? Unit, string
 /// <summary>A column of a table binding: its name and its type as Sinew writes it, such as zl, text or date?.</summary>
 public sealed record SinewBindingColumn(string Name, string Type);
 
+/// <summary>
+/// A database named under [databases] in sinew.toml: its name, what it is (postgres, sqlite or a plugin's scheme,
+/// "unknown" while a secret is missing), the connection as written there (secrets stay ${NAME}), the secrets it
+/// needs that are not set, and why it cannot be used, or null.
+/// </summary>
+public sealed record DatabaseInfo(string Name, string Kind, string Connection, IReadOnlyList<string> MissingSecrets, string? Error);
+
+/// <summary>A table or view of a database: its schema (null for SQLite), name, kind ("table" or "view") and columns with the database's type names.</summary>
+public sealed record DatabaseTable(string? Schema, string Name, string Kind, IReadOnlyList<SinewBindingColumn> Columns);
+
+/// <summary>Rows kept by <c>read sql … cache</c>: the file, the database and query ("" when kept by an older Sinew), when, how many rows (-1 when unknown) and the size.</summary>
+public sealed record CachedQueryInfo(string File, string Database, string Query, DateTime CachedAt, long Rows, long Bytes);
+
 /// <summary>A snapshot kept by <c>sinew run --snapshot</c>: what ran, when, and the inputs it kept.</summary>
 /// <param name="Directory">The snapshot's folder; pass it to <c>sinew run --replay</c>.</param>
 /// <param name="Script">The script that ran, as it was named.</param>
@@ -388,6 +401,213 @@ public sealed class SinewEngine : IDisposable
     {
         using var engine = Create(new SinewOptions { BaseDirectory = directory, Output = TextWriter.Null, Notes = TextWriter.Null });
         return engine._interpreter.QueryCache!.Clear();
+    }
+
+    /// <summary>The queries <c>read sql … cache</c> keeps for the project around <paramref name="directory"/>, newest first.</summary>
+    public static IReadOnlyList<CachedQueryInfo> CachedQueries(string directory)
+    {
+        using var engine = Create(new SinewOptions { BaseDirectory = directory, Output = TextWriter.Null, Notes = TextWriter.Null, UseKeychain = false });
+        return [.. engine._interpreter.QueryCache!.List().Select(c => new CachedQueryInfo(c.File, c.Database, c.Query, c.CachedAt, c.Rows, c.Bytes))];
+    }
+
+    /// <summary>The folder <c>read sql … cache</c> keeps rows in, for the project around <paramref name="directory"/>.</summary>
+    public static string QueryCacheDirectory(string directory)
+        => Path.Combine(Workspace.Find(directory)?.SinewDirectory ?? Path.Combine(directory, ".sinew"), "cache", "sql");
+
+    /// <summary>
+    /// The databases named under [databases] in the project's sinew.toml, in the order written, with what each is
+    /// and the secrets it still needs. Nothing is connected to.
+    /// </summary>
+    public IReadOnlyList<DatabaseInfo> Databases()
+    {
+        var list = new List<DatabaseInfo>();
+        foreach (var (name, template) in Settings.Databases)
+        {
+            var missing = SecretNames(template).Where(key => _interpreter.Secrets(key) is null).Distinct(StringComparer.Ordinal).ToList();
+            string kind = "unknown";
+            string? error = missing.Count > 0 ? $"secret{(missing.Count == 1 ? "" : "s")} not set: {string.Join(", ", missing)}" : null;
+            if (error is null)
+            {
+                try
+                {
+                    kind = Kind(Connection(name));
+                }
+                catch (SinewException ex)
+                {
+                    error = ex.Message;
+                }
+            }
+            else if (PluginScheme(template) is { } scheme)
+            {
+                kind = scheme;
+            }
+
+            list.Add(new DatabaseInfo(name, kind, template, missing, error));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// The tables and views of the database named <paramref name="name"/> under [databases], with their columns.
+    /// Works for PostgreSQL and SQLite; a database a plugin reads, or one that cannot be reached, throws
+    /// <see cref="InvalidOperationException"/> with the reason.
+    /// </summary>
+    public IReadOnlyList<DatabaseTable> DatabaseSchema(string name)
+    {
+        object target;
+        try
+        {
+            target = Connection(name);
+        }
+        catch (SinewException ex)
+        {
+            throw new InvalidOperationException(ex.Message);
+        }
+
+        if (target is not global::Sinew.Engine.Tables.SqlSource.Connection connection)
+        {
+            throw new InvalidOperationException($"{name} is read by the {target} plugin, which does not list its tables; run a query with read sql {name} \"…\" instead");
+        }
+
+        var span = new TextSpan(new SourceText(name, "<sinew.toml>"), 0, name.Length);
+        try
+        {
+            using var db = global::Sinew.Engine.Tables.SqlSource.Open(connection, span);
+            return connection.Provider == global::Sinew.Engine.Tables.SqlSource.Provider.Sqlite ? SqliteSchema(db) : PostgresSchema(db);
+        }
+        catch (SinewException ex)
+        {
+            throw new InvalidOperationException(ex.Message);
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            throw new InvalidOperationException($"cannot read the tables of {name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>The parsed connection of a named database, or the plugin scheme (a string) that reads it.</summary>
+    private object Connection(string name)
+    {
+        if (!Settings.Databases.TryGetValue(name, out var template))
+        {
+            throw new InvalidOperationException(Settings.Databases.Count > 0
+                ? $"unknown database '{name}'; databases in sinew.toml: {string.Join(", ", Settings.Databases.Keys)}"
+                : $"unknown database '{name}'; there is no [databases] table in sinew.toml");
+        }
+
+        var span = new TextSpan(new SourceText(template, "<sinew.toml>"), 0, template.Length);
+        string text = _interpreter.ExpandSecrets(template, span);
+        if (PluginScheme(text) is { } scheme)
+        {
+            return scheme;
+        }
+
+        return global::Sinew.Engine.Tables.SqlSource.Parse(text, _interpreter.Tables.BaseDirectory, span);
+    }
+
+    private static string Kind(object target) => target switch
+    {
+        global::Sinew.Engine.Tables.SqlSource.Connection { Provider: global::Sinew.Engine.Tables.SqlSource.Provider.Sqlite } => "sqlite",
+        global::Sinew.Engine.Tables.SqlSource.Connection => "postgres",
+        string scheme => scheme,
+        _ => "unknown",
+    };
+
+    /// <summary>The scheme of a connection a plugin reads (duckdb:, mysql://, …), or null for PostgreSQL and SQLite.</summary>
+    private static string? PluginScheme(string text)
+        => global::Sinew.Engine.Tables.SqlSource.Scheme(text) is { } scheme && scheme is not ("postgres" or "postgresql" or "sqlite") ? scheme : null;
+
+    private static IEnumerable<string> SecretNames(string template)
+    {
+        int i = 0;
+        while ((i = template.IndexOf("${", i, StringComparison.Ordinal)) >= 0)
+        {
+            int close = template.IndexOf('}', i);
+            if (close < 0)
+            {
+                yield break;
+            }
+
+            yield return template[(i + 2)..close];
+            i = close + 1;
+        }
+    }
+
+    private static List<DatabaseTable> SqliteSchema(System.Data.Common.DbConnection db)
+    {
+        var tables = new List<(string Name, string Kind)>();
+        using (var command = db.CreateCommand())
+        {
+            command.CommandText = "select name, type from sqlite_master where type in ('table', 'view') and name not like 'sqlite_%' order by name";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                tables.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        var list = new List<DatabaseTable>();
+        foreach (var (table, kind) in tables)
+        {
+            var columns = new List<SinewBindingColumn>();
+            using var command = db.CreateCommand();
+            command.CommandText = "select name, type from pragma_table_info(@t)";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@t";
+            parameter.Value = table;
+            command.Parameters.Add(parameter);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                columns.Add(new SinewBindingColumn(reader.GetString(0), reader.IsDBNull(1) ? "" : reader.GetString(1)));
+            }
+
+            list.Add(new DatabaseTable(null, table, kind, columns));
+        }
+
+        return list;
+    }
+
+    private static List<DatabaseTable> PostgresSchema(System.Data.Common.DbConnection db)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            select c.table_schema, c.table_name, coalesce(t.table_type, 'BASE TABLE'), c.column_name, c.data_type
+            from information_schema.columns c
+            left join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+            where c.table_schema not in ('pg_catalog', 'information_schema') and c.table_schema not like 'pg_toast%'
+            order by c.table_schema, c.table_name, c.ordinal_position
+            """;
+        using var reader = command.ExecuteReader();
+        var list = new List<DatabaseTable>();
+        string? schema = null, table = null, kind = null;
+        var columns = new List<SinewBindingColumn>();
+        while (reader.Read())
+        {
+            string s = reader.GetString(0), t = reader.GetString(1);
+            if (s != schema || t != table)
+            {
+                if (table is not null)
+                {
+                    list.Add(new DatabaseTable(schema, table, kind!, columns));
+                }
+
+                schema = s;
+                table = t;
+                kind = reader.GetString(2) == "VIEW" ? "view" : "table";
+                columns = [];
+            }
+
+            columns.Add(new SinewBindingColumn(reader.GetString(3), reader.GetString(4)));
+        }
+
+        if (table is not null)
+        {
+            list.Add(new DatabaseTable(schema, table, kind!, columns));
+        }
+
+        return list;
     }
 
     /// <summary>The snapshot this engine records or replays, or null.</summary>
