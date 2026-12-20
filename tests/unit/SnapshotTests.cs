@@ -133,4 +133,44 @@ public sealed class SnapshotTests : IDisposable
         Assert.False(result.Success);
         Assert.StartsWith("cache needs how long", result.Error!.Message);
     }
+
+    [Fact]
+    public void Lists_the_snapshots_of_the_folder_newest_first()
+    {
+        string folder = Path.Combine(_dir, ".sinew", "snapshots");
+        Assert.Empty(SinewEngine.ListSnapshots(_dir));
+        Value("sum((read csv \"a.csv\").amount)", snapshot: Path.Combine(folder, "20261201-090000-report"), clock: () => new DateTime(2026, 12, 1, 9, 0, 0));
+        Value("1", snapshot: Path.Combine(folder, "20261202-090000-report"), arguments: ["--month", "12"], clock: () => new DateTime(2026, 12, 2, 9, 0, 0));
+        Directory.CreateDirectory(Path.Combine(folder, "not-a-snapshot"));
+
+        var list = SinewEngine.ListSnapshots(_dir);
+        Assert.Equal(["20261202-090000-report", "20261201-090000-report"], list.Select(s => Path.GetFileName(s.Directory)));
+        Assert.Equal(["--month", "12"], list[0].Arguments);
+        Assert.Equal(["a.csv"], list[1].Files);
+        Assert.Equal("report.snw", list[1].Script);
+        Assert.True(list[1].Bytes > 0);
+
+        var json = new StringWriter();
+        Assert.Equal(0, Sinew.Cli.SnapshotCommands.List(_dir, json: true, json));
+        using var document = System.Text.Json.JsonDocument.Parse(json.ToString());
+        var first = document.RootElement.GetProperty("snapshots")[1];
+        Assert.Equal("20261201-090000-report", first.GetProperty("name").GetString());
+        Assert.Equal(0, first.GetProperty("queries").GetInt32());
+        Assert.Equal("a.csv", first.GetProperty("files")[0].GetString());
+    }
+
+    [Fact]
+    public void Removes_only_a_snapshot_folder()
+    {
+        string snapshot = Path.Combine(_dir, ".sinew", "snapshots", "20261201-090000-report");
+        Value("1", snapshot: snapshot);
+        Assert.Throws<InvalidOperationException>(() => SinewEngine.RemoveSnapshot(_dir));
+        Assert.Throws<InvalidOperationException>(() => SinewEngine.RemoveSnapshot(Path.Combine(_dir, ".sinew", "snapshots")));
+        Value("1", snapshot: Snap);
+        Assert.Throws<InvalidOperationException>(() => SinewEngine.RemoveSnapshot(Snap));
+
+        SinewEngine.RemoveSnapshot(snapshot);
+        Assert.False(Directory.Exists(snapshot));
+        Assert.True(File.Exists(Path.Combine(_dir, "a.csv")));
+    }
 }

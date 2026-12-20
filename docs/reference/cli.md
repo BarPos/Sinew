@@ -15,6 +15,7 @@ nav_order: 14
 | `sinew run --env prod` | also reads secrets from `.env.prod` ([more](projects.md#secrets)) |
 | `sinew run --snapshot [file.snw]` | runs a file and keeps a copy of everything it read, to replay later ([more](#snapshots-and-replay)) |
 | `sinew run --replay <folder> [file.snw]` | runs a file on the inputs of a snapshot instead of the real files and databases ([more](#snapshots-and-replay)) |
+| `sinew snapshots [--json]` / `sinew snapshots remove <folder>` | lists the snapshots of the project, newest first, or deletes one ([more](#snapshots-and-replay)) |
 | `sinew run --refresh` | runs `read sql … cache` queries again instead of using their kept rows ([more](readers.md#caching-slow-queries)) |
 | `sinew watch [file.snw] [-- arguments]` | runs a file, then redraws whenever a file or query it watches changes ([more](live.md#sinew-watch)) |
 | `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
@@ -76,6 +77,8 @@ Without files, `sinew fmt` formats every `.snw` file of the project in this fold
 - the script's arguments and the time it ran.
 
 `sinew run --replay .sinew/snapshots/20261215-091500-report` runs the report again on exactly that data. Reads come from the copies, no query is sent, and `today()` and `now()` return the time of the snapshot. The run gets the snapshot's arguments unless new ones follow `--`. Without a file, it runs the script the snapshot was taken of. Give a file to run a changed report on the old data, which is how you check that a fix changes only what it should.
+
+`sinew snapshots` lists the snapshots of the project, newest first, with the script, the time, how many files and queries each kept and its size. `--json` gives the same as JSON (the folder, the script, `takenAt`, the arguments, the files read, the number of queries and piped inputs, and the size in bytes), for editors such as Sinew Studio. `sinew snapshots remove .sinew/snapshots/20261215-091500-report` deletes one; it refuses any folder that is not a snapshot in a `snapshots` folder.
 
 A replay stops with an error when the script reads a file that the snapshotted run did not read, or sends a query (or parameters) that it did not send. Secrets and connection strings are never stored. The query is stored with the database as the script names it, so a replay needs no database and no secrets. `.sinew/` is in the `.gitignore` of new projects. Snapshots can hold real data, so share them as carefully as the data itself.
 

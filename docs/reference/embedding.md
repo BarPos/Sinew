@@ -77,6 +77,7 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `Render(result, format)`, `RenderAsync(…)` | the result's value as `Text`, `Svg`, `Png`, `Html`, `Csv`, `Markdown` or `Xlsx` bytes, as `save` writes them; throws `InvalidOperationException` when the value has no such form |
 | `CheckCode(code)` | type-checks without running, with this engine's project and bindings; returns the first error or null |
 | `SinewEngine.Check(code, sourceName, baseDirectory)` | the same, with no engine, as `sinew check` does |
+| `SinewEngine.ListSnapshots(directory)`, `RemoveSnapshot(folder)` | the snapshots `sinew run --snapshot` kept for the project around `directory`, newest first, each a `SnapshotInfo` with its `Directory`, `Script`, `TakenAt`, `Arguments`, `Files` read, number of `Queries` and `PipedInputs`, and `Bytes`; `RemoveSnapshot` deletes one and refuses any other folder ([more](cli.md#snapshots-and-replay)) |
 | `SinewEngine.Version` | the version, such as `2026.12.13.4.02da81d` |
 
 A `SinewResult` has `Success`, `Output` (what `print` and `show` wrote, when no `Output` writer was given), `Error`, `Value` (the last value as .NET: `decimal`, `double`, `string`, `bool`, `DateOnly`, `DateTime`, lists and dictionaries), `AsTable()` (the last value as an Arrow record batch, or null), `Display` (the last value as the REPL shows it) and `ShowedHelp` (the script printed its `--help` instead of running).

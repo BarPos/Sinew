@@ -42,6 +42,18 @@ public sealed class InputStore
     /// <summary>The script that was run, as it was named.</summary>
     public string Script { get; private set; } = "";
 
+    /// <summary>The files the run read, as the script named them, in order.</summary>
+    public IReadOnlyList<string> InputFiles => [.. _files.Keys.Order(StringComparer.Ordinal)];
+
+    /// <summary>How many read sql queries the run sent.</summary>
+    public int QueryCount => _queries.Count;
+
+    /// <summary>How many times the run read piped input.</summary>
+    public int PipedInputCount => _stdin.Count;
+
+    /// <summary>Whether <paramref name="directory"/> holds a snapshot.</summary>
+    public static bool IsSnapshot(string directory) => System.IO.File.Exists(Path.Combine(directory, ManifestName));
+
     /// <summary>Starts recording into <paramref name="directory"/>, which must not hold a snapshot yet.</summary>
     public static InputStore Record(string directory, string script, IReadOnlyList<string> arguments, DateTime takenAt)
     {
