@@ -34,6 +34,12 @@ public sealed class SinewOptions
     /// <summary>The environment whose .env.&lt;name&gt; file is read after .env and .env.local, such as "prod".</summary>
     public string? Environment { get; init; }
 
+    /// <summary>
+    /// Whether secret("NAME") may read the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service)
+    /// when a name is set neither in the environment nor in .env files. On by default; SINEW_KEYCHAIN=off also turns it off.
+    /// </summary>
+    public bool UseKeychain { get; init; } = true;
+
     /// <summary>Secrets for secret("NAME"). They win over environment variables and .env files.</summary>
     public IReadOnlyDictionary<string, string>? Secrets { get; init; }
 
@@ -368,7 +374,11 @@ public sealed class SinewEngine : IDisposable
         Secrets store;
         try
         {
-            store = global::Sinew.Packages.Secrets.Load(workspace?.SecretDirectories ?? [], _options.Environment);
+            store = global::Sinew.Packages.Secrets.Load(
+                workspace?.SecretDirectories ?? [],
+                _options.Environment,
+                keychain: _options.UseKeychain ? Keychain.Default : null,
+                keychainService: workspace is null ? null : Keychain.ServiceFor(workspace.RootDirectory));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
