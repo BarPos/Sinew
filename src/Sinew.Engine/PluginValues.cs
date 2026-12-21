@@ -48,6 +48,15 @@ public interface IPluginObject
     /// a <see cref="PictureValue"/> for svg and png. Throws a <see cref="Syntax.SinewException"/> when the plugin fails.
     /// </summary>
     Value Present(string format, RecordValue? options, Syntax.TextSpan span);
+
+    /// <summary>
+    /// A file Sinew writes itself from what the plugin presents, for formats the plugin does not present: a
+    /// styled .xlsx or a .csv from a value whose <c>sdm</c> presentation is a table. Null when Sinew cannot.
+    /// </summary>
+    byte[]? Write(string format, RecordValue? options, Syntax.TextSpan span) => null;
+
+    /// <summary>The formats <see cref="Write"/> can write.</summary>
+    IReadOnlyList<string> Writes => [];
 }
 
 /// <summary>A plugin's own value; see <see cref="IPluginObject"/>.</summary>
@@ -56,4 +65,7 @@ public sealed record PluginObjectValue(IPluginObject Object) : Value
     public override string TypeName => Object.Kind.Replace('_', ' ');
 
     public bool CanPresent(string format) => Object.Formats.Contains(format, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Sinew writes the value as <paramref name="format"/> itself, from the plugin's sdm table.</summary>
+    public bool CanWrite(string format) => !CanPresent(format) && Object.Writes.Contains(format, StringComparer.OrdinalIgnoreCase);
 }

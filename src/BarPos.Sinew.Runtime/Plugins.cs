@@ -442,6 +442,49 @@ internal sealed class RuntimePluginObject(PluginProcess process, SinewObject val
 
     public IReadOnlyList<string> Formats => Process.Presenters.TryGetValue(Kind, out var formats) ? formats : [];
 
+    public IReadOnlyList<string> Writes => Formats.Contains("sdm") ? ["xlsx", "csv"] : [];
+
+    public byte[]? Write(string format, RecordValue? options, TextSpan span)
+    {
+        object? presented;
+        try
+        {
+            presented = PresentClr("sdm", options);
+        }
+        catch (SinewPluginException ex)
+        {
+            throw SinewException.Runtime($"{Plugin}: {ex.Message}", span);
+        }
+
+        var table = Documents.Blocks(presented).Select(FirstTable).FirstOrDefault(t => t is not null);
+        if (table is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return format switch
+            {
+                "xlsx" => StyledXlsx.Write(table, table.Title ?? Kind.Replace('_', ' ')),
+                "csv" => StyledXlsx.Csv(table),
+                _ => null,
+            };
+        }
+        catch (SinewPluginException ex)
+        {
+            throw SinewException.Runtime(ex.Message, span);
+        }
+    }
+
+    private static DocTable? FirstTable(DocBlock block) => block switch
+    {
+        DocTable table => table,
+        DocSection section => section.Blocks.Select(FirstTable).FirstOrDefault(t => t is not null),
+        DocFigure figure => FirstTable(figure.Body),
+        _ => null,
+    };
+
     public Value Present(string format, RecordValue? options, TextSpan span)
     {
         try
@@ -559,14 +602,15 @@ internal static class PluginValues
         for (int c = 0; c < table.Columns.Count; c++)
         {
             var column = new Value[table.Rows.Count];
+            var unit = table.Columns[c] is { Type: "number", Unit: { } unitName } ? UnitOf(unitName, interpreter) : null;
             for (int r = 0; r < table.Rows.Count; r++)
             {
                 object? cell = c < table.Rows[r].Count ? table.Rows[r][c] : null;
                 column[r] = cell switch
                 {
                     null => MissingValue.Instance,
-                    decimal d => new NumberValue(d),
-                    SinewQuantity q => new NumberValue(q.Value),
+                    decimal d => new NumberValue(d, unit),
+                    SinewQuantity q => new NumberValue(q.Value, unit ?? UnitOf(q.Unit, interpreter)),
                     double f => new FloatValue(f),
                     bool b => BoolValue.Of(b),
                     DateOnly d => new DateValue(d),

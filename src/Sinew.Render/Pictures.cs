@@ -57,7 +57,7 @@ public sealed class Pictures : IPictures
     {
         TextRepresentation text => text.Text,
         PictureRepresentation picture => DrawPicture(picture.Picture),
-        ObjectRepresentation shown => Present(shown.Value, "terminal", null, default) is TextValue presented ? presented.Value : ValueText.Repr(shown.Value),
+        ObjectRepresentation shown => Present(shown.Value, "terminal", TerminalOptions, default) is TextValue presented ? presented.Value : ValueText.Repr(shown.Value),
         TableRepresentation table => ShowRenderer.RenderTable(table.Table, label),
         SparklineRepresentation spark => Sparkline(spark, Width),
         ChartRepresentation chart when Graphics != GraphicsMode.Blocks => TerminalGraphics.Draw(ChartLayout.Draw(chart.Chart), Graphics, Width).TrimEnd('\n'),
@@ -70,6 +70,9 @@ public sealed class Pictures : IPictures
         => Graphics == GraphicsMode.Kitty && picture.Mime == PictureValue.Png
             ? TerminalGraphics.Kitty(picture.Data, Width).TrimEnd('\n')
             : picture.Describe();
+
+    /// <summary>What a plugin is told when it presents a value at the terminal: how wide it is and whether it shows colours.</summary>
+    private RecordValue TerminalOptions => new([new("width", new NumberValue(Width)), new("color", BoolValue.Of(Color))]);
 
     /// <summary>Asks a plugin to present one of its values, as <paramref name="format"/>; null when it cannot.</summary>
     internal static Value? Present(PluginObjectValue value, string format, RecordValue? options, TextSpan span)
@@ -219,12 +222,19 @@ public sealed class Pictures : IPictures
             ".html" => "html",
             _ => extension[1..],
         };
+        if (value.CanWrite(format) && value.Object.Write(format, options, span) is { } bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath) is { Length: > 0 } written ? written : ".");
+            File.WriteAllBytes(fullPath, bytes);
+            return $"saved {displayPath} ({value.TypeName})";
+        }
+
         if (!value.CanPresent(format))
         {
             throw SinewException.Runtime(
                 $"a {value.TypeName} from {value.Object.Plugin} cannot be saved as {extension}",
                 span,
-                "it can be shown as: " + string.Join(", ", value.Object.Formats));
+                "it can be shown as: " + string.Join(", ", value.Object.Formats.Concat(value.Object.Writes).Distinct()));
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath) is { Length: > 0 } folder ? folder : ".");
