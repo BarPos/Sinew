@@ -284,7 +284,7 @@ public static class ChartLayout
             var (x1, x2) = plot.X.IsBand ? (area.X(d.Xd - halfWidth), area.X(d.Xd + halfWidth)) : (area.X(d.Xd), area.X(d.X2d ?? d.Xd));
             var (y1, y2) = plot.Y.IsBand ? (area.Y(d.Yd - halfHeight), area.Y(d.Yd + halfHeight)) : (area.Y(d.Yd), area.Y(d.Y2d ?? d.Yd));
             var color = d.SeriesIndex >= 0 || layer.Color is not null || d.ColorValue is not null ? plot.ColorOf(layer, d) : plot.SeriesColor(0);
-            scene.Add(new RectShape(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(1, Math.Abs(x2 - x1)), Math.Max(1, Math.Abs(y2 - y1)), color, 0.85) { Tip = d.Tip });
+            scene.Add(new RectShape(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(1, Math.Abs(x2 - x1)), Math.Max(1, Math.Abs(y2 - y1)), color, d.Opacity ?? 0.85) { Tip = d.Tip });
             if (d.Label is { Length: > 0 } label && Math.Abs(x2 - x1) > 24 && Math.Abs(y2 - y1) > LabelSize + 4)
             {
                 // a label inside, as treemaps have
@@ -306,7 +306,7 @@ public static class ChartLayout
 
             var first = shape.First();
             var color = first.SeriesIndex >= 0 || layer.Color is not null || first.ColorValue is not null ? plot.ColorOf(layer, first) : plot.SeriesColor(0);
-            scene.Add(new PolygonShape(points, color, 0.7, color, 1) { Tip = first.Tip.Length > 0 ? first.Tip : null });
+            scene.Add(new PolygonShape(points, color, first.Opacity ?? 0.7, color, first.Opacity is double o && o < 0.5 ? 0 : 1) { Tip = first.Tip.Length > 0 ? first.Tip : null });
         }
     }
 
@@ -420,7 +420,8 @@ public static class ChartLayout
 
     private static void Lines(Scene scene, Plot plot, PlotLayer layer, List<Datum> data, PlotArea area)
     {
-        foreach (var series in data.GroupBy(d => d.SeriesIndex))
+        // one line per series, and per group within it, as plugin marks draw segments
+        foreach (var series in data.GroupBy(d => (d.SeriesIndex, d.Group)))
         {
             var points = series.OrderBy(d => d.Xd).ToList();
             var color = plot.ColorOf(layer, points[0]);

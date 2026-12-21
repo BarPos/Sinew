@@ -298,12 +298,13 @@ public sealed class TerminalChart
             switch (layer.Mark)
             {
                 case Mark.Line or Mark.Area:
-                    foreach (var series in data.GroupBy(d => d.SeriesIndex))
+                    foreach (var series in data.GroupBy(d => (d.SeriesIndex, d.Group)))
                     {
                         var points = series.OrderBy(d => d.Xd).ToList();
+                        int seriesIndex = series.Key.SeriesIndex;
                         for (int i = 0; i + 1 < points.Count; i++)
                         {
-                            canvas.Line(Px(points[i].Xd), Py(points[i].Yd), Px(points[i + 1].Xd), Py(points[i + 1].Yd), series.Key, colors);
+                            canvas.Line(Px(points[i].Xd), Py(points[i].Yd), Px(points[i + 1].Xd), Py(points[i + 1].Yd), seriesIndex, colors);
                         }
 
                         if (layer.Mark == Mark.Area)
@@ -311,13 +312,13 @@ public sealed class TerminalChart
                             double baseY = Py(Math.Clamp(0, plot.Y.Min, plot.Y.Max));
                             for (int i = 0; i + 1 < points.Count; i++)
                             {
-                                canvas.FillBelow(Px(points[i].Xd), Py(points[i].Yd), Px(points[i + 1].Xd), Py(points[i + 1].Yd), baseY, series.Key, colors);
+                                canvas.FillBelow(Px(points[i].Xd), Py(points[i].Yd), Px(points[i + 1].Xd), Py(points[i + 1].Yd), baseY, seriesIndex, colors);
                             }
                         }
 
                         foreach (var d in points)
                         {
-                            canvas.Dot(Px(d.Xd), Py(d.Yd), series.Key, colors);
+                            canvas.Dot(Px(d.Xd), Py(d.Yd), seriesIndex, colors);
                             if (marks && points.Count <= cols / 3)
                             {
                                 PutSymbol(symbols, colors, Px(d.Xd), Py(d.Yd), d.SeriesIndex);

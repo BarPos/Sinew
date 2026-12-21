@@ -104,6 +104,51 @@ public sealed class PluginMarkTests : IDisposable
     }
 
     [Fact]
+    public void Channels_given_in_the_mark_are_columns_for_the_checker_too()
+    {
+        var program = Parser.ParseProgram("""
+            t = read csv "t.csv"
+            chart(t, x: region) + marks.spread(y: sales) | save "own.svg"
+            """);
+        Sinew.Engine.Checking.TypeChecker.Check(_interpreter, program);
+        _interpreter.Execute(program);
+        Assert.Equal(["x", "y"], _plugin.Received!.Value.Rows.Columns.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void A_misspelt_channel_is_not_taken_for_an_option()
+    {
+        var ex = Assert.Throws<SinewException>(() => Run("""
+            t = read csv "t.csv"
+            chart(t, x: region, y: sales) + marks.spread(colour: region) | save "bad.svg"
+            """));
+        Assert.Contains("marks.spread() has no channel 'colour'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("color", ex.Hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Axes_are_named_by_the_charts_own_layers_before_plugin_layers()
+    {
+        Run("""
+            t = read csv "t.csv"
+            chart(t, x: region, y: open) + marks.spread(y: sales) + points() | save "axes.svg"
+            """);
+        Assert.Contains(">open<", Svg("axes.svg"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Lines_from_plugins_draw_one_segment_per_group()
+    {
+        Run("""
+            t = read csv "t.csv"
+            chart(t, x: region, y: sales) + marks.segments() | save "segments.svg"
+            """);
+        string svg = Svg("segments.svg");
+        Assert.Equal(2, svg.Split("<polyline").Length - 1);
+        Assert.Contains("opacity=\"0.25\"", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_missing_channel_says_where_to_give_it()
     {
         var ex = Assert.Throws<SinewException>(() => Run("""
@@ -143,6 +188,7 @@ public sealed class PluginMarkTests : IDisposable
         {
             registry.AddMark(new Spread(this));
             registry.AddMark(new Tiles());
+            registry.AddMark(new Segments());
         }
     }
 
@@ -173,6 +219,29 @@ public sealed class PluginMarkTests : IDisposable
                 new MarkLayer("rect", boxes, new Dictionary<string, string> { ["x"] = "x", ["y"] = "low", ["y2"] = "high" },
                     new Dictionary<string, object?> { ["width"] = 0.5m }),
                 new MarkLayer("points", middles, new Dictionary<string, string> { ["x"] = "x", ["y"] = "y" }),
+            ];
+        }
+    }
+
+    /// <summary>Two separate segments in one line layer, told apart by group, the second half see-through.</summary>
+    private sealed class Segments : IMark
+    {
+        public string Name => "segments";
+
+        public IReadOnlyList<string> Channels => ["x", "y"];
+
+        public IReadOnlyList<MarkLayer> Expand(SinewTable rows, IReadOnlyDictionary<string, object?> options)
+        {
+            var lines = new SinewTable(
+                [new SinewColumn("x", "text"), new SinewColumn("y", "number"), new SinewColumn("dx", "number"), new SinewColumn("group", "text")],
+                [["North", 1m, -0.2m, "a"], ["North", 1m, 0.2m, "a"], ["South", 5m, -0.2m, "b"], ["South", 5m, 0.2m, "b"]]);
+            var band = new SinewTable(
+                [new SinewColumn("x", "text"), new SinewColumn("y", "number"), new SinewColumn("y2", "number")],
+                [["North", 0m, 2m]]);
+            return
+            [
+                new MarkLayer("line", lines, new Dictionary<string, string> { ["x"] = "x", ["y"] = "y", ["dx"] = "dx", ["group"] = "group" }),
+                new MarkLayer("rect", band, new Dictionary<string, string> { ["x"] = "x", ["y"] = "y", ["y2"] = "y2" }, new Dictionary<string, object?> { ["opacity"] = 0.25m }),
             ];
         }
     }
