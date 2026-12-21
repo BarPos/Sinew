@@ -32,6 +32,7 @@ sales
 | build something real, step by step | the [tutorials](tutorials/index.md): a monthly report, money in several currencies, cleaning messy data, scripts and tests, a live dashboard |
 | copy a solution to a common task | the [examples](examples.md): top N, shares, running totals, pivots, dates, charts and more |
 | look up a verb, function or command | the [reference](reference/index.md) |
+| read SQL Server, MySQL, Oracle, DuckDB, .ods, XML, fixed-width, .dbf, Stata or SPSS data | the [plugins](plugins/index.md) |
 
 Press `/` or use the search box at the top of any page to search the whole site.
 

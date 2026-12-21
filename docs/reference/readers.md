@@ -23,18 +23,18 @@ More formats and databases come as plugins from the registry. Add one with `sine
 
 | Source | Plugin | How |
 | --- | --- | --- |
-| SQL Server and Azure SQL | `sqlserver` | `read sql "sqlserver://host/Sales" "select …"` |
-| MySQL and MariaDB | `mysql` | `read sql "mysql://app@host/shop" "select …"` |
-| Oracle | `oracle` | `read sql "oracle://app@host:1521/ERPPDB" "select …"` |
-| DuckDB, and Parquet, CSV or JSON files through DuckDB's SQL | `duckdb` | `read sql "duckdb:data/lake.duckdb" "select …"` |
-| OpenDocument spreadsheets (.ods) | `ods` | `read ods "book.ods" with { sheet: "March" }` |
-| XML | `xml` | `read xml "orders.xml" with { rows: "order" }` |
-| Fixed-width text | `fixed-width` | `read fwf "bank.txt" with { widths: [10, 8, 12] }` |
-| dBase and FoxPro (.dbf) | `dbf` | `read dbf "customers.dbf"` |
-| Stata (.dta) | `stata` | `read dta "survey.dta"` |
-| SPSS (.sav, .zsav) | `spss` | `read sav "survey.sav"` |
+| SQL Server and Azure SQL | [`sqlserver`](../plugins/sqlserver/index.md) | `read sql "sqlserver://host/Sales" "select …"` |
+| MySQL and MariaDB | [`mysql`](../plugins/mysql/index.md) | `read sql "mysql://app@host/shop" "select …"` |
+| Oracle | [`oracle`](../plugins/oracle/index.md) | `read sql "oracle://app@host:1521/ERPPDB" "select …"` |
+| DuckDB, and Parquet, CSV or JSON files through DuckDB's SQL | [`duckdb`](../plugins/duckdb/index.md) | `read sql "duckdb:data/lake.duckdb" "select …"` |
+| OpenDocument spreadsheets (.ods) | [`ods`](../plugins/ods/index.md) | `read ods "book.ods" with { sheet: "March" }` |
+| XML | [`xml`](../plugins/xml/index.md) | `read xml "orders.xml" with { rows: "order" }` |
+| Fixed-width text | [`fixed-width`](../plugins/fixed-width/index.md) | `read fwf "bank.txt" with { widths: [10, 8, 12] }` |
+| dBase and FoxPro (.dbf) | [`dbf`](../plugins/dbf/index.md) | `read dbf "customers.dbf"` |
+| Stata (.dta) | [`stata`](../plugins/stata/index.md) | `read dta "survey.dta"` |
+| SPSS (.sav, .zsav) | [`spss`](../plugins/spss/index.md) | `read sav "survey.sav"` |
 
-Each plugin's page in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources) lists its options. Column types can be declared after any of them, as for CSV: `read dbf "customers.dbf" as { balance: dec(2) }`.
+Each plugin has its own pages under [Plugins](../plugins/index.md), with a guide and every option. Column types can be declared after any of them, as for CSV: `read dbf "customers.dbf" as { balance: dec(2) }`.
 
 ## CSV
 
