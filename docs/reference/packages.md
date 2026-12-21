@@ -245,6 +245,10 @@ public sealed class BoxPresenter : IPresenter
 | `svg`, `png` | `save "x.svg"`, `save "x.png"` | a `SinewPicture` |
 | `sdm` | other plugins that write documents | a `DocBlock`, a list of blocks or a `SinewDocument` |
 
+When a value's `sdm` presentation is a table (`DocTable`), Sinew also writes it as `.xlsx` and `.csv` itself, so the plugin does not need to: the workbook keeps the title, spanners (as merged cells), bold, fills, text colours, group and total rows, number formats with units and places, notes and source, and its cells keep their values. A plugin that presents `xlsx` or `csv` itself is asked instead.
+
+At the terminal, `present` gets `{ width, color }`: the columns available and whether the terminal shows colours.
+
 Renderers receive the record written after `with`: `report | save "out/q4.pdf" with { paper: "A4" }` calls the `pdf` renderer with `{ paper: "A4" }`. Sinew's own formats take no options. A plugin that adds a presenter needs contract 3: write `sdk = 3` in its `[plugin]` table.
 
 ### Chart marks
