@@ -74,7 +74,7 @@ public sealed partial class GitHubRepository(string repository) : IGitHubReposit
 
         Ensure(response, $"the releases of {Location}");
         using var json = JsonDocument.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-        var releases = new List<(string Tag, SemanticVersion Version, string Url, string Sha256)>();
+        var releases = new List<(string Tag, SemanticVersion Version, string Url, string Sha256, IReadOnlyDictionary<string, PlatformArchive>? Platforms)>();
         foreach (var release in json.RootElement.EnumerateArray())
         {
             if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean())
@@ -102,11 +102,19 @@ public sealed partial class GitHubRepository(string repository) : IGitHubReposit
                 asset = zips[0];
             }
 
-            string sha = asset.TryGetProperty("digest", out var digest) && digest.GetString() is { } d &&
-                         d.StartsWith("sha256:", StringComparison.Ordinal)
-                ? d["sha256:".Length..].ToLowerInvariant()
-                : "";
-            releases.Add((tag, version, asset.GetProperty("browser_download_url").GetString()!, sha));
+            // a plugin's per-platform archives (name-1.2.0-osx-arm64.zip); only those GitHub keeps a digest for
+            var platforms = new SortedDictionary<string, PlatformArchive>(StringComparer.Ordinal);
+            foreach (var zip in zips)
+            {
+                string zipName = zip.GetProperty("name").GetString()!;
+                string? platform = PlatformArchives.Known.FirstOrDefault(p => zipName.EndsWith($"-{version}-{p}.zip", StringComparison.OrdinalIgnoreCase));
+                if (platform is not null && Digest(zip) is { Length: > 0 } platformSha)
+                {
+                    platforms[platform] = new PlatformArchive(zip.GetProperty("browser_download_url").GetString()!, platformSha);
+                }
+            }
+
+            releases.Add((tag, version, asset.GetProperty("browser_download_url").GetString()!, Digest(asset), platforms.Count > 0 ? platforms : null));
         }
 
         if (releases.Count == 0)
@@ -125,10 +133,17 @@ public sealed partial class GitHubRepository(string repository) : IGitHubReposit
             r.Sha256,
             new LazyList<DependencySpec>(() => DependenciesAt(r.Tag, name)),
             kind == PackageKinds.Plugin ? 1 : null,
-            Yanked: false)).ToList();
+            Yanked: false,
+            r.Platforms)).ToList();
         string Field(string key) => manifest.Get(manifest.Kind!, key) ?? "";
         return _entry = new IndexEntry(name, Field("description"), kind, Field("licence"), versions);
     }
+
+    /// <summary>The SHA-256 GitHub keeps for a release asset, or empty for assets uploaded before mid-2025.</summary>
+    private static string Digest(JsonElement asset)
+        => asset.TryGetProperty("digest", out var digest) && digest.GetString() is { } d && d.StartsWith("sha256:", StringComparison.Ordinal)
+            ? d["sha256:".Length..].ToLowerInvariant()
+            : "";
 
     public byte[] Download(string url)
     {

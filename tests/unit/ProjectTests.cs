@@ -491,6 +491,53 @@ public sealed class PackageManagerTests : IDisposable
     }
 
     [Fact]
+    public void Plugins_are_packed_per_platform_and_install_only_this_computers_build()
+    {
+        string folder = Path.Combine(_dir, "src-tool");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(folder).FullName, "sinew.toml"), "[plugin]\nname = \"tool\"\nversion = \"1.0.0\"\n");
+        foreach (string platform in PlatformArchives.Known)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "bin", platform));
+            File.WriteAllText(Path.Combine(folder, "bin", platform, "tool"), platform);
+        }
+
+        var result = Packer.Pack(Workspace.Find(folder)!, Path.Combine(_dir, "archives", "{name}-{version}.zip"), _registry);
+        Assert.Equal(PlatformArchives.Known, result.Platforms.Select(p => p.Platform));
+        Assert.Equal(Path.Combine(_dir, "archives", "tool-1.0.0-osx-arm64.zip"), result.Platforms.Single(p => p.Platform == "osx-arm64").Url);
+        Directory.CreateDirectory(Path.Combine(_dir, "archives"));
+        File.Copy(result.ArchivePath, result.Url);
+        foreach (var platform in result.Platforms)
+        {
+            File.Copy(platform.ArchivePath, platform.Url);
+            using var zip = System.IO.Compression.ZipFile.OpenRead(platform.ArchivePath);
+            Assert.Equal(["bin/" + platform.Platform + "/tool", "sinew.toml"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        }
+
+        var entry = IndexEntry.Parse(File.ReadAllText(Path.Combine(_registry, "packages", "tool", "package.toml")), "package.toml");
+        Assert.Equal(6, entry.Versions.Single().Platforms!.Count);
+
+        var lockFile = Manager(allowPlugins: true).Add("tool", null, null);
+        string current = PlatformArchives.Current()!;
+        Assert.Equal(6, LockFile.Parse(File.ReadAllText(Path.Combine(_project, "sinew.lock"))).Find("tool")!.Platforms!.Count);
+        string installed = Path.Combine(_project, ".sinew", "packages", "tool", "1.0.0", "bin");
+        Assert.Equal([current], Directory.GetDirectories(installed).Select(Path.GetFileName));
+        Assert.Equal(lockFile.Find("tool")!.Platforms![current].Sha256, File.ReadAllText(Path.Combine(installed, "..", ".sinew-sha256")).Trim());
+
+        // installing again finds it unpacked and downloads nothing
+        File.Delete(result.Platforms.Single(p => p.Platform == current).Url);
+        Manager(allowPlugins: true).Install();
+    }
+
+    [Fact]
+    public void A_lock_without_platform_archives_still_installs_the_archive_with_every_platform()
+    {
+        var platforms = new Dictionary<string, PlatformArchive> { ["plan9-x64"] = new("u", "s") };
+        var package = new LockedPackage("tool", SemanticVersion.Parse("1.0.0"), PackageKinds.Plugin, "all.zip", "abc", [], Platforms: platforms);
+        Assert.Equal(new PlatformArchive("all.zip", "abc"), package.Archive);
+        Assert.Equal(new PlatformArchive("all.zip", "abc"), (package with { Platforms = null }).Archive);
+    }
+
+    [Fact]
     public void Archives_cannot_write_outside_their_folder()
     {
         var stream = new MemoryStream();

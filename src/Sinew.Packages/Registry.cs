@@ -13,7 +13,8 @@ public sealed record IndexVersion(
     string Sha256,
     IReadOnlyList<DependencySpec> Dependencies,
     int? Sdk,
-    bool Yanked);
+    bool Yanked,
+    IReadOnlyDictionary<string, PlatformArchive>? Platforms = null);
 
 /// <summary>A package's entry in the registry: packages/&lt;name&gt;/package.toml in SinewPackages.</summary>
 public sealed record IndexEntry(
@@ -52,7 +53,8 @@ public sealed record IndexEntry(
                     Text(entry, "sha256").ToLowerInvariant(),
                     dependencies,
                     entry.TryGetValue("sdk", out var sdk) && sdk is long s ? (int)s : null,
-                    entry.TryGetValue("yanked", out var y) && y is true));
+                    entry.TryGetValue("yanked", out var y) && y is true,
+                    PlatformArchives.Parse(entry, source)));
             }
         }
 

@@ -216,11 +216,13 @@ Inside the plugin's own folder, scripts can `use` it by name, and it runs from `
 
 `sinew pack` checks the package, zips it (`sinew.toml`, `src/`, README and LICENSE files; a plugin's `bin/<platform>/` folders) into `.sinew/build/<name>-<version>.zip`, and prints its registry entry. The archive is reproducible: packing the same files twice gives the same SHA-256.
 
+A plugin is also packed once per platform, as `<name>-<version>-<platform>.zip` with only that platform's `bin/` folder, and its registry entry lists each one under `[versions.platforms.<platform>]`. `sinew add` and `sinew install` download only the build for the computer they run on, and `sinew.lock` records every platform's hash, so the same lock works on all of them. The archive with every platform stays for older versions of sinew, and for a lock or entry without platform archives. Upload all the archives.
+
 ```sh
 sinew pack --registry ~/dev/SinewPackages
 ```
 
-With `--registry`, the entry is added to `packages/<name>/package.toml` in a clone of the registry. The archive's address defaults to a release of SinewPackages named `<name>-<version>`; `--url` gives another, with `{name}` and `{version}` filled in. Upload the archive to that address, then open a pull request on SinewPackages with the entry. Published versions never change: to fix one, publish a new version.
+With `--registry`, the entry is added to `packages/<name>/package.toml` in a clone of the registry. The archive's address defaults to a release of SinewPackages named `<name>-<version>`; `--url` gives another, with `{name}` and `{version}` filled in; platform archives go next to it with `-<platform>` before `.zip`, or wherever `{platform}` says. Upload the archive to that address, then open a pull request on SinewPackages with the entry. Published versions never change: to fix one, publish a new version.
 
 A registry entry looks like this:
 
