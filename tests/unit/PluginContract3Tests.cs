@@ -56,7 +56,7 @@ public sealed class PluginContract3Tests : IDisposable
 
         // the value goes back to its plugin unchanged
         Run("print(fake.unbox(b))");
-        Assert.Contains("hello", _output.ToString().Split('\n')[^2], StringComparison.Ordinal);
+        Assert.Contains("hello", _output.ToString().ReplaceLineEndings("\n").Split('\n')[^2], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class PluginContract3Tests : IDisposable
     {
         Load(_plugin, "fake");
         Run("unit zl = currency \"PLN\"\nprint(fake.describe(5 zl))\nprint(fake.describe(5))\nx = fake.money()\nprint(x + 1 zl)");
-        var lines = _output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var lines = _output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(["quantity 5 zl", "number 5", "3.5 zl"], lines);
     }
 
