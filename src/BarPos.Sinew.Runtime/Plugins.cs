@@ -15,15 +15,39 @@ namespace BarPos.Sinew.Runtime;
 /// <summary>A running plugin program that sinew talks to over its standard input and output.</summary>
 internal sealed class PluginProcess : IDisposable
 {
-    private readonly Process _process;
+    private readonly Process? _process;
+    private readonly Func<string, string?>? _inProcess;
     private readonly string _name;
     private int _nextId;
+
+    /// <summary>
+    /// The newest plugin contract the plugin understands, from its describe answer. From 3 it is sent reports,
+    /// pictures, units and other plugins' values; before that they arrive as text.
+    /// </summary>
+    public int Understands { get; set; } = 1;
+
+    /// <summary>The kinds of value the plugin presents, with their formats.</summary>
+    public Dictionary<string, IReadOnlyList<string>> Presenters { get; } = new(StringComparer.Ordinal);
 
     private PluginProcess(Process process, string name)
     {
         _process = process;
         _name = name;
     }
+
+    private PluginProcess(Func<string, string?> inProcess, string name)
+    {
+        _inProcess = inProcess;
+        _name = name;
+    }
+
+    /// <summary>A plugin answered in this process, through the same protocol, for tests.</summary>
+    public static PluginProcess InProcess(ISinewPlugin plugin, string name) => new(line =>
+    {
+        var output = new StringWriter();
+        PluginHost.Serve(plugin, new StringReader(line + "\n"), output);
+        return output.ToString().TrimEnd('\n');
+    }, name);
 
     public string Name => _name;
 
@@ -99,9 +123,18 @@ internal sealed class PluginProcess : IDisposable
         request["method"] = method;
         try
         {
-            _process.StandardInput.WriteLine(request.ToJsonString());
-            _process.StandardInput.Flush();
-            string? line = _process.StandardOutput.ReadLine();
+            string? line;
+            if (_inProcess is not null)
+            {
+                line = _inProcess(request.ToJsonString());
+            }
+            else
+            {
+                _process!.StandardInput.WriteLine(request.ToJsonString());
+                _process.StandardInput.Flush();
+                line = _process.StandardOutput.ReadLine();
+            }
+
             if (line is null)
             {
                 throw new SinewPluginException($"the plugin {_name} stopped unexpectedly");
@@ -127,6 +160,11 @@ internal sealed class PluginProcess : IDisposable
 
     public void Dispose()
     {
+        if (_process is null)
+        {
+            return;
+        }
+
         try
         {
             if (!_process.HasExited)
@@ -171,6 +209,14 @@ internal static class PluginModule
                 "run sinew update");
         }
 
+        // plugins built before contract 3 do not say what they understand: as much as they need
+        process.Understands = Math.Min((int?)description["sdk"] ?? contract, SdkInfo.ContractVersion);
+        foreach (var presenter in description["presenters"] as JsonArray ?? [])
+        {
+            string kind = (string?)presenter!["kind"] ?? "";
+            process.Presenters[kind] = [.. (presenter["formats"] as JsonArray ?? []).Select(f => (string?)f ?? "")];
+        }
+
         var members = new List<KeyValuePair<string, Value>>();
         foreach (var function in description["functions"] as JsonArray ?? [])
         {
@@ -178,17 +224,17 @@ internal static class PluginModule
             var parameters = (function["parameters"] as JsonArray ?? []).Select(p => (string?)p ?? "").ToList();
             members.Add(new(name, new BuiltinFunction($"{moduleName}.{name}", parameters, ctx =>
             {
-                var arguments = new JsonArray([.. ctx.Arguments.Select(a => PluginProtocol.ToJson(a is null ? null : PluginValues.ToClr(a))),
-                    .. ctx.Rest.Select(a => PluginProtocol.ToJson(PluginValues.ToClr(a)))]);
-                while (arguments.Count > 0 && arguments[^1] is null && ctx.Arguments.Length > 0)
-                {
-                    arguments.RemoveAt(arguments.Count - 1); // optional parameters that were left out
-                }
-
                 try
                 {
+                    var arguments = new JsonArray([.. ctx.Arguments.Select(a => PluginProtocol.ToJson(a is null ? null : PluginValues.ToClr(a, process, ctx.Interpreter))),
+                        .. ctx.Rest.Select(a => PluginProtocol.ToJson(PluginValues.ToClr(a, process, ctx.Interpreter)))]);
+                    while (arguments.Count > 0 && arguments[^1] is null && ctx.Arguments.Length > 0)
+                    {
+                        arguments.RemoveAt(arguments.Count - 1); // optional parameters that were left out
+                    }
+
                     var result = process.Request("call", new JsonObject { ["function"] = name, ["arguments"] = arguments });
-                    return PluginValues.FromClr(PluginProtocol.FromJson(result), ctx.Interpreter, ctx.Span);
+                    return PluginValues.FromClr(PluginProtocol.FromJson(result), ctx.Interpreter, ctx.Span, process);
                 }
                 catch (SinewPluginException ex)
                 {
@@ -208,10 +254,10 @@ internal static class PluginModule
                     {
                         ["format"] = format,
                         ["source"] = source,
-                        ["options"] = PluginProtocol.ToJson(options is null ? new Dictionary<string, object?>() : PluginValues.ToClr(options)),
+                        ["options"] = PluginProtocol.ToJson(options is null ? new Dictionary<string, object?>() : PluginValues.ToClr(options, process, interpreter)),
                     });
                     return PluginProtocol.FromJson(result) is SinewTable table
-                        ? PluginValues.ToTableData(table, $"{format}:{Path.GetFileName(source)}")
+                        ? PluginValues.ToTableData(table, $"{format}:{Path.GetFileName(source)}", interpreter)
                         : throw SinewException.Runtime($"the plugin {process.Name} did not return a table for read {format}", readSpan);
                 }
                 catch (SinewPluginException ex)
@@ -224,16 +270,16 @@ internal static class PluginModule
         foreach (var renderer in description["renderers"] as JsonArray ?? [])
         {
             string extension = (string?)renderer ?? "";
-            interpreter.Renderers[extension] = (value, path, saveSpan) =>
+            interpreter.Renderers[extension] = (value, path, options, saveSpan) =>
             {
                 try
                 {
                     process.Request("render", new JsonObject
                     {
                         ["extension"] = extension,
-                        ["value"] = PluginProtocol.ToJson(PluginValues.ToClr(value)),
+                        ["value"] = PluginProtocol.ToJson(PluginValues.ToClr(value, process, interpreter)),
                         ["path"] = path,
-                        ["options"] = new JsonObject(),
+                        ["options"] = options is null ? new JsonObject() : PluginProtocol.ToJson(PluginValues.ToClr(options, process, interpreter)),
                     });
                 }
                 catch (SinewPluginException ex)
@@ -262,10 +308,10 @@ internal static class PluginModule
                         {
                             ["connection"] = connection,
                             ["query"] = query,
-                            ["parameters"] = PluginProtocol.ToJson(parameters is null ? new Dictionary<string, object?>() : PluginValues.ToClr(parameters)),
+                            ["parameters"] = PluginProtocol.ToJson(parameters is null ? new Dictionary<string, object?>() : PluginValues.ToClr(parameters, process, interpreter)),
                         });
                         return PluginProtocol.FromJson(result) is SinewTable table
-                            ? PluginValues.ToTableData(table, databaseName)
+                            ? PluginValues.ToTableData(table, databaseName, interpreter)
                             : throw SinewException.Runtime($"the plugin {process.Name} did not return a table for the query", querySpan);
                     }
                     catch (SinewPluginException ex)
@@ -280,45 +326,105 @@ internal static class PluginModule
     }
 }
 
+/// <summary>A plugin's own value: its data, kept as the plugin returned it, and the plugin that presents it.</summary>
+internal sealed class RuntimePluginObject(PluginProcess process, SinewObject value, Interpreter interpreter) : IPluginObject
+{
+    public SinewObject Value { get; } = value;
+
+    public PluginProcess Process { get; } = process;
+
+    public string Plugin => Value.Plugin ?? Process.Name;
+
+    public string Kind => Value.Kind;
+
+    public IReadOnlyList<string> Formats => Process.Presenters.TryGetValue(Kind, out var formats) ? formats : [];
+
+    public Value Present(string format, RecordValue? options, TextSpan span)
+    {
+        try
+        {
+            return PluginValues.FromClr(PresentClr(format, options), interpreter, span, Process) switch
+            {
+                var presented when presented is TextValue or PictureValue => presented,
+                var other => throw SinewException.Runtime($"{Plugin} presented a {Kind} as {format} with a {other.TypeName}", span),
+            };
+        }
+        catch (SinewPluginException ex)
+        {
+            throw SinewException.Runtime($"{Plugin}: {ex.Message}", span);
+        }
+    }
+
+    /// <summary>The plugin's answer to present, as .NET values.</summary>
+    public object? PresentClr(string format, RecordValue? options) => PluginProtocol.FromJson(Process.Request("present", new JsonObject
+    {
+        ["value"] = PluginProtocol.ToJson(Value with { Plugin = Plugin }),
+        ["format"] = format,
+        ["options"] = options is null ? new JsonObject() : PluginProtocol.ToJson(PluginValues.ToClr(options, Process, interpreter)),
+    }));
+}
+
 /// <summary>Converts between Sinew values and the .NET values plugins see.</summary>
 internal static class PluginValues
 {
-    public static object? ToClr(Value value) => value switch
+    /// <summary>
+    /// The value as <paramref name="target"/> sees it. Plugins that understand contract 3 get units, pictures, reports,
+    /// charts (as SVG pictures) and other plugins' values; older plugins get those as text.
+    /// </summary>
+    public static object? ToClr(Value value, PluginProcess? target = null, Interpreter? interpreter = null)
     {
-        NumberValue n => n.Value,
-        FloatValue f => f.Value,
-        TextValue t => t.Value,
-        BoolValue b => b.Value,
-        DateValue d => d.Value,
-        DateTimeValue dt => dt.Value,
-        SecretValue s => new SinewSecret(s.Name, s.Secret),
-        MissingValue or NothingValue => null,
-        ListValue l => l.Items.Select(ToClr).ToList(),
-        RecordValue r => r.Fields.ToDictionary(f => f.Key, f => ToClr(f.Value), StringComparer.Ordinal),
-        TableValue t => ToTable(t.Data),
-        PeriodValue p => p.ToString(),
-        _ => ValueText.Repr(value),
-    };
-
-    private static SinewTable ToTable(TableData data)
-    {
-        var columns = data.Schema.Columns.Select(c => new SinewColumn(c.Name, c.Type.Kind switch
+        bool rich = target is { Understands: >= 3 };
+        return value switch
         {
-            ColumnKind.Number => "number",
-            ColumnKind.Float => "float",
-            ColumnKind.Bool => "bool",
-            ColumnKind.Date => "date",
-            ColumnKind.DateTime => "datetime",
-            _ => "text",
-        })).ToList();
+            NumberValue { Unit: { } unit } n when rich => new SinewQuantity(n.Value, unit.Name),
+            NumberValue n => n.Value,
+            FloatValue f => f.Value,
+            TextValue t => t.Value,
+            BoolValue b => b.Value,
+            DateValue d => d.Value,
+            DateTimeValue dt => dt.Value,
+            SecretValue s => new SinewSecret(s.Name, s.Secret),
+            MissingValue or NothingValue => null,
+            ListValue l => l.Items.Select(i => ToClr(i, target, interpreter)).ToList(),
+            RecordValue r => r.Fields.ToDictionary(f => f.Key, f => ToClr(f.Value, target, interpreter), StringComparer.Ordinal),
+            TableValue t => ToTable(t.Data, rich),
+            PeriodValue p => p.ToString(),
+            PictureValue p when rich => new SinewPicture(p.Mime, p.Data, p.Width, p.Height, p.Alt),
+            PluginObjectValue { Object: RuntimePluginObject own } when own.Process == target => own.Value,
+            PluginObjectValue { Object: RuntimePluginObject other } when rich => other.Value with
+            {
+                Plugin = other.Plugin,
+                Document = other.Formats.Contains("sdm") ? Documents.Blocks(other.PresentClr("sdm", null)) : null,
+            },
+            global::Sinew.Engine.Reports.ReportValue report when rich && interpreter is not null => Documents.FromReport(report, interpreter, target),
+            global::Sinew.Engine.Charts.ChartValue chart when rich => Documents.ChartPicture(chart),
+            _ => ValueText.Repr(value),
+        };
+    }
+
+    private static SinewTable ToTable(TableData data, bool rich)
+    {
+        var columns = data.Schema.Columns.Select(c => new SinewColumn(
+            c.Name,
+            c.Type.Kind switch
+            {
+                ColumnKind.Number => "number",
+                ColumnKind.Float => "float",
+                ColumnKind.Bool => "bool",
+                ColumnKind.Date => "date",
+                ColumnKind.DateTime => "datetime",
+                _ => "text",
+            },
+            rich ? c.Type.Unit?.Name : null,
+            rich ? c.Type.Decimal?.Places : null)).ToList();
         var values = Enumerable.Range(0, columns.Count).Select(data.Column).ToList();
         var rows = Enumerable.Range(0, data.RowCount)
-            .Select(r => (IReadOnlyList<object?>)values.Select(column => ToClr(column[r])).ToList())
+            .Select(r => (IReadOnlyList<object?>)values.Select(column => column[r] is NumberValue n ? n.Value : ToClr(column[r])).ToList())
             .ToList();
         return new SinewTable(columns, rows);
     }
 
-    public static Value FromClr(object? value, Interpreter interpreter, TextSpan span) => value switch
+    public static Value FromClr(object? value, Interpreter interpreter, TextSpan span, PluginProcess? source = null) => value switch
     {
         null => MissingValue.Instance,
         decimal d => new NumberValue(d),
@@ -328,13 +434,21 @@ internal static class PluginValues
         DateOnly d => new DateValue(d),
         DateTime dt => new DateTimeValue(dt),
         SinewSecret s => new SecretValue(s.Name, s.Reveal()),
-        SinewTable t => new TableValue(new DataNode(span, ToTableData(t, "plugin")), interpreter.Tables),
-        IReadOnlyDictionary<string, object?> r => new RecordValue([.. r.Select(f => new KeyValuePair<string, Value>(f.Key, FromClr(f.Value, interpreter, span)))]),
-        IEnumerable<object?> l => new ListValue([.. l.Select(i => FromClr(i, interpreter, span))]),
+        SinewQuantity q => new NumberValue(q.Value, UnitOf(q.Unit, interpreter)),
+        SinewPicture p => new PictureValue(p.Mime, p.Data, p.Width, p.Height, p.Alt),
+        SinewObject o when source is not null => new PluginObjectValue(new RuntimePluginObject(source, o, interpreter)),
+        SinewTable t => new TableValue(new DataNode(span, ToTableData(t, "plugin", interpreter)), interpreter.Tables),
+        SinewDocument => throw SinewException.Runtime("a plugin returned a document, which only plugins can read", span),
+        IReadOnlyDictionary<string, object?> r => new RecordValue([.. r.Select(f => new KeyValuePair<string, Value>(f.Key, FromClr(f.Value, interpreter, span, source)))]),
+        IEnumerable<object?> l => new ListValue([.. l.Select(i => FromClr(i, interpreter, span, source))]),
         _ => throw SinewException.Runtime($"a plugin returned a {value.GetType().Name}, which Sinew cannot use", span),
     };
 
-    public static TableData ToTableData(SinewTable table, string source)
+    /// <summary>The unit a plugin named, when the program knows it; otherwise the number has no unit.</summary>
+    private static Unit? UnitOf(string? name, Interpreter? interpreter)
+        => name is not null && interpreter is not null && interpreter.Units.TryGet(name, out var definition) ? Unit.Of(definition) : null;
+
+    public static TableData ToTableData(SinewTable table, string source, Interpreter? interpreter = null)
     {
         var names = table.Columns.Select(c => c.Name).ToList();
         var columns = new List<Value[]>();
@@ -349,6 +463,7 @@ internal static class PluginValues
                 {
                     null => MissingValue.Instance,
                     decimal d => new NumberValue(d),
+                    SinewQuantity q => new NumberValue(q.Value),
                     double f => new FloatValue(f),
                     bool b => BoolValue.Of(b),
                     DateOnly d => new DateValue(d),
@@ -358,8 +473,13 @@ internal static class PluginValues
             }
 
             columns.Add(column);
-            declared.Add(table.Columns[c].Type switch
+            var info = table.Columns[c];
+            declared.Add(info.Type switch
             {
+                "number" when info.Unit is not null || info.Places is not null => new ColumnType(
+                    ColumnKind.Number,
+                    info.Places is int places ? new DecimalType(places, RoundingMode.Nearest) : null,
+                    Unit: UnitOf(info.Unit, interpreter)),
                 "number" => ColumnType.Number,
                 "float" => ColumnType.Float,
                 "bool" => ColumnType.Bool,

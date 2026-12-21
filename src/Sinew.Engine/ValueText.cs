@@ -85,6 +85,12 @@ public static class ValueText
             case SecretValue:
                 sb.Append(SecretValue.Mask);
                 break;
+            case PictureValue picture:
+                sb.Append(picture.Describe());
+                break;
+            case PluginObjectValue plugin:
+                sb.Append('<').Append(plugin.TypeName).Append(" from ").Append(plugin.Object.Plugin).Append('>');
+                break;
             case SchemaValue schema:
                 sb.Append(schema);
                 break;

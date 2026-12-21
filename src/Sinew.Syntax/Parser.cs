@@ -1126,7 +1126,7 @@ public sealed class Parser
         return after != TokenKind.Pipe && (TryGetInfix(after, out _, out _) || after is TokenKind.Is or TokenKind.Dot or TokenKind.LBracket);
     }
 
-    /// <summary>Verb words that start a named group of arguments: <c>by</c>, <c>on</c>, <c>values</c>, <c>expect one</c>.</summary>
+    /// <summary>Verb words that start a named group of arguments: <c>by</c>, <c>on</c>, <c>values</c>, <c>expect one</c>, <c>save … with</c>.</summary>
     private bool TryParseClause(string verb, bool first, List<Argument> arguments, ref TextSpan end)
     {
         string? word = Current.Kind switch
@@ -1135,6 +1135,7 @@ public sealed class Parser
             TokenKind.Expect => "expect",
             TokenKind.Identifier when !first && Current.Text is "on" or "values" or "using" => Current.Text,
             TokenKind.Identifier when !first && verb == "complete" && Current.Text is "fill" or "from" or "to" => Current.Text,
+            TokenKind.Identifier when !first && verb == "save" && Current.Text == "with" => Current.Text, // save "x.pdf" with { … }
             _ => null,
         };
         if (word is null)

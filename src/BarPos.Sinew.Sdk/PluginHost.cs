@@ -121,6 +121,21 @@ public static class PluginHost
                 return PluginProtocol.ToJson(database.Query(connection, (string?)request["query"] ?? "", parameters));
             }
 
+            case "present":
+            {
+                var value = PluginProtocol.FromJson(request["value"]) as SinewObject
+                    ?? throw new SinewPluginException("present needs one of the plugin's own values");
+                string format = (string?)request["format"] ?? "";
+                var presenter = registry.Presenters.FirstOrDefault(p => p.Kind == value.Kind)
+                    ?? throw new SinewPluginException($"the plugin cannot present a {value.Kind}");
+                if (!presenter.Formats.Contains(format, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new SinewPluginException($"a {value.Kind} cannot be shown as {format}; it can be: {string.Join(", ", presenter.Formats)}");
+                }
+
+                return PluginProtocol.ToJson(presenter.Present(value, format, Options(request)));
+            }
+
             default:
                 throw new SinewPluginException($"unknown request '{method}'; the plugin may be older than this sinew");
         }
@@ -134,7 +149,8 @@ public static class PluginHost
     private static JsonObject Describe(Registrations registry, ISinewPlugin plugin) => new()
     {
         ["name"] = plugin.Name,
-        ["contract"] = registry.Databases.Count > 0 ? 2 : 1,
+        ["contract"] = registry.Presenters.Count > 0 ? 3 : registry.Databases.Count > 0 ? 2 : 1,
+        ["sdk"] = SdkInfo.ContractVersion,
         ["functions"] = new JsonArray([.. registry.Functions.Select(f => (JsonNode)new JsonObject
         {
             ["name"] = f.Name,
@@ -146,6 +162,11 @@ public static class PluginHost
         {
             ["name"] = d.Name,
             ["schemes"] = new JsonArray([.. d.Schemes.Select(s => (JsonNode)JsonValue.Create(s.ToLowerInvariant()))]),
+        })]),
+        ["presenters"] = new JsonArray([.. registry.Presenters.Select(p => (JsonNode)new JsonObject
+        {
+            ["kind"] = p.Kind,
+            ["formats"] = new JsonArray([.. p.Formats.Select(f => (JsonNode)JsonValue.Create(f.ToLowerInvariant()))]),
         })]),
     };
 
@@ -159,6 +180,8 @@ public static class PluginHost
 
         public List<IDatabase> Databases { get; } = [];
 
+        public List<IPresenter> Presenters { get; } = [];
+
         public void AddFunction(IFunction function) => Functions.Add(function);
 
         public void AddReader(IReader reader) => Readers.Add(reader);
@@ -166,6 +189,8 @@ public static class PluginHost
         public void AddRenderer(IRenderer renderer) => Renderers.Add(renderer);
 
         public void AddDatabase(IDatabase database) => Databases.Add(database);
+
+        public void AddPresenter(IPresenter presenter) => Presenters.Add(presenter);
     }
 }
 
@@ -189,11 +214,36 @@ public static class PluginProtocol
         DateOnly d => new JsonObject { ["$date"] = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
         DateTime dt => new JsonObject { ["$datetime"] = dt.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture) },
         SinewSecret secret => new JsonObject { ["$secret"] = new JsonObject { ["name"] = secret.Name, ["value"] = secret.Reveal() } },
+        SinewQuantity q => new JsonObject { ["$quantity"] = new JsonObject { ["value"] = q.Value, ["unit"] = q.Unit } },
+        SinewPicture p => new JsonObject
+        {
+            ["$picture"] = new JsonObject
+            {
+                ["mime"] = p.Mime,
+                ["data"] = Convert.ToBase64String(p.Data),
+                ["width"] = p.Width,
+                ["height"] = p.Height,
+                ["alt"] = p.Alt,
+            },
+        },
+        SinewObject o => new JsonObject
+        {
+            ["$object"] = new JsonObject
+            {
+                ["plugin"] = o.Plugin,
+                ["kind"] = o.Kind,
+                ["data"] = ToJson(o.Data),
+                ["document"] = o.Document is null ? null : DocumentJson.Blocks(o.Document),
+            },
+        },
+        SinewDocument d => new JsonObject { ["$doc"] = DocumentJson.ToJson(d) },
+        DocBlock b => new JsonObject { ["$doc"] = DocumentJson.ToJson(new SinewDocument("", [b])) },
+        IEnumerable<DocBlock> blocks => new JsonObject { ["$doc"] = DocumentJson.ToJson(new SinewDocument("", [.. blocks])) },
         SinewTable table => new JsonObject
         {
             ["$table"] = new JsonObject
             {
-                ["columns"] = new JsonArray([.. table.Columns.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["type"] = c.Type })]),
+                ["columns"] = new JsonArray([.. table.Columns.Select(Column)]),
                 ["rows"] = new JsonArray([.. table.Rows.Select(r => (JsonNode)new JsonArray([.. r.Select(ToJson)]))]),
             },
         },
@@ -201,6 +251,22 @@ public static class PluginProtocol
         System.Collections.IEnumerable list => new JsonArray([.. list.Cast<object?>().Select(ToJson)]),
         _ => throw new SinewPluginException($"a {value.GetType().Name} cannot be passed to Sinew"),
     };
+
+    private static JsonNode Column(SinewColumn column)
+    {
+        var obj = new JsonObject { ["name"] = column.Name, ["type"] = column.Type };
+        if (column.Unit is not null)
+        {
+            obj["unit"] = column.Unit;
+        }
+
+        if (column.Places is int places)
+        {
+            obj["places"] = places;
+        }
+
+        return obj;
+    }
 
     /// <summary>Turns the JSON form back into a .NET value.</summary>
     public static object? FromJson(JsonNode? node)
@@ -229,12 +295,29 @@ public static class PluginProtocol
                     case "$table":
                     {
                         var columns = (value!["columns"] as JsonArray ?? [])
-                            .Select(c => new SinewColumn((string?)c!["name"] ?? "", (string?)c["type"] ?? "text")).ToList();
+                            .Select(c => new SinewColumn((string?)c!["name"] ?? "", (string?)c["type"] ?? "text", (string?)c["unit"], (int?)c["places"])).ToList();
                         var rows = (value["rows"] as JsonArray ?? [])
                             .Select(r => (IReadOnlyList<object?>)(r as JsonArray ?? []).Select(FromJson).ToList()).ToList();
                         return new SinewTable(columns, rows);
                     }
 
+                    case "$quantity":
+                        return new SinewQuantity(value!["value"]!.GetValue<decimal>(), (string?)value["unit"] ?? "");
+                    case "$picture":
+                        return new SinewPicture(
+                            (string?)value!["mime"] ?? SinewPicture.Png,
+                            Convert.FromBase64String((string?)value["data"] ?? ""),
+                            (double?)value["width"] ?? 0,
+                            (double?)value["height"] ?? 0,
+                            (string?)value["alt"]);
+                    case "$object":
+                        return new SinewObject(
+                            (string?)value!["kind"] ?? "",
+                            FromJson(value["data"]),
+                            (string?)value["plugin"],
+                            value["document"] is JsonNode document ? DocumentJson.ReadBlocks(document) : null);
+                    case "$doc":
+                        return DocumentJson.FromJson(value!);
                     default:
                         throw new SinewPluginException($"unknown value form '{key}'");
                 }

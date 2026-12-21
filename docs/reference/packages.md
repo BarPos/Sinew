@@ -198,6 +198,55 @@ public sealed class WarehouseDatabase : IDatabase
 
 A plugin that adds a database needs plugin contract 2, so write `sdk = 2` in its `[plugin]` table; `sinew pack` copies it into the registry entry, and an older `sinew` asks for `sinew update` instead of failing later. Never write the connection anywhere: it holds the password.
 
+### Pictures, documents and values of a plugin's own
+
+Plugin contract 3 lets a plugin draw, typeset and keep values of its own. A plugin built with SDK 3 is sent richer values than older ones:
+
+| Sinew value | Arrives as |
+| --- | --- |
+| a number with a unit, such as `12.50 zl` | `SinewQuantity` (value and unit name); table columns carry `Unit` and `Places` |
+| a report | `SinewDocument`: sections, paragraphs, tables (`DocTable`, every cell formatted the Sinew way), charts as SVG figures, code and Markdown |
+| a chart | `SinewPicture`, the chart drawn as SVG |
+| a picture | `SinewPicture` |
+| another plugin's value | `SinewObject`, with `Document` holding that plugin's own `sdm` presentation of it |
+
+Plugins built before contract 3 still get these as text, as before.
+
+A function can return a `SinewPicture` (SVG or PNG bytes): `show` prints it in terminals that show images, `save` writes it as `.svg`, `.png` or `.html`, and reports embed it. It can also return a `SinewObject`, a value of the plugin's own kind with plain data inside. Sinew keeps the data as it is and gives it back when the value is passed to the plugin's functions again, so the plugin keeps no state. To show or save one, Sinew asks the plugin's presenter for that kind:
+
+```csharp
+registry.AddFunction(new PluginFunction("box", ["text"], args => new SinewObject("boxed", new Dictionary<string, object?> { ["text"] = args[0] })));
+registry.AddPresenter(new BoxPresenter());
+
+public sealed class BoxPresenter : IPresenter
+{
+    public string Kind => "boxed";
+    public IReadOnlyList<string> Formats => ["terminal", "html", "markdown", "sdm"];
+
+    public object? Present(SinewObject value, string format, IReadOnlyDictionary<string, object?> options)
+    {
+        string text = (string)((IReadOnlyDictionary<string, object?>)value.Data!)["text"]!;
+        return format switch
+        {
+            "terminal" => $"[{text}]",
+            "html" => $"<b>{text}</b>",
+            "markdown" => $"**{text}**",
+            _ => new DocParagraph([new DocStrong([new DocText(text)])]),   // sdm: for other plugins, such as document writers
+        };
+    }
+}
+```
+
+| Format | Used by | Return |
+| --- | --- | --- |
+| `terminal` | `show` | text |
+| `html` | `save "x.html"`, HTML reports | text (a fragment, or a whole page starting with `<!DOCTYPE`) |
+| `markdown` | `save "x.md"`, Markdown reports | text |
+| `svg`, `png` | `save "x.svg"`, `save "x.png"` | a `SinewPicture` |
+| `sdm` | other plugins that write documents | a `DocBlock`, a list of blocks or a `SinewDocument` |
+
+Renderers receive the record written after `with`: `report | save "out/q4.pdf" with { paper: "A4" }` calls the `pdf` renderer with `{ paper: "A4" }`. Sinew's own formats take no options. A plugin that adds a presenter needs contract 3: write `sdk = 3` in its `[plugin]` table.
+
 ### Building and testing
 
 Build the plugin once per platform it should run on, into `bin/<platform>/`:

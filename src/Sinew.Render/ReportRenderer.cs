@@ -166,6 +166,22 @@ internal static class ReportRenderer
 
                 Pictures.Html.Table(sb, table.Table.Data, MaxRows);
                 break;
+            case PictureRepresentation picture:
+                sb.Append("<figure>\n").Append(Pictures.Html.Picture(picture.Picture)).Append("</figure>\n");
+                break;
+            case ObjectRepresentation plugin:
+                if (Pictures.Present(plugin.Value, "html", null, shown.RepresentationSpan ?? default) is TextValue html)
+                {
+                    sb.Append(html.Value).Append('\n');
+                }
+                else
+                {
+                    sb.Append("<pre>").Append(Esc(Pictures.Present(plugin.Value, "terminal", null, shown.RepresentationSpan ?? default) is TextValue t
+                        ? t.Value
+                        : ValueText.Repr(plugin.Value))).Append("</pre>\n");
+                }
+
+                break;
             case TextRepresentation text:
                 sb.Append(shown.Value is NumberValue or FloatValue
                     ? "<p class=\"big\">"
@@ -234,6 +250,30 @@ internal static class ReportRenderer
                             File.WriteAllText(target, SvgWriter.Write(ChartLayout.Draw(chart)));
                             written.Add(name);
                             sb.Append("![").Append(chart.Title ?? shown.Label ?? "chart").Append("](").Append(name).Append(")\n\n");
+                        }
+                        else if (representation is PictureRepresentation picture)
+                        {
+                            pictures++;
+                            string name = $"{Path.GetFileNameWithoutExtension(fullPath)}-{pictures.ToString(CultureInfo.InvariantCulture)}.{picture.Picture.Format}";
+                            File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(fullPath) ?? ".", name), picture.Picture.Data);
+                            written.Add(name);
+                            sb.Append("![").Append(picture.Picture.Alt ?? shown.Label ?? "picture").Append("](").Append(name).Append(")\n\n");
+                        }
+                        else if (representation is ObjectRepresentation plugin)
+                        {
+                            var span = shown.RepresentationSpan ?? default;
+                            if (Pictures.Present(plugin.Value, "markdown", null, span) is TextValue md)
+                            {
+                                sb.Append(md.Value.TrimEnd('\n')).Append("\n\n");
+                            }
+                            else if (Pictures.Present(plugin.Value, "html", null, span) is TextValue html)
+                            {
+                                sb.Append(html.Value.TrimEnd('\n')).Append("\n\n");
+                            }
+                            else
+                            {
+                                sb.Append("```\n").Append(Pictures.Present(plugin.Value, "terminal", null, span) is TextValue t ? t.Value : ValueText.Repr(plugin.Value)).Append("\n```\n\n");
+                            }
                         }
                         else if (representation is TableRepresentation table)
                         {

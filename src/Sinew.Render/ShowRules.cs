@@ -18,6 +18,12 @@ public sealed record SparklineRepresentation(string Name, double[] Values) : Rep
 
 public sealed record ChartRepresentation(ChartValue Chart) : Representation;
 
+/// <summary>A picture a plugin drew.</summary>
+public sealed record PictureRepresentation(PictureValue Picture) : Representation;
+
+/// <summary>A plugin's own value, which its plugin presents.</summary>
+public sealed record ObjectRepresentation(PluginObjectValue Value) : Representation;
+
 /// <summary>
 /// The rules show uses to pick a picture from the shape of a value:
 /// one numeric column → sparkline; a date and a number → line chart; a category and a number →
@@ -35,6 +41,10 @@ public static class ShowRules
         {
             case ChartValue chart:
                 return new ChartRepresentation(chart);
+            case PictureValue picture:
+                return new PictureRepresentation(picture);
+            case PluginObjectValue plugin:
+                return new ObjectRepresentation(plugin);
             case ListValue { Column: { } column } list when IsNumericList(list):
                 return new SparklineRepresentation(column, Numbers(list.Items));
             case TableValue table when !table.IsGrouped && table.Data.RowCount > 1:
