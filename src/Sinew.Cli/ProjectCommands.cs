@@ -133,11 +133,18 @@ internal static class ProjectCommands
             Console.WriteLine($"  archive  {Path.GetRelativePath(Directory.GetCurrentDirectory(), result.ArchivePath).Replace('\\', '/')}");
             Console.WriteLine($"  sha256   {result.Sha256}");
             Console.WriteLine($"  url      {result.Url}");
+            foreach (var platform in result.Platforms)
+            {
+                Console.WriteLine($"  {platform.Platform,-11} {Path.GetRelativePath(Directory.GetCurrentDirectory(), platform.ArchivePath).Replace('\\', '/')}");
+            }
+
             Console.WriteLine(registry is null
                 ? "Registry entry (also saved next to the archive):"
                 : $"Added to {Path.Combine(registry, "packages", result.Name, "package.toml")}:");
             Console.WriteLine(result.Entry.TrimEnd());
-            Console.WriteLine($"Upload the archive to {result.Url} before the registry entry is published.");
+            Console.WriteLine(result.Platforms.Count == 0
+                ? $"Upload the archive to {result.Url} before the registry entry is published."
+                : $"Upload the archive and the {result.Platforms.Count} platform archives next to {result.Url} before the registry entry is published.");
             return 0;
         }
         catch (Exception ex) when (ex is PackageException or FormatException or IOException)

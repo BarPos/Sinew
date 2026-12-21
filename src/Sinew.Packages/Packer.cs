@@ -4,7 +4,18 @@ using System.Text;
 namespace Sinew.Packages;
 
 /// <summary>What <c>sinew pack</c> made.</summary>
-public sealed record PackResult(string Name, SemanticVersion Version, string ArchivePath, string Sha256, string Url, string Entry);
+/// <param name="Platforms">For a plugin: the archive of each platform it was built for, by platform.</param>
+public sealed record PackResult(
+    string Name,
+    SemanticVersion Version,
+    string ArchivePath,
+    string Sha256,
+    string Url,
+    string Entry,
+    IReadOnlyList<PackedPlatform> Platforms);
+
+/// <summary>The archive of a plugin for one platform: its sinew.toml, README and LICENSE files and bin/&lt;platform&gt;/.</summary>
+public sealed record PackedPlatform(string Platform, string ArchivePath, string Sha256, string Url);
 
 /// <summary>
 /// sinew pack: zips a package (its sinew.toml, src/ and README/LICENSE files) into a reproducible archive and
@@ -53,17 +64,53 @@ public static class Packer
         byte[] archive = Zip(manifest.Directory, files);
         File.WriteAllBytes(archivePath, archive);
         string sha = PackageManager.Sha256Of(archive);
-        string url = (urlTemplate ?? DefaultUrlTemplate).Replace("{name}", name, StringComparison.Ordinal)
+        string url = (urlTemplate ?? DefaultUrlTemplate).Replace("-{platform}", "", StringComparison.Ordinal)
+            .Replace("{platform}", "", StringComparison.Ordinal)
+            .Replace("{name}", name, StringComparison.Ordinal)
             .Replace("{version}", version.ToString(), StringComparison.Ordinal);
 
-        string entry = VersionEntry(version, url, sha, manifest.Dependencies, kind == PackageKinds.Plugin ? PluginContract(manifest) : null);
+        var platforms = new List<PackedPlatform>();
+        if (kind == PackageKinds.Plugin)
+        {
+            // one archive per platform as well, so sinew add downloads only the build the computer runs
+            foreach (string platform in files.Where(f => f.StartsWith("bin/", StringComparison.Ordinal))
+                         .Select(f => f.Split('/')[1]).Distinct().Order(StringComparer.Ordinal))
+            {
+                string platformPath = Path.Combine(workspace.BuildDirectory, $"{name}-{version}-{platform}.zip");
+                byte[] platformArchive = Zip(manifest.Directory, files.Where(f => !f.StartsWith("bin/", StringComparison.Ordinal) ||
+                                                                                f.StartsWith($"bin/{platform}/", StringComparison.Ordinal)));
+                File.WriteAllBytes(platformPath, platformArchive);
+                platforms.Add(new PackedPlatform(platform, platformPath, PackageManager.Sha256Of(platformArchive), PlatformUrl(urlTemplate ?? DefaultUrlTemplate, name, version, platform)));
+            }
+        }
+
+        string entry = VersionEntry(version, url, sha, manifest.Dependencies, kind == PackageKinds.Plugin ? PluginContract(manifest) : null,
+            platforms.ToDictionary(p => p.Platform, p => new PlatformArchive(p.Url, p.Sha256), StringComparer.Ordinal));
         File.WriteAllText(Path.Combine(workspace.BuildDirectory, $"{name}-{version}.package.toml"), entry);
         if (registryFolder is not null)
         {
             AddToRegistry(registryFolder, manifest, kind, version, entry);
         }
 
-        return new PackResult(name, version, archivePath, sha, url, entry);
+        return new PackResult(name, version, archivePath, sha, url, entry, platforms);
+    }
+
+    /// <summary>
+    /// Where a platform's archive is uploaded: the template's {platform}, or else the archive with every
+    /// platform's address with -&lt;platform&gt; before .zip.
+    /// </summary>
+    internal static string PlatformUrl(string template, string name, SemanticVersion version, string platform)
+    {
+        if (!template.Contains("{platform}", StringComparison.Ordinal))
+        {
+            template = template.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                ? template[..^4] + "-{platform}" + template[^4..]
+                : template + "-{platform}";
+        }
+
+        return template.Replace("{name}", name, StringComparison.Ordinal)
+            .Replace("{version}", version.ToString(), StringComparison.Ordinal)
+            .Replace("{platform}", platform, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -141,7 +188,9 @@ public static class Packer
         return stream.ToArray();
     }
 
-    private static string VersionEntry(SemanticVersion version, string url, string sha, IReadOnlyList<DependencySpec> dependencies, int? sdk)
+    private static string VersionEntry(
+        SemanticVersion version, string url, string sha, IReadOnlyList<DependencySpec> dependencies, int? sdk,
+        IReadOnlyDictionary<string, PlatformArchive> platforms)
     {
         var text = new StringBuilder();
         text.Append("[[versions]]\n");
@@ -158,6 +207,11 @@ public static class Packer
             text.Append("dependencies = { ");
             text.Append(string.Join(", ", dependencies.Select(d => $"{Key(d.Name)} = {LockFile.Quote(d.Range!)}")));
             text.Append(" }\n");
+        }
+
+        if (platforms.Count > 0)
+        {
+            text.Append(PlatformArchives.ToToml("versions", platforms));
         }
 
         return text.ToString();

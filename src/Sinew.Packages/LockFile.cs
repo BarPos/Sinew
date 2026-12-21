@@ -14,8 +14,12 @@ public sealed record LockedPackage(
     IReadOnlyList<string> Dependencies,
     int? Sdk = null,
     bool Approved = false,
-    string? GitHub = null)
+    string? GitHub = null,
+    IReadOnlyDictionary<string, PlatformArchive>? Platforms = null)
 {
+    /// <summary>The archive to download on this computer: its platform's own, or the one with every platform.</summary>
+    public PlatformArchive Archive => PlatformArchives.Pick(Url, Sha256, Platforms, PlatformArchives.Current());
+
     public bool IsPlugin => Kind == PackageKinds.Plugin;
 
     /// <summary>Where the package comes from: the registry, or github:owner/repo.</summary>
@@ -75,7 +79,8 @@ public sealed class LockFile
                     entry.TryGetValue("dependencies", out var d) && d is TomlArray deps ? [.. deps.OfType<string>()] : [],
                     entry.TryGetValue("sdk", out var sdk) && sdk is long s ? (int)s : null,
                     entry.TryGetValue("approved", out var a) && a is true,
-                    entry.TryGetValue("source", out var source) && source is string from ? GitHubOf(from, path) : null));
+                    entry.TryGetValue("source", out var source) && source is string from ? GitHubOf(from, path) : null,
+                    PlatformArchives.Parse(entry, path)));
             }
         }
 
@@ -129,6 +134,11 @@ public sealed class LockFile
             if (package.IsPlugin)
             {
                 text.Append(CultureInfo.InvariantCulture, $"approved = {(package.Approved ? "true" : "false")}\n");
+            }
+
+            if (package.Platforms is { Count: > 0 } platforms)
+            {
+                text.Append(PlatformArchives.ToToml("package", platforms));
             }
         }
 

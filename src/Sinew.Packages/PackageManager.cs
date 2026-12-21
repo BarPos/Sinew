@@ -389,7 +389,8 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             return new LockedPackage(c.Key, c.Value.Version, entry.Kind, c.Value.Url, sha,
                 [.. c.Value.Dependencies.Select(d => d.Name)], c.Value.Sdk,
                 Approved: previous is { Approved: true } && previous.Version == c.Value.Version && previous.GitHub == gitHub,
-                GitHub: gitHub);
+                GitHub: gitHub,
+                Platforms: c.Value.Platforms);
         }));
     }
 
@@ -452,7 +453,9 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
     {
         string target = PackageDirectory(package.Name, package.Version);
         string marker = Path.Combine(target, HashMarker);
-        if (File.Exists(marker) && File.ReadAllText(marker).Trim() == package.Sha256)
+        var archiveToGet = package.Archive;
+        if (File.Exists(marker) && File.ReadAllText(marker).Trim() is { } unpacked &&
+            (unpacked == archiveToGet.Sha256 || unpacked == package.Sha256))
         {
             return;
         }
@@ -463,19 +466,19 @@ public sealed class PackageManager(Workspace workspace, IRegistry registry, Text
             _gitHub[package.Name] = Open(package.GitHub);
         }
 
-        byte[] archive = _downloads.Remove(package.Url, out var downloaded) ? downloaded : SourceOf(package.Name).Download(package.Url);
+        byte[] archive = _downloads.Remove(archiveToGet.Url, out var downloaded) ? downloaded : SourceOf(package.Name).Download(archiveToGet.Url);
         string actual = Convert.ToHexStringLower(SHA256.HashData(archive));
-        if (actual != package.Sha256.ToLowerInvariant())
+        if (actual != archiveToGet.Sha256.ToLowerInvariant())
         {
             throw new PackageException(
-                $"{package.Name} {package.Version}: the download's SHA-256 is {actual}, but {(package.GitHub is null ? "the registry and lockfile say" : "the lockfile says")} {package.Sha256}. Nothing was installed.");
+                $"{package.Name} {package.Version}: the download's SHA-256 is {actual}, but {(package.GitHub is null ? "the registry and lockfile say" : "the lockfile says")} {archiveToGet.Sha256}. Nothing was installed.");
         }
 
         string staging = target + ".partial-" + Guid.NewGuid().ToString("N")[..8];
         try
         {
             Extract(archive, staging);
-            File.WriteAllText(Path.Combine(staging, HashMarker), package.Sha256 + "\n");
+            File.WriteAllText(Path.Combine(staging, HashMarker), archiveToGet.Sha256 + "\n");
             if (Directory.Exists(target))
             {
                 Directory.Delete(target, recursive: true);
