@@ -22,7 +22,7 @@ nav_order: 14
 | `sinew serve [file.snw] [--port 4747] [--open]` | shows the file as a report in the browser at `http://localhost:4747`, and runs it again and reloads the page when it or a file next to it changes ([more](#sinew-serve)) |
 | `sinew check [file.snw]...` | checks syntax, types and units without running; reads only the first lines of CSV files, for their column names. Without files, checks every file in the project's `src/` |
 | `sinew fmt [file or folder]... [--check]` | lays out files in the standard style; `--check` changes nothing and fails when a file is not formatted ([more](#sinew-fmt)) |
-| `sinew render notebook.snwnb [--to html\|md] [-o file]` | runs a notebook and saves its text, code and outputs as one HTML or Markdown page ([more](notebooks.md#running-a-notebook)) |
+| `sinew render notebook.snwnb [--to html\|md\|format] [-o file]` | runs a notebook and saves its text, code and outputs as one HTML or Markdown page, or in a format a plugin writes, such as PDF ([more](notebooks.md#running-a-notebook)) |
 | `sinew lsp` | the language server, for editors: errors as you type, completion, hover, formatting, find references and rename ([more](../editors.md#language-server)) |
 | `sinew mcp` | an MCP server for AI agents: run and check code in one session, look at names and tables, read the reference ([more](../editors.md#ai-agents)) |
 | `sinew test [folder or file]... [--update]` | runs the tests in `tests/`: golden outputs and `expect` checks ([more](checks.md#sinew-test)) |

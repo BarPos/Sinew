@@ -47,6 +47,7 @@ Errors point at the notebook's own lines, so `notebook.snwnb:12:5` is line 12 of
 | `sinew render notebook.snwnb` | runs the notebook and saves it as one page, `notebook.html`, next to it |
 | `sinew render notebook.snwnb --to md` | saves Markdown instead, with charts as SVG files beside it |
 | `sinew render notebook.snwnb -o out/page.html` | saves to another file |
+| `sinew render notebook.snwnb --to pdf` | saves in a format a plugin of the project writes, such as PDF or Word from the `documents` plugin |
 
 `sinew render` puts the text, each cell's code and what the cell showed into the page, in order. Each cell shows what it printed, what it showed with `show`, and the value of its last line, like the REPL. A report shown in a cell becomes a section of the page. A cell that fails shows its error and the cells after it still run; `sinew render` then exits with 1. The page ends with the same sources footer as a [report](reports.md).
 
