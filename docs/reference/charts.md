@@ -101,6 +101,8 @@ monthly | save "out/monthly.xlsx"
 
 `save` prints a note such as `note: saved out/revenue.svg (640 × 400)`.
 
+Plugins can add more formats, such as `.pdf`. Their options follow `with`: `report | save "out/q4.pdf" with { paper: "A4" }`. Sinew's own formats take no options.
+
 ## Colours
 
 Series take eight colours in a fixed order (blue, orange, aqua, yellow, magenta, green, violet, red), chosen so neighbouring colours stay apart for colour-blind readers. A ninth series and any after it are drawn in grey as "other": use `facet by` or filter the data when there are more. Number colours (`fill`, or `color` from a number column) use one blue ramp from light to dark. The dark theme uses the same hues stepped for a dark background.

@@ -56,6 +56,8 @@ public sealed class Pictures : IPictures
     private string Draw(Representation representation, string? label) => representation switch
     {
         TextRepresentation text => text.Text,
+        PictureRepresentation picture => DrawPicture(picture.Picture),
+        ObjectRepresentation shown => Present(shown.Value, "terminal", null, default) is TextValue presented ? presented.Value : ValueText.Repr(shown.Value),
         TableRepresentation table => ShowRenderer.RenderTable(table.Table, label),
         SparklineRepresentation spark => Sparkline(spark, Width),
         ChartRepresentation chart when Graphics != GraphicsMode.Blocks => TerminalGraphics.Draw(ChartLayout.Draw(chart.Chart), Graphics, Width).TrimEnd('\n'),
@@ -63,9 +65,34 @@ public sealed class Pictures : IPictures
         _ => "",
     };
 
-    public string Save(Value value, string fullPath, string displayPath, TextSpan span, TextSpan pathSpan)
+    /// <summary>A plugin's picture at the terminal: an image where the terminal shows PNG images, else its description.</summary>
+    private string DrawPicture(PictureValue picture)
+        => Graphics == GraphicsMode.Kitty && picture.Mime == PictureValue.Png
+            ? TerminalGraphics.Kitty(picture.Data, Width).TrimEnd('\n')
+            : picture.Describe();
+
+    /// <summary>Asks a plugin to present one of its values, as <paramref name="format"/>; null when it cannot.</summary>
+    internal static Value? Present(PluginObjectValue value, string format, RecordValue? options, TextSpan span)
+        => value.CanPresent(format) ? value.Object.Present(format, options, span) : null;
+
+    public string Save(Value value, string fullPath, string displayPath, TextSpan span, TextSpan pathSpan, RecordValue? options = null, TextSpan? optionsSpan = null)
     {
         string extension = Path.GetExtension(fullPath).ToLowerInvariant();
+        if (value is PluginObjectValue plugin && Formats.Contains(extension))
+        {
+            return SaveObject(plugin, fullPath, displayPath, extension, span, options);
+        }
+
+        if (options is not null)
+        {
+            throw SinewException.Runtime($"Sinew's own {extension} files take no options", optionsSpan ?? span, "leave out 'with { … }'");
+        }
+
+        if (value is PictureValue drawn && Formats.Contains(extension))
+        {
+            return SavePicture(drawn, fullPath, displayPath, extension, span);
+        }
+
         if (!Formats.Contains(extension))
         {
             throw SinewException.Runtime(
@@ -160,6 +187,70 @@ public sealed class Pictures : IPictures
         return $"saved {displayPath} ({SvgWriter.N(scene.Width)} × {SvgWriter.N(scene.Height)})";
     }
 
+    private static string SavePicture(PictureValue picture, string fullPath, string displayPath, string extension, TextSpan span)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath) is { Length: > 0 } folder ? folder : ".");
+        switch (extension)
+        {
+            case ".svg" or ".png" when extension[1..] == picture.Format:
+                File.WriteAllBytes(fullPath, picture.Data);
+                break;
+            case ".html":
+            {
+                var sb = new StringBuilder();
+                Html.Head(sb, picture.Alt ?? Path.GetFileNameWithoutExtension(fullPath));
+                sb.Append("<figure>\n").Append(Html.Picture(picture)).Append("</figure>\n</body>\n</html>\n");
+                File.WriteAllText(fullPath, sb.ToString());
+                break;
+            }
+
+            default:
+                throw SinewException.Runtime($"this picture is {picture.Format}, so it saves as .{picture.Format} or .html, not {extension}", span);
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"saved {displayPath} ({SvgWriter.N(picture.Width)} × {SvgWriter.N(picture.Height)})");
+    }
+
+    private static string SaveObject(PluginObjectValue value, string fullPath, string displayPath, string extension, TextSpan span, RecordValue? options)
+    {
+        string format = extension switch
+        {
+            ".md" => "markdown",
+            ".html" => "html",
+            _ => extension[1..],
+        };
+        if (!value.CanPresent(format))
+        {
+            throw SinewException.Runtime(
+                $"a {value.TypeName} from {value.Object.Plugin} cannot be saved as {extension}",
+                span,
+                "it can be shown as: " + string.Join(", ", value.Object.Formats));
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath) is { Length: > 0 } folder ? folder : ".");
+        switch (value.Object.Present(format, options, span))
+        {
+            case PictureValue picture:
+                return SavePicture(picture, fullPath, displayPath, extension, span);
+            case TextValue text when format == "html" && !text.Value.TrimStart().StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase):
+            {
+                var sb = new StringBuilder();
+                Html.Head(sb, Path.GetFileNameWithoutExtension(fullPath));
+                sb.Append(text.Value).Append("\n</body>\n</html>\n");
+                File.WriteAllText(fullPath, sb.ToString());
+                break;
+            }
+
+            case TextValue text:
+                File.WriteAllText(fullPath, text.Value);
+                break;
+            case var other:
+                throw SinewException.Runtime($"{value.Object.Plugin} presented a {value.TypeName} as {format} with a {other.TypeName}, not text or a picture", span);
+        }
+
+        return $"saved {displayPath} ({value.TypeName})";
+    }
+
     /// <summary>▁▂▃▅▇ and the minimum, median and maximum.</summary>
     public static string Sparkline(SparklineRepresentation spark, int width)
     {
@@ -227,6 +318,9 @@ public sealed class Pictures : IPictures
         return sb.ToString();
     }
 
+    /// <summary>A table cell as text, as Sinew writes it in HTML and Markdown tables.</summary>
+    public static string CellText(Value value) => Cell(value);
+
     private static string Cell(Value value) => value switch
     {
         MissingValue => "",
@@ -259,6 +353,20 @@ public sealed class Pictures : IPictures
             Footer(sb, sources, created, null);
             sb.Append("</body>\n</html>\n");
             return sb.ToString();
+        }
+
+        /// <summary>A plugin's picture inside a page: SVG inline, PNG as a data address.</summary>
+        public static string Picture(PictureValue picture)
+            => picture.IsSvg
+                ? StripXmlDeclaration(System.Text.Encoding.UTF8.GetString(picture.Data)) + "\n"
+                : $"<img src=\"data:{picture.Mime};base64,{Convert.ToBase64String(picture.Data)}\" width=\"{SvgWriter.N(picture.Width)}\" height=\"{SvgWriter.N(picture.Height)}\" alt=\"{SvgWriter.Escape(picture.Alt ?? "")}\">\n";
+
+        private static string StripXmlDeclaration(string svg)
+        {
+            string trimmed = svg.TrimStart('\uFEFF', ' ', '\n', '\r', '\t');
+            return trimmed.StartsWith("<?xml", StringComparison.Ordinal) && trimmed.IndexOf("?>", StringComparison.Ordinal) is int end and > 0
+                ? trimmed[(end + 2)..].TrimStart()
+                : trimmed;
         }
 
         public static void Head(StringBuilder sb, string title)

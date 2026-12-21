@@ -154,7 +154,7 @@ public sealed class Interpreter
     /// </summary>
     public Dictionary<string, SqlProvider> SqlProviders { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public Dictionary<string, Action<Value, string, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Action<Value, string, RecordValue?, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Databases named in <c>[databases]</c> of sinew.toml: <c>read sql db "…"</c> looks <c>db</c> up here.

@@ -32,6 +32,30 @@ public interface IPluginRegistry
     /// <c>sqlserver://…</c>, are sent to it. Needs plugin contract 2.
     /// </summary>
     void AddDatabase(IDatabase database) => throw new NotSupportedException("this host does not support databases");
+
+    /// <summary>
+    /// Adds a presenter for the <see cref="SinewObject"/> values of one kind that the plugin's functions return:
+    /// <c>show</c>, <c>save</c> and reports ask it for a picture of the value. Needs plugin contract 3.
+    /// </summary>
+    void AddPresenter(IPresenter presenter) => throw new NotSupportedException("this host does not support presenters");
+}
+
+/// <summary>
+/// Presents a plugin's own values (<see cref="SinewObject"/>) in the formats sinew asks for. The formats are
+/// <c>terminal</c> and <c>markdown</c> and <c>html</c> (return text), <c>svg</c> and <c>png</c> (return a
+/// <see cref="SinewPicture"/>) and <c>sdm</c> (return a <see cref="DocBlock"/>, a list of blocks or a
+/// <see cref="SinewDocument"/>, for other plugins such as document writers).
+/// </summary>
+public interface IPresenter
+{
+    /// <summary>The <see cref="SinewObject.Kind"/> this presenter handles, such as <c>styled_table</c>.</summary>
+    string Kind { get; }
+
+    /// <summary>The formats it can present, such as terminal, html, markdown and sdm.</summary>
+    IReadOnlyList<string> Formats { get; }
+
+    /// <summary>Presents <paramref name="value"/> as <paramref name="format"/>. Options come from <c>save … with { … }</c>.</summary>
+    object? Present(SinewObject value, string format, IReadOnlyDictionary<string, object?> options);
 }
 
 /// <summary>
@@ -90,7 +114,11 @@ public interface IRenderer
     /// <summary>The file extension this renderer handles, without the dot.</summary>
     string Extension { get; }
 
-    /// <summary>Writes <paramref name="value"/> (usually a <see cref="SinewTable"/>) to <paramref name="path"/>.</summary>
+    /// <summary>
+    /// Writes <paramref name="value"/> to <paramref name="path"/>. From plugin contract 3 the value can be any Sinew
+    /// value, including a report (a <see cref="SinewDocument"/>), a picture or another plugin's
+    /// <see cref="SinewObject"/>; options are the record after <c>save "file" with</c>.
+    /// </summary>
     void Render(object? value, string path, IReadOnlyDictionary<string, object?> options);
 }
 
@@ -116,7 +144,49 @@ public sealed class SinewSecret(string name, string value)
 /// <summary>A column of a <see cref="SinewTable"/>.</summary>
 /// <param name="Name">The column name.</param>
 /// <param name="Type">number, float, text, bool, date or datetime.</param>
-public sealed record SinewColumn(string Name, string Type);
+/// <param name="Unit">From contract 3: the unit of a number column, such as <c>zl</c>, or null.</param>
+/// <param name="Places">From contract 3: the fixed decimal places of a number column, such as 2 for dec(2), or null.</param>
+public sealed record SinewColumn(string Name, string Type, string? Unit = null, int? Places = null);
+
+/// <summary>A number with a unit, such as <c>12.50 zl</c>. Sinew sends these from plugin contract 3; plugins may return them too.</summary>
+public sealed record SinewQuantity(decimal Value, string Unit);
+
+/// <summary>
+/// A picture: SVG or PNG bytes. Plugin functions return one to draw something; <c>show</c> prints it in
+/// terminals that show images, <c>save</c> writes it, and reports embed it. Needs plugin contract 3.
+/// </summary>
+/// <param name="Mime">image/svg+xml or image/png.</param>
+/// <param name="Data">The file's bytes.</param>
+/// <param name="Width">The width in pixels (CSS pixels for SVG).</param>
+/// <param name="Height">The height in pixels.</param>
+/// <param name="Alt">A text description for screen readers and terminals without images.</param>
+public sealed record SinewPicture(string Mime, byte[] Data, double Width, double Height, string? Alt = null)
+{
+    /// <summary>The MIME type of SVG pictures.</summary>
+    public const string Svg = "image/svg+xml";
+
+    /// <summary>The MIME type of PNG pictures.</summary>
+    public const string Png = "image/png";
+
+    /// <summary>An SVG picture from its text.</summary>
+    public static SinewPicture FromSvg(string svg, double width, double height, string? alt = null)
+        => new(Svg, System.Text.Encoding.UTF8.GetBytes(svg), width, height, alt);
+}
+
+/// <summary>
+/// A value that belongs to a plugin, such as a styled table: its kind and its data, which is plain Sinew data
+/// (records, lists, tables, text, numbers). Sinew keeps it as it is, passes it back when it is given to the
+/// plugin's functions, and asks the plugin's <see cref="IPresenter"/> for the kind when it has to be shown or
+/// saved. The plugin keeps no state for it. Needs plugin contract 3.
+/// </summary>
+/// <param name="Kind">The kind, such as <c>styled_table</c>.</param>
+/// <param name="Data">The data, as in <see cref="SinewTable"/>.</param>
+/// <param name="Plugin">The plugin it belongs to; sinew fills it in.</param>
+/// <param name="Document">
+/// When sinew passes one plugin's value to another plugin, the value presented as <c>sdm</c> by its own plugin,
+/// so that, for example, a document writer can typeset another plugin's table. Null otherwise.
+/// </param>
+public sealed record SinewObject(string Kind, object? Data, string? Plugin = null, IReadOnlyList<DocBlock>? Document = null);
 
 /// <summary>
 /// A table passed between Sinew and a plugin. Cells hold Sinew values as .NET values: <c>decimal</c> (number),
@@ -139,9 +209,11 @@ public static class SdkInfo
     /// <summary>
     /// The newest plugin contract this SDK knows. sinew refuses plugins that need a newer contract than it knows.
     /// A plugin reports the oldest contract that has everything it registers: 1 for functions, readers and
-    /// renderers, 2 when it adds a database.
+    /// renderers, 2 when it adds a database, 3 when it adds a presenter. Separately it reports this number, the
+    /// newest contract it understands, so sinew sends it reports, pictures, units and other plugins' values
+    /// (contract 3) only when it can read them.
     /// </summary>
-    public const int ContractVersion = 2;
+    public const int ContractVersion = 3;
 }
 
 /// <summary>A function made from a delegate, for <see cref="IPluginRegistry.AddFunction"/>.</summary>

@@ -139,15 +139,22 @@ public static class Charts
         Syntax("scale", "scale(y: log)", Scale);
         Syntax("facet", "facet by region, columns: 3", Facet);
 
-        Add("save", ["value", "path"], ctx =>
+        Add("save", ["value", "path", "with?"], ctx =>
         {
             string path = RequireText(ctx, 1);
+            RecordValue? options = ctx[2] switch
+            {
+                null => null,
+                RecordValue record => record,
+                var other => throw SinewException.Runtime(
+                    $"the options after 'with' must be a record, not a {other.TypeName}", ctx.SpanOf(2), "write: save \"out/report.pdf\" with { paper: \"A4\" }"),
+            };
             string extension = Path.GetExtension(path).TrimStart('.');
             if (ctx.Interpreter.Renderers.TryGetValue(extension, out var renderer))
             {
                 string target = Path.GetFullPath(Path.Combine(ctx.Interpreter.Tables.OutputDirectory ?? ctx.Interpreter.Tables.BaseDirectory, path));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                renderer(ctx[0]!, target, ctx.Span);
+                renderer(ctx[0]!, target, options, ctx.Span);
                 ctx.Interpreter.Tables.Notes.WriteLine($"note: saved {path}");
                 return NothingValue.Instance;
             }
@@ -158,7 +165,7 @@ public static class Charts
             }
 
             string full = Path.GetFullPath(Path.Combine(ctx.Interpreter.Tables.OutputDirectory ?? ctx.Interpreter.Tables.BaseDirectory, path));
-            string note = pictures.Save(ctx[0]!, full, path, ctx.Span, ctx.SpanOf(1));
+            string note = pictures.Save(ctx[0]!, full, path, ctx.Span, ctx.SpanOf(1), options, options is null ? null : ctx.SpanOf(2));
             ctx.Interpreter.Tables.Notes.WriteLine("note: " + note);
             return NothingValue.Instance;
         });
