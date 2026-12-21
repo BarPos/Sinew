@@ -210,7 +210,7 @@ dotnet publish -c Release -r win-x64   -o bin/win-x64
 
 The platforms are `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`, the same six that `sinew` itself is built for. A computer whose platform has no build gets a message listing the ones that exist.
 
-Inside the plugin's own folder, scripts can `use` it by name, and it runs from `bin/<platform>/` for the computer they run on. So `sinew test` tests the build directly: put scripts and their expected `.out` files in `tests/`. The plugins in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources) (database drivers and file readers) are worked examples, built for all six platforms by its CI.
+Inside the plugin's own folder, scripts can `use` it by name, and it runs from `bin/<platform>/` for the computer they run on. So `sinew test` tests the build directly: put scripts and their expected `.out` files in `tests/`. The plugins in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources) (database drivers and file readers, documented under [Plugins](../plugins/index.md)) are worked examples, built for all six platforms by its CI.
 
 ## Publishing
 
