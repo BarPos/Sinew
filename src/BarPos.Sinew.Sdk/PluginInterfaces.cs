@@ -38,7 +38,62 @@ public interface IPluginRegistry
     /// <c>show</c>, <c>save</c> and reports ask it for a picture of the value. Needs plugin contract 3.
     /// </summary>
     void AddPresenter(IPresenter presenter) => throw new NotSupportedException("this host does not support presenters");
+
+    /// <summary>
+    /// Adds a chart mark, used as <c>chart(t, x: …, y: …) + plugin_name.mark(…)</c>: the plugin turns the layer's
+    /// rows into layers that Sinew draws. Needs plugin contract 3.
+    /// </summary>
+    void AddMark(IMark mark) => throw new NotSupportedException("this host does not support marks");
 }
+
+/// <summary>
+/// A chart mark, such as a box plot. When the chart is drawn, Sinew evaluates the channels the mark reads and
+/// calls <see cref="Expand"/> with one row per row of the chart's table (one column per channel, named after it,
+/// and a <c>facet</c> column when the chart has small multiples). The mark returns ordinary layers, each with a
+/// table of its own, and Sinew draws them with its scales, axes, colours, themes, SVG, PNG and terminal output.
+/// </summary>
+public interface IMark
+{
+    /// <summary>The name Sinew code calls it by, such as <c>box</c>.</summary>
+    string Name { get; }
+
+    /// <summary>
+    /// The channels it reads, such as <c>x</c>, <c>y</c> and <c>color?</c>; a trailing ? marks an optional one.
+    /// Channels Sinew does not know, such as <c>open</c>, become encodings <c>chart()</c> accepts too.
+    /// </summary>
+    IReadOnlyList<string> Channels { get; }
+
+    /// <summary>
+    /// The layers to draw. Options are the mark's other named arguments, such as <c>method: "loess"</c>.
+    /// Throw <see cref="SinewPluginException"/> for a message the person running the script should read.
+    /// </summary>
+    IReadOnlyList<MarkLayer> Expand(SinewTable rows, IReadOnlyDictionary<string, object?> options);
+}
+
+/// <summary>
+/// A layer a plugin mark makes: a Sinew mark, a table, and which columns of the table go to which channel.
+/// </summary>
+/// <param name="Mark">
+/// line, points, area, bars, rule, text, errorbar, heat, or two marks only plugins make: <c>rect</c> (floating
+/// rectangles: on a category axis centred on the category and <c>width</c> or <c>height</c> of the band wide, a
+/// share from 0 to 1; on a value axis from <c>x</c> to <c>x2</c> or <c>y</c> to <c>y2</c>) and <c>shape</c> (a
+/// filled polygon through the rows of each <c>group</c>, in order).
+/// </param>
+/// <param name="Data">The rows to draw. Keep a <c>facet</c> column to draw rows in their small multiple.</param>
+/// <param name="Encodings">
+/// Channel to column, such as x to <c>region</c>. Besides the usual channels: x2, y2, width, height, group, and
+/// dx and dy, which move a row within its band on a category axis (in shares of the band, as violins need).
+/// Axes and legends are titled after the columns the person chose: x and x2 after the mark's x, y and y2 after its y,
+/// and so on for other channels.
+/// </param>
+/// <param name="Constants">Channels with one value for every row, such as color to <c>"gray"</c> or width to 0.8.</param>
+/// <param name="Panel">Draw on a plain panel from 0 to 1 on both axes, without axes, as treemaps and flows are.</param>
+public sealed record MarkLayer(
+    string Mark,
+    SinewTable Data,
+    IReadOnlyDictionary<string, string> Encodings,
+    IReadOnlyDictionary<string, object?>? Constants = null,
+    bool Panel = false);
 
 /// <summary>
 /// Presents a plugin's own values (<see cref="SinewObject"/>) in the formats sinew asks for. The formats are
@@ -209,7 +264,7 @@ public static class SdkInfo
     /// <summary>
     /// The newest plugin contract this SDK knows. sinew refuses plugins that need a newer contract than it knows.
     /// A plugin reports the oldest contract that has everything it registers: 1 for functions, readers and
-    /// renderers, 2 when it adds a database, 3 when it adds a presenter. Separately it reports this number, the
+    /// renderers, 2 when it adds a database, 3 when it adds a presenter or a mark. Separately it reports this number, the
     /// newest contract it understands, so sinew sends it reports, pictures, units and other plugins' values
     /// (contract 3) only when it can read them.
     /// </summary>

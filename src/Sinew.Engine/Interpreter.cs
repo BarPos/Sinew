@@ -156,6 +156,9 @@ public sealed class Interpreter
 
     public Dictionary<string, Action<Value, string, RecordValue?, TextSpan>> Renderers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Channels that marks from plugins read, such as open and close, which chart() accepts too.</summary>
+    public HashSet<string> PluginChannels { get; } = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Databases named in <c>[databases]</c> of sinew.toml: <c>read sql db "…"</c> looks <c>db</c> up here.
     /// Values are connection strings; <c>${NAME}</c> in them is filled from secrets (.env, environment).

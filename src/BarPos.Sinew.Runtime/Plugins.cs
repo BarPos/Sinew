@@ -5,10 +5,12 @@ using System.Text;
 using System.Text.Json.Nodes;
 using BarPos.Sinew.Sdk;
 using Sinew.Engine;
+using Sinew.Engine.Charts;
 using Sinew.Engine.Tables;
 using Sinew.Packages;
 using Sinew.Syntax;
 using Sinew.Types;
+using Encoding = Sinew.Engine.Charts.Encoding;
 
 namespace BarPos.Sinew.Runtime;
 
@@ -107,7 +109,7 @@ internal sealed class PluginProcess : IDisposable
             RedirectStandardError = false, // plugin messages go straight to the terminal
             UseShellExecute = false,
             StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
             WorkingDirectory = Directory.GetCurrentDirectory(),
         };
         var process = Process.Start(info) ?? throw new PackageException($"could not start the plugin {name}");
@@ -243,6 +245,18 @@ internal static class PluginModule
             })));
         }
 
+        foreach (var markNode in description["marks"] as JsonArray ?? [])
+        {
+            string name = (string?)markNode!["name"] ?? "";
+            var channels = (markNode["channels"] as JsonArray ?? []).Select(c => (string?)c ?? "").Where(c => c.Length > 0).ToList();
+            var mark = new RuntimePluginMark(process, moduleName, name, channels, interpreter);
+            members.Add(new(name, Charts.PluginMarkFunction(mark, $"{moduleName}.{name}")));
+            foreach (string channel in channels)
+            {
+                interpreter.PluginChannels.Add(channel.TrimEnd('?'));
+            }
+        }
+
         foreach (var reader in description["readers"] as JsonArray ?? [])
         {
             string format = (string?)reader ?? "";
@@ -324,6 +338,95 @@ internal static class PluginModule
 
         return new ModuleValue(moduleName, [.. members]);
     }
+}
+
+/// <summary>A chart mark a plugin adds: the plugin turns the rows into layers, which Sinew draws.</summary>
+internal sealed class RuntimePluginMark(PluginProcess process, string plugin, string name, IReadOnlyList<string> channels, Interpreter interpreter) : IPluginMark
+{
+    public string Name => name;
+
+    public string Plugin => plugin;
+
+    public IReadOnlyList<string> Channels => channels;
+
+    public IReadOnlyList<LayerValue> Expand(TableData rows, RecordValue options, global::Sinew.Engine.Environment env, TextSpan span)
+    {
+        JsonNode? result;
+        try
+        {
+            result = process.Request("mark", new JsonObject
+            {
+                ["mark"] = name,
+                ["rows"] = PluginProtocol.ToJson(PluginValues.ToClr(new TableValue(new DataNode(span, rows), interpreter.Tables), process, interpreter)),
+                ["options"] = PluginProtocol.ToJson(PluginValues.ToClr(options, process, interpreter)),
+            });
+        }
+        catch (SinewPluginException ex)
+        {
+            throw SinewException.Runtime($"{plugin}.{name}: {ex.Message}", span);
+        }
+
+        var layers = new List<LayerValue>();
+        foreach (var node in result as JsonArray ?? [])
+        {
+            string markName = (string?)node!["mark"] ?? "";
+            var mark = MarkOf(markName)
+                ?? throw SinewException.Runtime($"{plugin}.{name}: the plugin asked for a mark '{markName}' this sinew does not draw", span, "run sinew update");
+            if (PluginProtocol.FromJson(node["data"]) is not SinewTable table)
+            {
+                throw SinewException.Runtime($"{plugin}.{name}: the plugin returned a layer without rows", span);
+            }
+
+            var data = new TableValue(new DataNode(span, PluginValues.ToTableData(table, $"{plugin}.{name}", interpreter)), interpreter.Tables);
+            var encodings = ImmutableArray.CreateBuilder<Encoding>();
+            foreach (var (channel, column) in node["encodings"] as JsonObject ?? [])
+            {
+                string columnName = (string?)column ?? "";
+                if (!table.Columns.Any(c => c.Name == columnName))
+                {
+                    throw SinewException.Runtime($"{plugin}.{name}: the plugin drew {channel} from a column '{columnName}' its rows do not have", span);
+                }
+
+                encodings.Add(new Encoding(channel, new NameExpr(span, columnName), env));
+            }
+
+            foreach (var (channel, constant) in node["constants"] as JsonObject ?? [])
+            {
+                Expr? expr = PluginProtocol.FromJson(constant) switch
+                {
+                    string text => new StringExpr(span, [new TextSegment(text)]),
+                    bool flag => new BoolExpr(span, flag),
+                    long number => new NumberExpr(span, number),
+                    double number => new NumberExpr(span, (decimal)number),
+                    decimal number => new NumberExpr(span, number),
+                    _ => null,
+                };
+                if (expr is not null && encodings.All(e => e.Channel != channel))
+                {
+                    encodings.Add(new Encoding(channel, expr, env));
+                }
+            }
+
+            layers.Add(new LayerValue(mark, encodings.ToImmutable(), span) { Data = data, Panel = (bool?)node["panel"] ?? false });
+        }
+
+        return layers;
+    }
+
+    private static Mark? MarkOf(string name) => name switch
+    {
+        "line" => Mark.Line,
+        "bars" => Mark.Bars,
+        "points" => Mark.Points,
+        "area" => Mark.Area,
+        "rule" => Mark.Rule,
+        "text" => Mark.Text,
+        "errorbar" => Mark.ErrorBar,
+        "heat" => Mark.Heat,
+        "rect" => Mark.Rect,
+        "shape" => Mark.Shape,
+        _ => null,
+    };
 }
 
 /// <summary>A plugin's own value: its data, kept as the plugin returned it, and the plugin that presents it.</summary>

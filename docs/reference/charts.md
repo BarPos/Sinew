@@ -49,6 +49,8 @@ A chart with no layers draws a line for a date and a number, bars when an axis i
 
 `+` adds a layer to a chart: `chart(…) + line() + points()`. The marks are `line`, `points`, `area`, `bars`, `rule`, `text`, `errorbar` and `heat`; see [Marks](marks.md). A layer is a value too, so you can keep one in a variable: `trend = line(color: region)`.
 
+Plugins can add marks of their own, used the same way: `chart(t, x: region, y: sales) + charts.box()`. Sinew draws them with the chart's scales, colours, themes and small multiples, so they save as SVG, PNG and HTML and show in the terminal like any other layer. A plugin's marks may read channels of their own, such as `open:` for candles, which `chart(…)` then accepts too.
+
 ## Changing a chart
 
 These are ordinary functions that take a chart and return a new one, so they follow `|`:

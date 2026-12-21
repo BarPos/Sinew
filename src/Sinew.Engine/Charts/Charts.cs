@@ -193,7 +193,7 @@ public static class Charts
             throw call.Error($"chart needs a table, got a {input.TypeName}", inputSpan);
         }
 
-        var encodings = Encodings(call, arguments, ChartChannels, "chart");
+        var encodings = Encodings(call, arguments, [.. ChartChannels, .. call.Interpreter.PluginChannels], "chart");
         foreach (var encoding in encodings)
         {
             Check(table, encoding);
@@ -265,6 +265,49 @@ public static class Charts
         return result.ToImmutable();
     }
 
+    /// <summary>
+    /// The function a plugin mark is called by, such as <c>charts.box(width: 0.5)</c>: named arguments that are its
+    /// channels are encodings, as in any mark; the others are options, evaluated now.
+    /// </summary>
+    public static SyntaxFunction PluginMarkFunction(IPluginMark mark, string qualifiedName)
+    {
+        var channels = mark.Channels.Select(c => c.TrimEnd('?')).ToArray();
+        string usage = $"chart(t, …) + {qualifiedName}({string.Join(", ", channels.Select(c => c + ": …"))})";
+        return new SyntaxFunction(qualifiedName, usage, call =>
+        {
+            if (call.Input is not null)
+            {
+                throw call.Error($"{qualifiedName}() is a chart layer; add it with +", call.Span, $"write: chart(t, x: …, y: …) + {qualifiedName}()");
+            }
+
+            var encodings = ImmutableArray.CreateBuilder<Encoding>();
+            var options = ImmutableArray.CreateBuilder<KeyValuePair<string, Value>>();
+            foreach (var argument in call.Arguments)
+            {
+                if (argument.Kind != ArgumentKind.Named || argument.Name is null)
+                {
+                    throw call.Error($"{qualifiedName}() takes named encodings such as x: month", argument.Span);
+                }
+
+                if (encodings.Any(e => e.Channel == argument.Name) || options.Any(o => o.Key == argument.Name))
+                {
+                    throw call.Error($"'{argument.Name}' is given twice", argument.Span);
+                }
+
+                if (channels.Contains(argument.Name))
+                {
+                    encodings.Add(new Encoding(argument.Name, argument.Value, call.Env));
+                }
+                else
+                {
+                    options.Add(new(argument.Name, call.Evaluate(argument.Value)));
+                }
+            }
+
+            return new LayerValue(Mark.Plugin, encodings.ToImmutable(), call.Span) { Plugin = mark, Options = new RecordValue(options.ToImmutable()) };
+        });
+    }
+
     /// <summary>Binds an encoding against the table, so a misspelt column fails when the chart is built.</summary>
     public static void Check(TableValue table, Encoding encoding)
         => _ = new Binder(table.Engine.Interpreter, encoding.Env, table.Schema).Bind(encoding.Expr);
@@ -274,7 +317,7 @@ public static class Charts
     {
         foreach (var encoding in layer.Encodings)
         {
-            Check(chart.Table, encoding);
+            Check(layer.Data ?? chart.Table, encoding);
         }
 
         return chart.WithLayer(layer);
