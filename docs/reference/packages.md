@@ -282,7 +282,7 @@ public sealed class Spread : IMark
 | `rect` | floating rectangles: on a category axis centred on the category and `width` (or `height`) of the band wide, a share from 0 to 1; on a value axis from `x` to `x2` (or `y` to `y2`) |
 | `shape` | a filled polygon through the rows of each `group`, in order, as violins and flows need |
 
-Layers can also use `x2`, `y2`, `width`, `height`, `group`, and `dx` and `dy`, which move a row within its band on a category axis. A layer with `Panel` set is drawn on a plain square from 0 to 1 on both axes, without axes, as treemaps are. Rows keep to their small multiple through the `facet` column; a layer without one is drawn in every small multiple. Axes and legends keep the names of the columns the person chose. A mark that reads channels Sinew does not know, such as `open`, makes `chart(…)` accept them. Marks need contract 3 (`sdk = 3`).
+Layers can also use `x2`, `y2`, `width`, `height`, `group` (a `line` layer draws one line per group, so one layer can hold many segments), `opacity` (from 0 to 1, for rectangles and shapes such as confidence bands), and `dx` and `dy`, which move a row within its band on a category axis. A layer with `Panel` set is drawn on a plain square from 0 to 1 on both axes, without axes, as treemaps are. Rows keep to their small multiple through the `facet` column; a layer without one is drawn in every small multiple. Axes and legends keep the names of the columns the person chose; when the chart has layers of its own, they name the axes first. A mark that reads channels Sinew does not know, such as `open`, makes `chart(…)` accept them. Marks need contract 3 (`sdk = 3`).
 
 ### Building and testing
 

@@ -81,7 +81,7 @@ public interface IMark
 /// </param>
 /// <param name="Data">The rows to draw. Keep a <c>facet</c> column to draw rows in their small multiple.</param>
 /// <param name="Encodings">
-/// Channel to column, such as x to <c>region</c>. Besides the usual channels: x2, y2, width, height, group, and
+/// Channel to column, such as x to <c>region</c>. Besides the usual channels: x2, y2, width, height, group, opacity (0 to 1), and
 /// dx and dy, which move a row within its band on a category axis (in shares of the band, as violins need).
 /// Axes and legends are titled after the columns the person chose: x and x2 after the mark's x, y and y2 after its y,
 /// and so on for other channels.

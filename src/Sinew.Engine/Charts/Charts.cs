@@ -193,7 +193,7 @@ public static class Charts
             throw call.Error($"chart needs a table, got a {input.TypeName}", inputSpan);
         }
 
-        var encodings = Encodings(call, arguments, [.. ChartChannels, .. call.Interpreter.PluginChannels], "chart");
+        var encodings = Encodings(call, arguments, [.. ChartChannels, .. call.Interpreter.PluginChannels.Except(ChartChannels).Order(StringComparer.Ordinal)], "chart");
         foreach (var encoding in encodings)
         {
             Check(table, encoding);
@@ -297,6 +297,14 @@ public static class Charts
                 if (channels.Contains(argument.Name))
                 {
                     encodings.Add(new Encoding(argument.Name, argument.Value, call.Env));
+                }
+                else if (argument.Value is NameExpr bare && !call.Env.TryGet(bare.Name, out _))
+                {
+                    // colour: region reads as a misspelt channel, not as an option set to an unknown variable
+                    throw call.Error(
+                        $"{qualifiedName}() has no channel '{argument.Name}'",
+                        argument.Span,
+                        Suggestions.DidYouMean(argument.Name, channels) ?? $"its channels are {string.Join(", ", channels)}");
                 }
                 else
                 {

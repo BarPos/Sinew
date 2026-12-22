@@ -78,6 +78,9 @@ public sealed class Datum
     /// <summary>For rectangles on a category axis: the share of the band they cover.</summary>
     public double? Width { get; init; }
 
+    /// <summary>How opaque a plugin layer's rectangle or shape is, from 0 to 1, as confidence bands need.</summary>
+    public double? Opacity { get; init; }
+
     public double? Height { get; init; }
 
     /// <summary>For shapes: which polygon the row belongs to.</summary>
@@ -307,7 +310,7 @@ public static class PlotBuilder
                 ownData[layer] = layerData;
             }
 
-            foreach (string channel in new[] { "x", "y", "color", "size", "label", "fill", "ymin", "ymax", "stack", "x2", "y2", "width", "height", "group", "dx", "dy" })
+            foreach (string channel in new[] { "x", "y", "color", "size", "label", "fill", "ymin", "ymax", "stack", "x2", "y2", "width", "height", "group", "dx", "dy", "opacity" })
             {
                 // A rule is placed only by its own x or y; it does not take the chart's. A layer with a table of its own
                 // (from a plugin mark) takes nothing from the chart.
@@ -520,7 +523,8 @@ public static class PlotBuilder
 
     private static string TitleOf(List<(LayerValue Layer, Dictionary<string, ResolvedEncoding> Encodings)> resolved, string channel, bool horizontal)
     {
-        foreach (var (layer, enc) in resolved)
+        // the chart's own layers name the axes before the layers plugin marks make
+        foreach (var (layer, enc) in resolved.OrderBy(r => r.Layer.Data is null ? 0 : 1))
         {
             if (layer.Mark != Mark.Rule && enc.TryGetValue(channel, out var e) && !e.IsConstant)
             {
@@ -673,6 +677,7 @@ public static class PlotBuilder
         enc.TryGetValue("group", out var group);
         enc.TryGetValue("dx", out var dx);
         enc.TryGetValue("dy", out var dy);
+        enc.TryGetValue("opacity", out var opacity);
 
         if (x is null || (y is null && layer.Mark != Mark.ErrorBar))
         {
@@ -743,6 +748,7 @@ public static class PlotBuilder
                 Width = Num(widthEnc),
                 Height = Num(heightEnc),
                 Group = group is null ? "" : Plot.Key(group.At(r)),
+                Opacity = Num(opacity) is double o ? Math.Clamp(o, 0, 1) : null,
             };
 
             if (plot.Y.Kind == ScaleKind.Log && !plot.Y.IsBand && datum.Yd <= 0 || plot.X.Kind == ScaleKind.Log && datum.Xd <= 0)

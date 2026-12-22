@@ -704,7 +704,11 @@ public sealed class TypeChecker
     {
         if (call.Callee is not NameExpr { Name: var name } callee)
         {
-            Expression(call.Callee, scope);
+            if (Expression(call.Callee, scope) is FunctionT { Builtin: SyntaxFunction })
+            {
+                return UnknownT.Instance; // a plugin's chart mark reads its arguments as columns
+            }
+
             Arguments(call.Arguments, scope, null);
             return UnknownT.Instance;
         }
