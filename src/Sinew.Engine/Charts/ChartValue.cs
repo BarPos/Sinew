@@ -21,6 +21,37 @@ public enum Mark
 
     /// <summary>Hexagonal bins; made by <c>show … as hexbin</c>.</summary>
     Hex,
+
+    /// <summary>
+    /// Rectangles that float: on a category axis centred on the category, <c>width</c> (or <c>height</c>) of the
+    /// band wide; on a value axis from <c>x</c> to <c>x2</c> (or <c>y</c> to <c>y2</c>). Made by plugin marks.
+    /// </summary>
+    Rect,
+
+    /// <summary>Filled polygons, one per <c>group</c>, through the rows' x and y in order. Made by plugin marks.</summary>
+    Shape,
+
+    /// <summary>A mark a plugin adds; it becomes core layers when the chart is drawn.</summary>
+    Plugin,
+}
+
+/// <summary>
+/// A mark a plugin adds, such as a box plot. When a chart is drawn, the plugin gets the layer's rows (one column per
+/// channel, plus <c>facet</c>) and returns ordinary layers with tables of their own, which Sinew draws.
+/// </summary>
+public interface IPluginMark
+{
+    /// <summary>The mark's name, such as <c>box</c>.</summary>
+    string Name { get; }
+
+    /// <summary>The plugin that adds it.</summary>
+    string Plugin { get; }
+
+    /// <summary>The channels it reads, such as x and y; a trailing ? marks an optional one.</summary>
+    IReadOnlyList<string> Channels { get; }
+
+    /// <summary>Turns the rows into layers to draw.</summary>
+    IReadOnlyList<LayerValue> Expand(TableData rows, RecordValue options, Environment env, TextSpan span);
 }
 
 /// <summary>
@@ -30,11 +61,14 @@ public enum Mark
 public sealed record Encoding(string Channel, Expr Expr, Environment Env)
 {
     /// <summary>The axis or legend title: the column name, or the expression as written.</summary>
-    public string Title => Expr switch
+    public string Title => Label ?? Expr switch
     {
         NameExpr name => name.Name,
         _ => Expr.Span.Text,
     };
+
+    /// <summary>A title given in place of the column name, as plugin marks do.</summary>
+    public string? Label { get; init; }
 }
 
 /// <summary>An encoding after evaluation: one value per row, or a single constant.</summary>
@@ -52,7 +86,19 @@ public sealed record LayerValue(Mark Mark, ImmutableArray<Encoding> Encodings, T
 
     public Encoding? Get(string channel) => Encodings.FirstOrDefault(e => e.Channel == channel);
 
-    public string MarkName => Charts.MarkName(Mark);
+    public string MarkName => Plugin is { } plugin ? $"{plugin.Plugin}.{plugin.Name}" : Charts.MarkName(Mark);
+
+    /// <summary>A table of the layer's own, as plugin marks make; null for layers drawn from the chart's table.</summary>
+    public TableValue? Data { get; init; }
+
+    /// <summary>Drawn on a plain panel from 0 to 1 on both axes, without axes, as treemaps and flows are.</summary>
+    public bool Panel { get; init; }
+
+    /// <summary>For <see cref="Mark.Plugin"/>: the plugin's mark.</summary>
+    public IPluginMark? Plugin { get; init; }
+
+    /// <summary>For <see cref="Mark.Plugin"/>: the arguments that are not channels, such as <c>method: "loess"</c>.</summary>
+    public RecordValue? Options { get; init; }
 }
 
 /// <summary>

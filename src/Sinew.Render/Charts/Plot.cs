@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Sinew.Engine;
 using Sinew.Engine.Charts;
@@ -64,7 +65,23 @@ public sealed class Datum
 
     public string Facet { get; init; } = "";
 
+    /// <summary>The facet of rows drawn in every small multiple: rows of a plugin layer that has no facet column.</summary>
+    public const string EveryFacet = "\0every";
+
     public string Tip { get; init; } = "";
+
+    /// <summary>For rectangles: the far end on x and y, when the axis holds values.</summary>
+    public double? X2d { get; set; }
+
+    public double? Y2d { get; set; }
+
+    /// <summary>For rectangles on a category axis: the share of the band they cover.</summary>
+    public double? Width { get; init; }
+
+    public double? Height { get; init; }
+
+    /// <summary>For shapes: which polygon the row belongs to.</summary>
+    public string Group { get; init; } = "";
 }
 
 /// <summary>A layer after evaluation.</summary>
@@ -165,6 +182,9 @@ public sealed class Plot
     public List<string> Facets { get; } = [];
 
     public int MissingRows { get; set; }
+
+    /// <summary>Drawn on a plain panel from 0 to 1, without axes: set by plugin marks such as treemaps.</summary>
+    public bool Panel { get; set; }
 
     /// <summary>About how many ticks fit along each axis of one panel.</summary>
     public int XTickCount
@@ -267,10 +287,12 @@ public static class PlotBuilder
             Array.Fill(facets, "");
         }
 
-        var layers = chart.Layers.IsEmpty ? [DefaultLayer(chart, data)] : chart.Layers;
+        var layers = chart.Layers.IsEmpty ? [DefaultLayer(chart, data)] : ExpandPluginMarks(chart, data, facets);
+        plot.Panel = layers.Any(l => l.Panel);
         var seriesValues = new List<Value>();
         var missing = new HashSet<int>();
         var resolved = new List<(LayerValue Layer, Dictionary<string, ResolvedEncoding> Encodings)>();
+        var ownData = new Dictionary<LayerValue, TableData>(ReferenceEqualityComparer.Instance);
         // A layer without color: takes the series colour of the layer that has one, so
         // line(color: region) + points() draws each region's points in its line's colour.
         var shared = chart.Get("color") is null
@@ -279,18 +301,25 @@ public static class PlotBuilder
         foreach (var layer in layers)
         {
             var encodings = new Dictionary<string, ResolvedEncoding>();
-            foreach (string channel in new[] { "x", "y", "color", "size", "label", "fill", "ymin", "ymax", "stack" })
+            var layerData = layer.Data?.Data ?? data;
+            if (layer.Data is not null)
             {
-                // A rule is placed only by its own x or y; it does not take the chart's.
-                var encoding = layer.Mark == Mark.Rule && channel is "x" or "y" ? layer.Get(channel) : chart.Get(channel, layer);
-                if (encoding is null && channel == "color" && layer.Mark is not (Mark.Rule or Mark.Heat or Mark.Text))
+                ownData[layer] = layerData;
+            }
+
+            foreach (string channel in new[] { "x", "y", "color", "size", "label", "fill", "ymin", "ymax", "stack", "x2", "y2", "width", "height", "group", "dx", "dy" })
+            {
+                // A rule is placed only by its own x or y; it does not take the chart's. A layer with a table of its own
+                // (from a plugin mark) takes nothing from the chart.
+                var encoding = layer.Data is not null || (layer.Mark == Mark.Rule && channel is "x" or "y") ? layer.Get(channel) : chart.Get(channel, layer);
+                if (encoding is null && channel == "color" && layer.Data is null && layer.Mark is not (Mark.Rule or Mark.Heat or Mark.Text))
                 {
                     encoding = shared;
                 }
 
                 if (encoding is not null)
                 {
-                    encodings[channel] = chart.Resolve(encoding, data);
+                    encodings[channel] = chart.Resolve(encoding, layerData);
                 }
             }
 
@@ -318,14 +347,20 @@ public static class PlotBuilder
                 continue;
             }
 
-            if (enc.TryGetValue("x", out var x))
+            foreach (string channel in new[] { "x", "x2" })
             {
-                Collect(x, xKinds);
+                if (enc.TryGetValue(channel, out var x))
+                {
+                    Collect(x, xKinds);
+                }
             }
 
-            if (enc.TryGetValue("y", out var y))
+            foreach (string channel in new[] { "y", "y2" })
             {
-                Collect(y, yKinds);
+                if (enc.TryGetValue(channel, out var y))
+                {
+                    Collect(y, yKinds);
+                }
             }
         }
 
@@ -341,6 +376,13 @@ public static class PlotBuilder
 
         CheckMixed(chart, xKinds, "x");
         CheckMixed(chart, yKinds, "y");
+
+        if (plot.Panel)
+        {
+            xBand = yBand = horizontal = false;
+            xKinds.Clear();
+            yKinds.Clear();
+        }
 
         plot.X.Kind = xBand ? ScaleKind.Band : xKinds.Contains(ValueKind.Temporal) ? ScaleKind.Time : chart.XScale == "log" ? ScaleKind.Log : ScaleKind.Linear;
         plot.Y.Kind = yBand ? ScaleKind.Band : yKinds.Contains(ValueKind.Temporal) ? ScaleKind.Time : chart.YScale == "log" ? ScaleKind.Log : ScaleKind.Linear;
@@ -367,7 +409,9 @@ public static class PlotBuilder
 
         foreach (var (layer, enc) in resolved)
         {
-            var built = BuildLayer(plot, layer, enc, facets, missing, horizontal);
+            var built = ownData.TryGetValue(layer, out var own)
+                ? BuildLayer(plot, layer, enc, FacetsOf(own), [], horizontal, own.RowCount)
+                : BuildLayer(plot, layer, enc, facets, missing, horizontal, data.RowCount);
             plot.Layers.Add(built);
 
             // values with an error margin get error bars, as if errorbar() had been added
@@ -382,8 +426,96 @@ public static class PlotBuilder
         plot.MissingRows = missing.Count;
         plot.X.Title = chart.XLabel ?? TitleOf(resolved, "x", horizontal);
         plot.Y.Title = chart.YLabel ?? TitleOf(resolved, "y", horizontal);
+        if (plot.Panel)
+        {
+            plot.X.Title = plot.Y.Title = "";
+            plot.X.Min = plot.Y.Min = 0;
+            plot.X.Max = plot.Y.Max = 1;
+            return plot;
+        }
+
         Domains(plot, anyBars || resolved.Any(r => r.Layer.Mark == Mark.Area));
         return plot;
+    }
+
+    /// <summary>The facet of each row of a plugin layer's own table: its facet column, or every facet.</summary>
+    private static string[] FacetsOf(TableData data)
+    {
+        if (data.Schema.IndexOf("facet") is int index and >= 0)
+        {
+            return [.. data.Column(index).Select(v => v is MissingValue ? "" : Plot.Key(v))];
+        }
+
+        var every = new string[data.RowCount];
+        Array.Fill(every, Datum.EveryFacet);
+        return every;
+    }
+
+    /// <summary>
+    /// The chart's layers with each plugin mark replaced by the layers its plugin makes from the layer's rows: one
+    /// column per channel the mark reads, named after the channel, and a facet column when the chart has facets.
+    /// </summary>
+    private static ImmutableArray<LayerValue> ExpandPluginMarks(ChartValue chart, TableData data, string[] facets)
+    {
+        if (!chart.Layers.Any(l => l.Mark == Mark.Plugin))
+        {
+            return chart.Layers;
+        }
+
+        var result = ImmutableArray.CreateBuilder<LayerValue>();
+        foreach (var layer in chart.Layers)
+        {
+            if (layer.Plugin is not { } mark)
+            {
+                result.Add(layer);
+                continue;
+            }
+
+            var names = new List<string>();
+            var columns = new List<Value[]>();
+            var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string declared in mark.Channels)
+            {
+                string channel = declared.TrimEnd('?');
+                if (chart.Get(channel, layer) is not { } encoding)
+                {
+                    if (declared.EndsWith('?'))
+                    {
+                        continue;
+                    }
+
+                    throw SinewException.Runtime($"{layer.MarkName}() needs {channel}:, in chart(…) or in the layer", SpanOf(layer),
+                        $"write: chart(t, {channel}: …) + {layer.MarkName}()");
+                }
+
+                var resolved = chart.Resolve(encoding, data);
+                names.Add(channel);
+                columns.Add(resolved.IsConstant ? Enumerable.Repeat(resolved.Constant!, data.RowCount).ToArray() : resolved.Rows!);
+                titles[channel] = resolved.Title;
+            }
+
+            if (chart.Facet is not null)
+            {
+                names.Add("facet");
+                columns.Add([.. facets.Select(f => (Value)new TextValue(f))]);
+            }
+
+            var rows = TableData.FromColumns(names, columns, chart.Table.Data.Sources, rowCount: data.RowCount);
+            foreach (var expanded in mark.Expand(rows, layer.Options ?? new RecordValue([]), chart.Table.Engine.Interpreter.Globals, layer.Span))
+            {
+                // the layers' axes and legends are titled after the columns the person chose: y2 after y, and a
+                // column named after a channel after that channel
+                result.Add(expanded with
+                {
+                    Encodings = [.. expanded.Encodings.Select(e => e.Label is null && e.Expr is NameExpr name
+                        && (titles.TryGetValue(e.Channel.TrimEnd('2'), out var title) || titles.TryGetValue(name.Name, out title))
+                        ? e with { Label = title }
+                        : e)],
+                });
+            }
+        }
+
+        return result.ToImmutable();
     }
 
     private static string TitleOf(List<(LayerValue Layer, Dictionary<string, ResolvedEncoding> Encodings)> resolved, string channel, bool horizontal)
@@ -481,10 +613,8 @@ public static class PlotBuilder
         }
     }
 
-    private static PlotLayer BuildLayer(Plot plot, LayerValue layer, Dictionary<string, ResolvedEncoding> enc, string[] facets, HashSet<int> missing, bool horizontal)
+    private static PlotLayer BuildLayer(Plot plot, LayerValue layer, Dictionary<string, ResolvedEncoding> enc, string[] facets, HashSet<int> missing, bool horizontal, int rows)
     {
-        var chart = plot.Chart;
-        int rows = chart.Table.Data.RowCount;
         bool stacked = enc.TryGetValue("stack", out var stack) && stack.IsConstant && stack.Constant is BoolValue { Value: true };
         Rgb? constantColor = null;
         if (enc.TryGetValue("color", out var colorEnc) && colorEnc.IsConstant)
@@ -536,6 +666,13 @@ public static class PlotBuilder
         enc.TryGetValue("label", out var labelEnc);
         enc.TryGetValue("ymin", out var low);
         enc.TryGetValue("ymax", out var high);
+        enc.TryGetValue("x2", out var x2);
+        enc.TryGetValue("y2", out var y2);
+        enc.TryGetValue("width", out var widthEnc);
+        enc.TryGetValue("height", out var heightEnc);
+        enc.TryGetValue("group", out var group);
+        enc.TryGetValue("dx", out var dx);
+        enc.TryGetValue("dy", out var dy);
 
         if (x is null || (y is null && layer.Mark != Mark.ErrorBar))
         {
@@ -587,8 +724,9 @@ public static class PlotBuilder
                 Row = r,
                 X = xv,
                 Y = yv,
-                Xd = Position(plot.X, xv),
-                Yd = y is null ? 0 : Position(plot.Y, yv),
+                // on a category axis, dx and dy move a row within its band (in shares of the band), as violins need
+                Xd = Position(plot.X, xv) + (plot.X.IsBand ? Num(dx) ?? 0 : 0),
+                Yd = y is null ? 0 : Position(plot.Y, yv) + (plot.Y.IsBand ? Num(dy) ?? 0 : 0),
                 Low = Num(low) ?? (yv is UncertainValue below ? (double)(below.Center.Value - below.Error) : null),
                 High = Num(high) ?? (yv is UncertainValue above ? (double)(above.Center.Value + above.Error) : null),
                 Series = series,
@@ -600,6 +738,11 @@ public static class PlotBuilder
                 Label = labelEnc is null ? null : Plot.Show(labelEnc.At(r)),
                 Facet = facets[r],
                 Tip = string.Join("\n", tip),
+                X2d = x2?.At(r) is { } x2v && x2v is not MissingValue ? Position(plot.X, x2v) : null,
+                Y2d = y2?.At(r) is { } y2v && y2v is not MissingValue ? Position(plot.Y, y2v) : null,
+                Width = Num(widthEnc),
+                Height = Num(heightEnc),
+                Group = group is null ? "" : Plot.Key(group.At(r)),
             };
 
             if (plot.Y.Kind == ScaleKind.Log && !plot.Y.IsBand && datum.Yd <= 0 || plot.X.Kind == ScaleKind.Log && datum.Xd <= 0)
@@ -729,6 +872,11 @@ public static class PlotBuilder
                     if (!isX && d.High is double hi)
                     {
                         values.Add(hi);
+                    }
+
+                    if ((isX ? d.X2d : d.Y2d) is double far)
+                    {
+                        values.Add(far);
                     }
                 }
 

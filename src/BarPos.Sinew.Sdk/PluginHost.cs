@@ -136,6 +136,23 @@ public static class PluginHost
                 return PluginProtocol.ToJson(presenter.Present(value, format, Options(request)));
             }
 
+            case "mark":
+            {
+                string name = (string?)request["mark"] ?? "";
+                var mark = registry.Marks.FirstOrDefault(m => m.Name == name)
+                    ?? throw new SinewPluginException($"the plugin has no mark '{name}'");
+                var rows = PluginProtocol.FromJson(request["rows"]) as SinewTable
+                    ?? throw new SinewPluginException("a mark needs its rows as a table");
+                return new JsonArray([.. mark.Expand(rows, Options(request)).Select(layer => (JsonNode)new JsonObject
+                {
+                    ["mark"] = layer.Mark,
+                    ["data"] = PluginProtocol.ToJson(layer.Data),
+                    ["encodings"] = new JsonObject(layer.Encodings.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)JsonValue.Create(e.Value)))),
+                    ["constants"] = layer.Constants is null ? null : PluginProtocol.ToJson(layer.Constants),
+                    ["panel"] = layer.Panel,
+                })]);
+            }
+
             default:
                 throw new SinewPluginException($"unknown request '{method}'; the plugin may be older than this sinew");
         }
@@ -149,7 +166,7 @@ public static class PluginHost
     private static JsonObject Describe(Registrations registry, ISinewPlugin plugin) => new()
     {
         ["name"] = plugin.Name,
-        ["contract"] = registry.Presenters.Count > 0 ? 3 : registry.Databases.Count > 0 ? 2 : 1,
+        ["contract"] = registry.Presenters.Count > 0 || registry.Marks.Count > 0 ? 3 : registry.Databases.Count > 0 ? 2 : 1,
         ["sdk"] = SdkInfo.ContractVersion,
         ["functions"] = new JsonArray([.. registry.Functions.Select(f => (JsonNode)new JsonObject
         {
@@ -162,6 +179,11 @@ public static class PluginHost
         {
             ["name"] = d.Name,
             ["schemes"] = new JsonArray([.. d.Schemes.Select(s => (JsonNode)JsonValue.Create(s.ToLowerInvariant()))]),
+        })]),
+        ["marks"] = new JsonArray([.. registry.Marks.Select(m => (JsonNode)new JsonObject
+        {
+            ["name"] = m.Name,
+            ["channels"] = new JsonArray([.. m.Channels.Select(c => (JsonNode)JsonValue.Create(c))]),
         })]),
         ["presenters"] = new JsonArray([.. registry.Presenters.Select(p => (JsonNode)new JsonObject
         {
@@ -182,6 +204,8 @@ public static class PluginHost
 
         public List<IPresenter> Presenters { get; } = [];
 
+        public List<IMark> Marks { get; } = [];
+
         public void AddFunction(IFunction function) => Functions.Add(function);
 
         public void AddReader(IReader reader) => Readers.Add(reader);
@@ -191,6 +215,8 @@ public static class PluginHost
         public void AddDatabase(IDatabase database) => Databases.Add(database);
 
         public void AddPresenter(IPresenter presenter) => Presenters.Add(presenter);
+
+        public void AddMark(IMark mark) => Marks.Add(mark);
     }
 }
 

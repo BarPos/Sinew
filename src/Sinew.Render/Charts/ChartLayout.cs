@@ -170,11 +170,19 @@ public static class ChartLayout
             top += 20;
         }
 
-        bool Visible(Datum d) => facet is null || d.Facet == facet;
+        bool Visible(Datum d) => facet is null || d.Facet == facet || d.Facet == Datum.EveryFacet;
 
         if (plot.Layers.Count > 0 && plot.Layers.All(l => l.Mark == Mark.Arc))
         {
             Pie(scene, plot, plot.Layers[0].Data.Where(Visible).ToList(), left, top, right, bottom);
+            return;
+        }
+
+        if (plot.Panel)
+        {
+            // treemaps, flows and the like: the whole panel, no axes
+            var panel = new PlotArea(plot, left, top + 4, right, bottom);
+            DrawLayers(scene, plot, panel, Visible);
             return;
         }
 
@@ -205,13 +213,24 @@ public static class ChartLayout
 
         var area = new PlotArea(plot, plotLeft, plotTop, plotRight, plotBottom);
         Axes(scene, plot, area, yLabels);
+        DrawLayers(scene, plot, area, Visible);
+    }
 
-        var order = new[] { Mark.Heat, Mark.Hex, Mark.Area, Mark.Bars, Mark.Rule, Mark.Line, Mark.ErrorBar, Mark.Points, Mark.Text };
+    private static void DrawLayers(Scene scene, Plot plot, PlotArea area, Func<Datum, bool> visible)
+    {
+        var theme = plot.Theme;
+        var order = new[] { Mark.Heat, Mark.Hex, Mark.Shape, Mark.Area, Mark.Bars, Mark.Rect, Mark.Rule, Mark.Line, Mark.ErrorBar, Mark.Points, Mark.Text };
         foreach (var layer in plot.Layers.OrderBy(l => Array.IndexOf(order, l.Mark)))
         {
-            var data = layer.Data.Where(Visible).ToList();
+            var data = layer.Data.Where(visible).ToList();
             switch (layer.Mark)
             {
+                case Mark.Rect:
+                    Rects(scene, plot, layer, data, area);
+                    break;
+                case Mark.Shape:
+                    Shapes(scene, plot, layer, data, area);
+                    break;
                 case Mark.Line:
                     Lines(scene, plot, layer, data, area);
                     break;
@@ -253,6 +272,41 @@ public static class ChartLayout
                     Hexes(scene, plot, data, area);
                     break;
             }
+        }
+    }
+
+    /// <summary>Floating rectangles: a share of the band on a category axis, from one value to another on a value axis.</summary>
+    private static void Rects(Scene scene, Plot plot, PlotLayer layer, List<Datum> data, PlotArea area)
+    {
+        foreach (var d in data)
+        {
+            double halfWidth = (d.Width ?? 0.6) / 2, halfHeight = (d.Height ?? 0.6) / 2;
+            var (x1, x2) = plot.X.IsBand ? (area.X(d.Xd - halfWidth), area.X(d.Xd + halfWidth)) : (area.X(d.Xd), area.X(d.X2d ?? d.Xd));
+            var (y1, y2) = plot.Y.IsBand ? (area.Y(d.Yd - halfHeight), area.Y(d.Yd + halfHeight)) : (area.Y(d.Yd), area.Y(d.Y2d ?? d.Yd));
+            var color = d.SeriesIndex >= 0 || layer.Color is not null || d.ColorValue is not null ? plot.ColorOf(layer, d) : plot.SeriesColor(0);
+            scene.Add(new RectShape(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(1, Math.Abs(x2 - x1)), Math.Max(1, Math.Abs(y2 - y1)), color, 0.85) { Tip = d.Tip });
+            if (d.Label is { Length: > 0 } label && Math.Abs(x2 - x1) > 24 && Math.Abs(y2 - y1) > LabelSize + 4)
+            {
+                // a label inside, as treemaps have
+                scene.Add(new TextShape(Math.Min(x1, x2) + 4, Math.Min(y1, y2) + LabelSize + 2, Truncate(label, LabelSize, Math.Abs(x2 - x1) - 8), LabelSize, plot.Theme.Surface));
+            }
+        }
+    }
+
+    /// <summary>Filled polygons through the rows of each group, in order.</summary>
+    private static void Shapes(Scene scene, Plot plot, PlotLayer layer, List<Datum> data, PlotArea area)
+    {
+        foreach (var shape in data.GroupBy(d => (d.Facet, d.Group, d.SeriesIndex)))
+        {
+            var points = shape.Select(d => new Point(area.X(d.Xd), area.Y(d.Yd))).ToList();
+            if (points.Count < 2)
+            {
+                continue;
+            }
+
+            var first = shape.First();
+            var color = first.SeriesIndex >= 0 || layer.Color is not null || first.ColorValue is not null ? plot.ColorOf(layer, first) : plot.SeriesColor(0);
+            scene.Add(new PolygonShape(points, color, 0.7, color, 1) { Tip = first.Tip.Length > 0 ? first.Tip : null });
         }
     }
 

@@ -96,7 +96,7 @@ public sealed class TerminalChart
 
     private void Panel(StringBuilder sb, Plot plot, string? facet)
     {
-        bool Visible(Datum d) => facet is null || d.Facet == facet;
+        bool Visible(Datum d) => facet is null || d.Facet == facet || d.Facet == Datum.EveryFacet;
         var layers = plot.Layers;
         if (layers.Any(l => l.Mark == Mark.Arc))
         {
@@ -344,6 +344,31 @@ public sealed class TerminalChart
                     foreach (var d in data)
                     {
                         canvas.Line(Px(d.Xd), Py(d.Low ?? d.Yd), Px(d.Xd), Py(d.High ?? d.Yd), d.SeriesIndex, colors);
+                    }
+
+                    break;
+                case Mark.Rect:
+                    foreach (var d in data)
+                    {
+                        double halfWidth = (d.Width ?? 0.6) / 2, halfHeight = (d.Height ?? 0.6) / 2;
+                        var (x1, x2) = plot.X.IsBand ? (Px(d.Xd - halfWidth), Px(d.Xd + halfWidth)) : (Px(d.Xd), Px(d.X2d ?? d.Xd));
+                        var (y1, y2) = plot.Y.IsBand ? (Py(d.Yd - halfHeight), Py(d.Yd + halfHeight)) : (Py(d.Yd), Py(d.Y2d ?? d.Yd));
+                        canvas.Line(x1, y1, x2, y1, d.SeriesIndex, colors);
+                        canvas.Line(x2, y1, x2, y2, d.SeriesIndex, colors);
+                        canvas.Line(x2, y2, x1, y2, d.SeriesIndex, colors);
+                        canvas.Line(x1, y2, x1, y1, d.SeriesIndex, colors);
+                    }
+
+                    break;
+                case Mark.Shape:
+                    foreach (var shape in data.GroupBy(d => (d.Group, d.SeriesIndex)))
+                    {
+                        var points = shape.ToList();
+                        for (int i = 0; i < points.Count; i++)
+                        {
+                            var (a, b) = (points[i], points[(i + 1) % points.Count]);
+                            canvas.Line(Px(a.Xd), Py(a.Yd), Px(b.Xd), Py(b.Yd), shape.Key.SeriesIndex, colors);
+                        }
                     }
 
                     break;
