@@ -101,6 +101,26 @@ public sealed class NotebookTests : IDisposable
     }
 
     [Fact]
+    public void A_notebook_renders_to_a_format_a_plugin_writes()
+    {
+        using var engine = SinewEngine.Create(new SinewOptions { Output = TextWriter.Null, Notes = TextWriter.Null });
+        Sinew.Engine.Value? rendered = null;
+        engine.Interpreter.Renderers["fake"] = (value, path, options, span) => rendered = value;
+        Assert.Empty(engine.SaveNotebook(Text, Path.Combine(_folder, "nb.snwnb"), Path.Combine(_folder, "nb.fake")));
+        var report = Assert.IsType<Sinew.Engine.Reports.ReportValue>(rendered);
+        Assert.Equal("Sales", report.Title);
+    }
+
+    [Fact]
+    public void A_format_no_plugin_writes_says_which_plugin_to_add()
+    {
+        using var engine = SinewEngine.Create(new SinewOptions { Output = TextWriter.Null, Notes = TextWriter.Null });
+        var error = Assert.Single(engine.SaveNotebook(Text, Path.Combine(_folder, "nb.snwnb"), Path.Combine(_folder, "nb.pdf")));
+        Assert.Contains("no plugin of this project writes .pdf files", error.Message, StringComparison.Ordinal);
+        Assert.Contains("sinew add documents", error.Hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_failing_cell_shows_its_error_and_the_rest_still_run()
     {
         const string text = "```sinew\nnope + 1\n```\n\n```sinew\nprint(\"after\")\n```\n";

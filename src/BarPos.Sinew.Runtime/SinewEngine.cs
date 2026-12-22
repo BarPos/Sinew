@@ -281,10 +281,16 @@ public sealed class SinewResult
 public sealed class SinewEngine : IDisposable
 {
     private readonly Interpreter _interpreter;
+
+    /// <summary>The interpreter, for tests.</summary>
+    internal Interpreter Interpreter => _interpreter;
     private readonly SinewOptions _options;
     private readonly Pictures _pictures;
     private readonly List<PluginProcess> _plugins = [];
     private string? _projectError;
+
+    /// <summary>The project's installed packages, for formats that plugins write.</summary>
+    private IReadOnlyList<InstalledPackage> _available = [];
 
     private SinewEngine(SinewOptions options)
     {
@@ -711,6 +717,7 @@ public sealed class SinewEngine : IDisposable
         try
         {
             var available = new PackageManager(workspace, new Registry(Registry.DefaultLocation), TextWriter.Null).Available();
+            _available = available;
             _interpreter.Modules = new PackageModules(available, _plugins);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or PackageException)
@@ -1005,7 +1012,15 @@ public sealed class SinewEngine : IDisposable
         string fullPath = Path.GetFullPath(targetPath);
         try
         {
-            _pictures.Save(report, fullPath, targetPath, default, default);
+            string extension = Path.GetExtension(fullPath).ToLowerInvariant();
+            if (Pictures.Formats.Contains(extension))
+            {
+                _pictures.Save(report, fullPath, targetPath, default, default);
+            }
+            else
+            {
+                RendererFor(extension[1..])(report, fullPath, null, default);
+            }
         }
         catch (SinewException ex)
         {
@@ -1013,6 +1028,33 @@ public sealed class SinewEngine : IDisposable
         }
 
         return errors;
+    }
+
+    /// <summary>
+    /// The renderer of a format a plugin writes, such as pdf: one a cell already loaded with use, or else the first
+    /// installed plugin of the project that writes it.
+    /// </summary>
+    private Action<Value, string, RecordValue?, TextSpan> RendererFor(string format)
+    {
+        if (_interpreter.Renderers.TryGetValue(format, out var renderer))
+        {
+            return renderer;
+        }
+
+        foreach (var package in _available.Where(p => p.Kind == "plugin"))
+        {
+            string code = "use " + package.ModuleName;
+            _interpreter.LoadModule(package.ModuleName, new TextSpan(new SourceText(code, "<render>"), 4, code.Length - 4));
+            if (_interpreter.Renderers.TryGetValue(format, out renderer))
+            {
+                return renderer;
+            }
+        }
+
+        throw SinewException.Runtime(
+            $"no plugin of this project writes .{format} files",
+            null,
+            format is "pdf" or "docx" or "doc" or "rtf" ? "add one with: sinew add documents" : $"Sinew writes {string.Join(", ", Pictures.Formats)}");
     }
 
     /// <summary>

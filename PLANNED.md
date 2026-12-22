@@ -66,6 +66,6 @@ Features that could be added to Sinew, with a priority and a rough effort for ea
 | ~~40~~ | ~~Plugin contract 3, part B: chart marks from plugins drawn by core, charts sent to plugins~~ (charts reach plugins as SVG pictures since #45; `show … as` names from plugins moved to row 45) | ~~High~~ | ~~M–L~~ | ~~idea~~ | [#48](https://github.com/BarPos/Sinew/pull/48) |
 | 41 | ~~`tables` plugin: styled, publication-ready tables for the terminal, HTML, PDF, Word and Excel~~; later rollups, crosstabs and fuzzy joins | Medium | M | idea | [#47](https://github.com/BarPos/Sinew/pull/47), [SinewPackages#3](https://github.com/BarPos/SinewPackages/pull/3) |
 | 42 | ~~`charts` plugin: box, violin, density, smooth, candles, waterfall~~, sankey, treemap and other marks; annotations and themes | Medium | M–L | idea | [#49](https://github.com/BarPos/Sinew/pull/49), [SinewPackages#4](https://github.com/BarPos/SinewPackages/pull/4) |
-| 43 | `sinew render --to <format>` for formats that plugins add, such as PDF | Medium | S | idea | |
-| 44 | `documents` plugin: reports and notebooks to PDF (through Typst), .docx, .doc, .rtf and HTML, with maths, references, citations and templates | High | L | idea | |
+| ~~43~~ | ~~`sinew render --to <format>` for formats that plugins add, such as PDF~~ | ~~Medium~~ | ~~S~~ | ~~idea~~ | [#50](https://github.com/BarPos/Sinew/pull/50) |
+| 44 | ~~`documents` plugin: reports and notebooks to PDF (through Typst), .docx~~, .doc, .rtf ~~and HTML, with maths, references, citations and templates~~ | High | L | idea | [SinewPackages#5](https://github.com/BarPos/SinewPackages/pull/5) |
 | 45 | `show … as` names from plugins, such as `show t as treemap`, picking the plugin's mark or presenter | Low | S | idea | |

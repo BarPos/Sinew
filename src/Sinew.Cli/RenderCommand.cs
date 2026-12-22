@@ -4,8 +4,8 @@ using Sinew.Syntax;
 namespace Sinew.Cli;
 
 /// <summary>
-/// <c>sinew render notebook.snwnb [--to html|md] [-o file]</c>: runs a notebook's code cells in order and saves
-/// the text, the code and what each cell showed as one HTML or Markdown page.
+/// <c>sinew render notebook.snwnb [--to html|md|format] [-o file]</c>: runs a notebook's code cells in order and saves
+/// the text, the code and what each cell showed as one HTML or Markdown page, or in a format a plugin writes, such as PDF.
 /// </summary>
 internal static class RenderCommand
 {
@@ -14,11 +14,13 @@ internal static class RenderCommand
         if (args.Any(a => a is "--help" or "-h") || args.Length == 0)
         {
             Console.WriteLine("""
-                Usage: sinew render notebook.snwnb [--to html|md] [-o file]
+                Usage: sinew render notebook.snwnb [--to html|md|format] [-o file]
 
                 Runs the code cells of a notebook from top to bottom and saves the text, the code and
                 what every cell showed as one page. The default is HTML next to the notebook
                 (notebook.html); --to md writes Markdown with the charts as SVG files beside it.
+                Other formats, such as --to pdf or --to docx, are written by a plugin of the project
+                (sinew add documents).
                 A cell that fails shows its error on the page, the following cells still run, and
                 the command exits with 1.
                 """);
@@ -58,9 +60,10 @@ internal static class RenderCommand
             to = "md";
         }
 
-        if (to is not ("html" or "md"))
+        to = to.TrimStart('.');
+        if (to.Length == 0 || !to.All(char.IsAsciiLetterOrDigit))
         {
-            Console.Error.WriteLine($"sinew: --to must be html or md, not '{to}'");
+            Console.Error.WriteLine($"sinew: --to takes a format such as html, md or pdf, not '{to}'");
             return 2;
         }
 
