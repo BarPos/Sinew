@@ -214,5 +214,5 @@ Every message starts with the function's name, such as `tables.hide:`.
 ## Limits
 
 - Data functions pass the whole table to the plugin. Fuzzy matching compares each row with every row of the other table that has the same `by` values, so use `by` for tables with tens of thousands of rows.
-- `.xlsx` output keeps the colours of `icons` but not the icons themselves, so its cells stay numbers.
+- In `.xlsx` files, Sinew 2026.12.22 keeps the colours of `icons` but not the icons themselves. Later releases keep both, and the cells stay numbers.
 - `.md` output has no spanners, colours or bars, as Markdown cannot show them.
