@@ -16,7 +16,7 @@ public static class SvgWriter
             sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         }
 
-        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(scene.Width)}\" height=\"{N(scene.Height)}\" viewBox=\"0 0 {N(scene.Width)} {N(scene.Height)}\" role=\"img\" font-family=\"{FontFamily}\">\n");
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(scene.Width)}\" height=\"{N(scene.Height)}\" viewBox=\"0 0 {N(scene.Width)} {N(scene.Height)}\" role=\"img\" font-family=\"{Escape(scene.FontFamily ?? FontFamily).Replace("\"", "&quot;", StringComparison.Ordinal)}\">\n");
         if (scene.Title is { } title)
         {
             sb.Append("  <title>").Append(Escape(title)).Append("</title>\n");

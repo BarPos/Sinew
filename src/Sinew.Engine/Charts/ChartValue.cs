@@ -55,6 +55,70 @@ public interface IPluginMark
 }
 
 /// <summary>
+/// How a chart looks beyond the light and dark themes, set by plugins' chart functions. Null fields keep the theme's.
+/// Colours are names or #rrggbb codes. Axis formats are number, plain, percent, compact or currency.
+/// </summary>
+public sealed record ChartStyle
+{
+    public ImmutableArray<string>? Palette { get; init; }
+
+    public ImmutableArray<string>? Ramp { get; init; }
+
+    public string? Background { get; init; }
+
+    public string? Ink { get; init; }
+
+    public string? Muted { get; init; }
+
+    public string? Grid { get; init; }
+
+    public bool? GridLines { get; init; }
+
+    public string? Font { get; init; }
+
+    /// <summary>top, bottom or none.</summary>
+    public string? Legend { get; init; }
+
+    public string? XFormat { get; init; }
+
+    public string? YFormat { get; init; }
+
+    public string? XPrefix { get; init; }
+
+    public string? XSuffix { get; init; }
+
+    public string? YPrefix { get; init; }
+
+    public string? YSuffix { get; init; }
+
+    public int? XPlaces { get; init; }
+
+    public int? YPlaces { get; init; }
+
+    /// <summary>This style with the fields <paramref name="other"/> sets laid over it.</summary>
+    public ChartStyle Merge(ChartStyle? other) => other is null ? this : new ChartStyle
+    {
+        Palette = other.Palette ?? Palette,
+        Ramp = other.Ramp ?? Ramp,
+        Background = other.Background ?? Background,
+        Ink = other.Ink ?? Ink,
+        Muted = other.Muted ?? Muted,
+        Grid = other.Grid ?? Grid,
+        GridLines = other.GridLines ?? GridLines,
+        Font = other.Font ?? Font,
+        Legend = other.Legend ?? Legend,
+        XFormat = other.XFormat ?? XFormat,
+        YFormat = other.YFormat ?? YFormat,
+        XPrefix = other.XPrefix ?? XPrefix,
+        XSuffix = other.XSuffix ?? XSuffix,
+        YPrefix = other.YPrefix ?? YPrefix,
+        YSuffix = other.YSuffix ?? YSuffix,
+        XPlaces = other.XPlaces ?? XPlaces,
+        YPlaces = other.YPlaces ?? YPlaces,
+    };
+}
+
+/// <summary>
 /// An encoding as written, such as <c>x: month</c> or <c>color: "gray"</c>. It is evaluated for every row
 /// of the chart's table when the chart is drawn; an expression that uses no column is a constant.
 /// </summary>
@@ -136,6 +200,12 @@ public sealed record ChartValue(TableValue Table, ImmutableArray<Encoding> Encod
     /// <summary>The name of the table the chart was made from, for previews.</summary>
     public string? Source { get; init; }
 
+    /// <summary>How it looks beyond its theme, as plugins' chart functions set it; null for the theme as it is.</summary>
+    public ChartStyle? Style { get; init; }
+
+    /// <summary>Rows of the table that stand out; the other rows of layers drawn from the table are muted. Null for none.</summary>
+    public ImmutableHashSet<int>? Highlight { get; init; }
+
     /// <summary>The encoding for <paramref name="channel"/> in <paramref name="layer"/>, falling back to the chart's.</summary>
     public Encoding? Get(string channel, LayerValue? layer = null)
         => layer?.Get(channel) ?? Encodings.FirstOrDefault(e => e.Channel == channel);
@@ -155,3 +225,6 @@ public sealed record ChartValue(TableValue Table, ImmutableArray<Encoding> Encod
         return new ResolvedEncoding(encoding.Channel, encoding.Title, Evaluator.EvaluateRows(interpreter, bound, Frame.All(data)), null);
     }
 }
+
+/// <summary>A name a plugin adds for <c>show … as</c>: it makes the value to show (a chart, a picture, a plugin's value) from the shown one.</summary>
+public sealed record PluginShow(string Name, string Description, string Plugin, Func<Value, string?, TextSpan?, Value> Make);

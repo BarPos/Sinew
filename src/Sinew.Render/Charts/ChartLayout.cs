@@ -32,6 +32,7 @@ public static class ChartLayout
         var scene = new Scene(chart.Width, chart.Height, theme.Surface)
         {
             Title = chart.Title ?? DefaultTitle(plot),
+            FontFamily = chart.Style?.Font,
         };
 
         double top = Pad;
@@ -48,9 +49,23 @@ public static class ChartLayout
             top += SubtitleSize + 8;
         }
 
-        top = Legend(scene, plot, Pad, top, width);
+        string legend = chart.Style?.Legend ?? "top";
+        if (legend == "top")
+        {
+            top = Legend(scene, plot, Pad, top, width);
+        }
 
         double bottom = chart.Height - Pad;
+        if (legend == "bottom")
+        {
+            // measured on a scratch scene, then drawn along the bottom edge
+            double height = Legend(new Scene(chart.Width, chart.Height, theme.Surface), plot, Pad, 0, width);
+            if (height > 0)
+            {
+                Legend(scene, plot, Pad, bottom - height, width);
+                bottom -= height + 6;
+            }
+        }
         if (plot.MissingRows > 0)
         {
             string note = plot.MissingRows == 1
@@ -283,7 +298,7 @@ public static class ChartLayout
             double halfWidth = (d.Width ?? 0.6) / 2, halfHeight = (d.Height ?? 0.6) / 2;
             var (x1, x2) = plot.X.IsBand ? (area.X(d.Xd - halfWidth), area.X(d.Xd + halfWidth)) : (area.X(d.Xd), area.X(d.X2d ?? d.Xd));
             var (y1, y2) = plot.Y.IsBand ? (area.Y(d.Yd - halfHeight), area.Y(d.Yd + halfHeight)) : (area.Y(d.Yd), area.Y(d.Y2d ?? d.Yd));
-            var color = d.SeriesIndex >= 0 || layer.Color is not null || d.ColorValue is not null ? plot.ColorOf(layer, d) : plot.SeriesColor(0);
+            var color = d.SeriesIndex >= 0 || layer.Color is not null || d.ColorValue is not null ? plot.ColorOf(layer, d) : plot.Mute(layer, d, plot.SeriesColor(0));
             scene.Add(new RectShape(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(1, Math.Abs(x2 - x1)), Math.Max(1, Math.Abs(y2 - y1)), color, d.Opacity ?? 0.85) { Tip = d.Tip });
             if (d.Label is { Length: > 0 } label && Math.Abs(x2 - x1) > 24 && Math.Abs(y2 - y1) > LabelSize + 4)
             {
@@ -305,7 +320,7 @@ public static class ChartLayout
             }
 
             var first = shape.First();
-            var color = first.SeriesIndex >= 0 || layer.Color is not null || first.ColorValue is not null ? plot.ColorOf(layer, first) : plot.SeriesColor(0);
+            var color = first.SeriesIndex >= 0 || layer.Color is not null || first.ColorValue is not null ? plot.ColorOf(layer, first) : plot.Mute(layer, first, plot.SeriesColor(0));
             scene.Add(new PolygonShape(points, color, first.Opacity ?? 0.7, color, first.Opacity is double o && o < 0.5 ? 0 : 1) { Tip = first.Tip.Length > 0 ? first.Tip : null });
         }
     }
@@ -342,7 +357,8 @@ public static class ChartLayout
         var theme = plot.Theme;
 
         // Horizontal gridlines at y ticks, or vertical ones at x ticks for horizontal bars.
-        if (!plot.Y.IsBand)
+        bool grid = plot.Chart.Style?.GridLines != false;
+        if (grid && !plot.Y.IsBand)
         {
             foreach (var (position, _) in plot.Y.Ticks)
             {
@@ -351,7 +367,7 @@ public static class ChartLayout
             }
         }
 
-        if (!plot.X.IsBand && plot.Y.IsBand)
+        if (grid && !plot.X.IsBand && plot.Y.IsBand)
         {
             foreach (var (position, _) in plot.X.Ticks)
             {

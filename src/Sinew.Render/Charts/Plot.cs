@@ -112,6 +112,9 @@ public sealed class PlotLayer
     public List<(bool Vertical, double Position, Value Value, string? Label)> Rules { get; } = [];
 
     public bool HasSeries => Data.Any(d => d.SeriesIndex >= 0);
+
+    /// <summary>Drawn from a table of its own, as plugin marks' layers are, so a highlight of the chart's rows leaves it alone.</summary>
+    public bool OwnTable { get; set; }
 }
 
 /// <summary>An axis: how values map to positions, and its ticks.</summary>
@@ -211,8 +214,20 @@ public sealed class Plot
 
     public Rgb SeriesColor(int index) => Theme.SeriesColor(index);
 
+    /// <summary>Whether a datum is drawn muted: the chart highlights some rows of its table, and not this one.</summary>
+    public bool Muted(PlotLayer layer, Datum datum)
+        => Chart.Highlight is { } highlight && !layer.OwnTable && layer.Mark != Mark.Rule && !highlight.Contains(datum.Row);
+
+    /// <summary>A colour, or the muted grey when the datum is not highlighted.</summary>
+    public Rgb Mute(PlotLayer layer, Datum datum, Rgb color) => Muted(layer, datum) ? Theme.Other : color;
+
     public Rgb ColorOf(PlotLayer layer, Datum datum)
     {
+        if (Muted(layer, datum))
+        {
+            return Theme.Other;
+        }
+
         if (datum.ColorValue is double v && ColorRange is var (min, max))
         {
             return Theme.Ramp(max == min ? 0.5 : (v - min) / (max - min));
@@ -266,7 +281,7 @@ public static class PlotBuilder
 {
     public static Plot Build(ChartValue chart)
     {
-        var theme = Theme.Named(chart.Theme);
+        var theme = Theme.For(chart);
         var plot = new Plot(chart, theme);
         var data = chart.Table.Data;
 
@@ -415,6 +430,7 @@ public static class PlotBuilder
             var built = ownData.TryGetValue(layer, out var own)
                 ? BuildLayer(plot, layer, enc, FacetsOf(own), [], horizontal, own.RowCount)
                 : BuildLayer(plot, layer, enc, facets, missing, horizontal, data.RowCount);
+            built.OwnTable = own is not null;
             plot.Layers.Add(built);
 
             // values with an error margin get error bars, as if errorbar() had been added
@@ -438,6 +454,12 @@ public static class PlotBuilder
         }
 
         Domains(plot, anyBars || resolved.Any(r => r.Layer.Mark == Mark.Area));
+        if (chart.Style is { } style)
+        {
+            Ticks.Relabel(plot.X, style.XFormat, style.XPrefix, style.XSuffix, style.XPlaces);
+            Ticks.Relabel(plot.Y, style.YFormat, style.YPrefix, style.YSuffix, style.YPlaces);
+        }
+
         return plot;
     }
 

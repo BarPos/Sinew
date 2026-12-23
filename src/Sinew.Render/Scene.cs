@@ -114,6 +114,9 @@ public sealed class Scene
     /// <summary>The accessible title of the picture.</summary>
     public string? Title { get; set; }
 
+    /// <summary>A font family for SVG in place of the default; PNG and terminals keep their own fonts.</summary>
+    public string? FontFamily { get; set; }
+
     public List<Shape> Shapes { get; } = [];
 
     public void Add(Shape shape) => Shapes.Add(shape);

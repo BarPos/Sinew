@@ -1214,6 +1214,10 @@ public sealed class SinewEngine : IDisposable
         {
             return new SinewError(ex);
         }
+        finally
+        {
+            insight?.ShowNames.AddRange(_interpreter.PluginShows.Values.Select(s => (s.Name, $"{s.Plugin}: {s.Description}")));
+        }
     }
 
     private static Value FromClr(object? value) => value switch

@@ -245,16 +245,98 @@ internal static class PluginModule
             })));
         }
 
+        var marks = new Dictionary<string, RuntimePluginMark>(StringComparer.Ordinal);
         foreach (var markNode in description["marks"] as JsonArray ?? [])
         {
             string name = (string?)markNode!["name"] ?? "";
             var channels = (markNode["channels"] as JsonArray ?? []).Select(c => (string?)c ?? "").Where(c => c.Length > 0).ToList();
             var mark = new RuntimePluginMark(process, moduleName, name, channels, interpreter);
+            marks[name] = mark;
             members.Add(new(name, Charts.PluginMarkFunction(mark, $"{moduleName}.{name}")));
             foreach (string channel in channels)
             {
                 interpreter.PluginChannels.Add(channel.TrimEnd('?'));
             }
+        }
+
+        foreach (var function in description["chart_functions"] as JsonArray ?? [])
+        {
+            string name = (string?)function!["name"] ?? "";
+            var parameters = (function["parameters"] as JsonArray ?? []).Select(p => (string?)p ?? "").ToList();
+            members.Add(new(name, new BuiltinFunction($"{moduleName}.{name}", ["chart", .. parameters], ctx =>
+            {
+                if (ctx[0] is not global::Sinew.Engine.Charts.ChartValue chart)
+                {
+                    throw ctx.Error($"{moduleName}.{name} changes a chart, but got a {ctx[0]?.TypeName ?? "nothing"}", 0,
+                        $"write: chart(t, x: …, y: …) + line() | {moduleName}.{name}(…)");
+                }
+
+                try
+                {
+                    var arguments = new JsonArray([.. ctx.Arguments.Skip(1).Select(a => PluginProtocol.ToJson(a is null ? null : PluginValues.ToClr(a, process, ctx.Interpreter))),
+                        .. ctx.Rest.Select(a => PluginProtocol.ToJson(PluginValues.ToClr(a, process, ctx.Interpreter)))]);
+                    while (arguments.Count > 0 && arguments[^1] is null)
+                    {
+                        arguments.RemoveAt(arguments.Count - 1);
+                    }
+
+                    var result = process.Request("chart", new JsonObject
+                    {
+                        ["function"] = name,
+                        ["chart"] = PluginProtocol.ToJson(ChartBridge.ToSinew(chart, process, ctx.Interpreter)),
+                        ["arguments"] = arguments,
+                    });
+                    return ChartBridge.Apply(chart, result as JsonObject ?? [], moduleName, name, ctx.Interpreter, ctx.Span);
+                }
+                catch (SinewPluginException ex)
+                {
+                    throw ctx.Error($"{moduleName}.{name}: {ex.Message}");
+                }
+            })));
+        }
+
+        foreach (var show in description["shows"] as JsonArray ?? [])
+        {
+            string name = (string?)show!["name"] ?? "";
+            string description_ = (string?)show["description"] ?? "";
+            string? markName = (string?)show["mark"];
+            string? functionName = (string?)show["function"];
+            var specs = (show["channels"] as JsonArray ?? []).Select(c => (string?)c ?? "").Where(c => c.Length > 0).ToList();
+            if (name.Length == 0)
+            {
+                continue;
+            }
+
+            Func<Value, string?, TextSpan?, Value> make;
+            if (markName is not null && marks.TryGetValue(markName, out var showMark))
+            {
+                make = (value, label, at) => ChartBridge.ShowWithMark(value, label, at, name, showMark, specs, interpreter);
+            }
+            else if (functionName is not null)
+            {
+                make = (value, label, at) =>
+                {
+                    try
+                    {
+                        var result = process.Request("call", new JsonObject
+                        {
+                            ["function"] = functionName,
+                            ["arguments"] = new JsonArray(PluginProtocol.ToJson(PluginValues.ToClr(value, process, interpreter)), label is null ? null : JsonValue.Create(label)),
+                        });
+                        return PluginValues.FromClr(PluginProtocol.FromJson(result), interpreter, at ?? default, process);
+                    }
+                    catch (SinewPluginException ex)
+                    {
+                        throw SinewException.Runtime($"show as {name}: {ex.Message}", at);
+                    }
+                };
+            }
+            else
+            {
+                continue;
+            }
+
+            interpreter.PluginShows[name] = new global::Sinew.Engine.Charts.PluginShow(name, description_, moduleName, make);
         }
 
         foreach (var reader in description["readers"] as JsonArray ?? [])
@@ -366,67 +448,9 @@ internal sealed class RuntimePluginMark(PluginProcess process, string plugin, st
             throw SinewException.Runtime($"{plugin}.{name}: {ex.Message}", span);
         }
 
-        var layers = new List<LayerValue>();
-        foreach (var node in result as JsonArray ?? [])
-        {
-            string markName = (string?)node!["mark"] ?? "";
-            var mark = MarkOf(markName)
-                ?? throw SinewException.Runtime($"{plugin}.{name}: the plugin asked for a mark '{markName}' this sinew does not draw", span, "run sinew update");
-            if (PluginProtocol.FromJson(node["data"]) is not SinewTable table)
-            {
-                throw SinewException.Runtime($"{plugin}.{name}: the plugin returned a layer without rows", span);
-            }
-
-            var data = new TableValue(new DataNode(span, PluginValues.ToTableData(table, $"{plugin}.{name}", interpreter)), interpreter.Tables);
-            var encodings = ImmutableArray.CreateBuilder<Encoding>();
-            foreach (var (channel, column) in node["encodings"] as JsonObject ?? [])
-            {
-                string columnName = (string?)column ?? "";
-                if (!table.Columns.Any(c => c.Name == columnName))
-                {
-                    throw SinewException.Runtime($"{plugin}.{name}: the plugin drew {channel} from a column '{columnName}' its rows do not have", span);
-                }
-
-                encodings.Add(new Encoding(channel, new NameExpr(span, columnName), env));
-            }
-
-            foreach (var (channel, constant) in node["constants"] as JsonObject ?? [])
-            {
-                Expr? expr = PluginProtocol.FromJson(constant) switch
-                {
-                    string text => new StringExpr(span, [new TextSegment(text)]),
-                    bool flag => new BoolExpr(span, flag),
-                    long number => new NumberExpr(span, number),
-                    double number => new NumberExpr(span, (decimal)number),
-                    decimal number => new NumberExpr(span, number),
-                    _ => null,
-                };
-                if (expr is not null && encodings.All(e => e.Channel != channel))
-                {
-                    encodings.Add(new Encoding(channel, expr, env));
-                }
-            }
-
-            layers.Add(new LayerValue(mark, encodings.ToImmutable(), span) { Data = data, Panel = (bool?)node["panel"] ?? false });
-        }
-
-        return layers;
+        return ChartBridge.ReadLayers(result as JsonArray, plugin, name, env, span, interpreter);
     }
 
-    private static Mark? MarkOf(string name) => name switch
-    {
-        "line" => Mark.Line,
-        "bars" => Mark.Bars,
-        "points" => Mark.Points,
-        "area" => Mark.Area,
-        "rule" => Mark.Rule,
-        "text" => Mark.Text,
-        "errorbar" => Mark.ErrorBar,
-        "heat" => Mark.Heat,
-        "rect" => Mark.Rect,
-        "shape" => Mark.Shape,
-        _ => null,
-    };
 }
 
 /// <summary>A plugin's own value: its data, kept as the plugin returned it, and the plugin that presents it.</summary>
@@ -543,12 +567,13 @@ internal static class PluginValues
                 Document = other.Formats.Contains("sdm") ? Documents.Blocks(other.PresentClr("sdm", null)) : null,
             },
             global::Sinew.Engine.Reports.ReportValue report when rich && interpreter is not null => Documents.FromReport(report, interpreter, target),
+            global::Sinew.Engine.Charts.ChartValue chart when target is { Understands: >= 4 } && interpreter is not null => ChartBridge.ToSinew(chart, target, interpreter),
             global::Sinew.Engine.Charts.ChartValue chart when rich => Documents.ChartPicture(chart),
             _ => ValueText.Repr(value),
         };
     }
 
-    private static SinewTable ToTable(TableData data, bool rich)
+    internal static SinewTable ToTable(TableData data, bool rich)
     {
         var columns = data.Schema.Columns.Select(c => new SinewColumn(
             c.Name,

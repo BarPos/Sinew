@@ -165,6 +165,18 @@ internal sealed class Document
             return items;
         }
 
+        // show … as → the representations, and those plugins in use add
+        if (System.Text.RegularExpressions.Regex.IsMatch(ShowLineBefore(wordStart), @"^\s*show\b.*\bas\s+$"))
+        {
+            items.AddRange(Sinew.Render.ShowRules.Names.Select(n => new Completion(n, CompletionKind.Constant, 0)));
+            if (insight is not null)
+            {
+                items.AddRange(insight.ShowNames.Select(s => new Completion(s.Name, CompletionKind.Constant, 0, s.Description)));
+            }
+
+            return items;
+        }
+
         int before = wordStart - 1;
         while (before >= 0 && Text[before] is ' ' or '\t')
         {
@@ -256,6 +268,13 @@ internal sealed class Document
             RecordT record => $"{word}: record\n" + string.Join('\n', record.Fields.Select(f => "  " + Typed(f.Name, f.Type))),
             _ => Typed(word, type),
         };
+    }
+
+    /// <summary>The text of the line before <paramref name="offset"/>.</summary>
+    private string ShowLineBefore(int offset)
+    {
+        var (line, _) = PositionOf(offset);
+        return Text[_lineStarts[line]..offset];
     }
 
     private CheckInsight? InsightFor(int offset)
