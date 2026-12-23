@@ -615,13 +615,18 @@ internal static class PluginValues
                     bool b => BoolValue.Of(b),
                     DateOnly d => new DateValue(d),
                     DateTime dt => new DateTimeValue(dt),
+                    string text => new TextValue(text),
+                    // lists and records stay lists and records, as they were sent
+                    System.Collections.IEnumerable or IReadOnlyDictionary<string, object?> when interpreter is not null
+                        => FromClr(cell, interpreter, default),
                     _ => new TextValue(Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) ?? ""),
                 };
             }
 
             columns.Add(column);
             var info = table.Columns[c];
-            declared.Add(info.Type switch
+            bool nested = column.Any(v => v is ListValue or RecordValue);
+            declared.Add(nested ? null : info.Type switch
             {
                 "number" when info.Unit is not null || info.Places is not null => new ColumnType(
                     ColumnKind.Number,

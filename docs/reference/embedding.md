@@ -58,6 +58,7 @@ One engine keeps its bindings between runs, like a REPL session. Dispose it to s
 | `TerminalWidth`, `TerminalColor` | how charts drawn as text look |
 | `TerminalGraphics` | `"kitty"` or `"sixel"` to draw charts as images in those terminal protocols, `"auto"` to follow `[settings] graphics` or the terminal, or null for text ([more](show.md#pictures-in-the-terminal)) |
 | `AllowRebinding` | lets a name be bound again, as in the REPL; programs bind each name once |
+| `Shown` | called for each value `show` draws, after its text is written, with a `SinewShown`: its `Kind` (`chart`, `sparkline`, `picture`, `table`, `report`, `text`, or a plugin value's kind such as `styled_table`), its `Label`, the `Text` written, and `Render(ShownFormat.Svg, Png, Html or Markdown)`, which returns the value as that file's bytes or null when it has no such form. Editors use it to draw charts, pictures and styled tables themselves |
 
 ## The engine
 

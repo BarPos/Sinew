@@ -150,7 +150,12 @@ public static class Charts
                     $"the options after 'with' must be a record, not a {other.TypeName}", ctx.SpanOf(2), "write: save \"out/report.pdf\" with { paper: \"A4\" }"),
             };
             string extension = Path.GetExtension(path).TrimStart('.');
-            if (ctx.Interpreter.Renderers.TryGetValue(extension, out var renderer))
+            // a plugin's own value keeps its own picture of a format it can make, such as a styled table's html,
+            // even when another plugin writes every file of that format
+            string format = extension.ToLowerInvariant() switch { "md" => "markdown", var other => other };
+            bool ownPicture = ctx[0] is PluginObjectValue own && (own.CanPresent(format) || own.CanWrite(format))
+                && extension.ToLowerInvariant() is "html" or "md" or "svg" or "png" or "csv" or "xlsx";
+            if (!ownPicture && ctx.Interpreter.Renderers.TryGetValue(extension, out var renderer))
             {
                 string target = Path.GetFullPath(Path.Combine(ctx.Interpreter.Tables.OutputDirectory ?? ctx.Interpreter.Tables.BaseDirectory, path));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
