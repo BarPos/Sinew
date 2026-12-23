@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../Sinew.Engine/Sinew.Engine.csproj" />
+    <ProjectReference Include="../BarPos.Sinew.Sdk/BarPos.Sinew.Sdk.csproj" />
+    <InternalsVisibleTo Include="Sinew.Tests.Unit" />
   </ItemGroup>
 
   <!-- Subsets of DejaVu Sans (see Fonts/LICENSE-DejaVu.txt), so PNG text looks the same everywhere. -->
