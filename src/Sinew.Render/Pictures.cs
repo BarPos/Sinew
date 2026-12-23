@@ -14,6 +14,9 @@ namespace Sinew.Render;
 /// What show prints and what save writes. Show picks a representation (see <see cref="ShowRules"/>)
 /// and draws it for the terminal; save picks the format from the file extension.
 /// </summary>
+/// <summary>A value <c>show</c> drew: its kind (chart, picture, table, report, a plugin's kind such as styled_table…), the name it was shown by, the text written, and the value in other formats.</summary>
+public sealed record ShownValue(string Kind, string? Label, string Text, Func<string, byte[]?> Render);
+
 public sealed class Pictures : IPictures
 {
     public static readonly string[] Formats = [".svg", ".png", ".html", ".csv", ".md", ".xlsx"];
@@ -37,17 +40,64 @@ public sealed class Pictures : IPictures
     /// <summary>The Sinew version written in the footer of HTML reports, such as 2026.12.13.4.</summary>
     public string? Generator { get; init; }
 
+    /// <summary>Called for each value show draws, besides the text it writes; embedding programs use it to draw pictures themselves.</summary>
+    public Action<ShownValue>? Shown { get; set; }
+
     public string Show(Value value, string? label, string? representation, TextSpan? representationSpan)
     {
         if (value is Engine.Reports.ReportValue report)
         {
-            return ReportRenderer.Terminal(report, this, Width);
+            string reportText = ReportRenderer.Terminal(report, this, Width);
+            Shown?.Invoke(new ShownValue("report", label, reportText, format => RenderAs(report, format)));
+            return reportText;
         }
 
         var chosen = representation is null
             ? ShowRules.Pick(value, label, _interpreter.Tables)
             : ShowRules.Named(value, representation, label, _interpreter.Tables, representationSpan);
-        return Draw(chosen, label);
+        string text = Draw(chosen, label);
+        if (Shown is { } shown)
+        {
+            var (kind, drawn) = chosen switch
+            {
+                ChartRepresentation chart => ("chart", (Value?)chart.Chart),
+                SparklineRepresentation spark => ("sparkline", ShowRules.IndexLine(spark, _interpreter.Tables)),
+                PictureRepresentation picture => ("picture", picture.Picture),
+                ObjectRepresentation plugin => (plugin.Value.Object.Kind, plugin.Value),
+                TableRepresentation table => ("table", table.Table),
+                _ => ("text", null),
+            };
+            shown(new ShownValue(kind, label, text, format => drawn is null ? null : RenderAs(drawn, format)));
+        }
+
+        return text;
+    }
+
+    /// <summary>A value saved as svg, png, html or md into memory; null when it has no such form.</summary>
+    private byte[]? RenderAs(Value value, string format)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "sinew-shown-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(folder, "shown." + format);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Save(value, path, path, default, default);
+            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+        }
+        catch (SinewException)
+        {
+            return null;
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
     }
 
     /// <summary>What the REPL echoes for a value.</summary>

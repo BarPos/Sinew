@@ -245,7 +245,9 @@ public sealed class BoxPresenter : IPresenter
 | `svg`, `png` | `save "x.svg"`, `save "x.png"` | a `SinewPicture` |
 | `sdm` | other plugins that write documents | a `DocBlock`, a list of blocks or a `SinewDocument` |
 
-When a value's `sdm` presentation is a table (`DocTable`), Sinew also writes it as `.xlsx` and `.csv` itself, so the plugin does not need to: the workbook keeps the title, spanners (as merged cells), bold, fills, text colours, group and total rows, number formats with units and places, notes and source, and its cells keep their values. A plugin that presents `xlsx` or `csv` itself is asked instead.
+When a value's `sdm` presentation is a table (`DocTable`), Sinew also writes it as `.xlsx` and `.csv` itself, so the plugin does not need to: the workbook keeps the title, spanners (as merged cells), bold, fills, text colours, group and total rows, number formats with units and places, notes and source, and its cells keep their values. A number cell whose text starts with an icon and a space, such as `▲ 12%`, or is made only of icons, such as `★★★☆☆`, keeps the icon as part of its number format, so the cell is still a number. A plugin that presents `xlsx` or `csv` itself is asked instead.
+
+A plugin's value keeps its own picture of `.html`, `.md`, `.svg`, `.png`, `.csv` and `.xlsx`, even when another plugin in use writes every file of that format (as a document writer does for `.html`).
 
 At the terminal, `present` gets `{ width, color }`: the columns available and whether the terminal shows colours.
 

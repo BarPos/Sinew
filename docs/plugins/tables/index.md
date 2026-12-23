@@ -7,7 +7,7 @@ has_children: true
 
 # Styled tables
 
-The `tables` plugin turns a Sinew table into a table ready to publish: a title and subtitle, labels over groups of columns, number formats, colours, bars and sparklines in cells, group rows with subtotals, a totals row, footnotes and a source line. The same styled table shows in the terminal, saves as HTML, Markdown and Excel, goes into reports, and goes into PDF and Word documents as a real table through the [documents](../documents/index.md) plugin.
+The `tables` plugin turns a Sinew table into a table ready to publish: a title and subtitle, labels over groups of columns, number formats, colours, bars and sparklines in cells, group rows with subtotals, a totals row, icons, footnotes and a source line. It also shapes data in ways Sinew's own verbs do not: rollups, crosstabs, joins on similar names or the nearest date, finding duplicates, and transposing. The same styled table shows in the terminal, saves as HTML, Markdown and Excel, goes into reports, and goes into PDF and Word documents as a real table through the [documents](../documents/index.md) plugin.
 
 ## Install
 
@@ -17,7 +17,7 @@ In a project:
 sinew add tables
 ```
 
-`sinew` asks once before installing it, as it does for every plugin ([Using plugins](../using-plugins.md)). It needs Sinew 2026.12.22 or later, the first release with plugin contract 3.
+`sinew` asks once before installing it, as it does for every plugin ([Using plugins](../using-plugins.md)). It needs Sinew 2026.12.22 or later, the first release with plugin contract 3. Icons and the data functions came in version 0.2.0 of the plugin; a project that already has 0.1 moves to it with `sinew add tables@^0.2`.
 
 ## Five-minute start
 
@@ -70,11 +70,12 @@ Total          6,955.75 zl       64
 Source: CRM export
 ```
 
-Every function takes a table, or a table already styled, first, so they chain with `|`. The table's data does not change: styling only decides how it looks.
+Every styling function takes a table, or a table already styled, first, so they chain with `|`. The table's data does not change: styling only decides how it looks.
 
 ## What you get
 
-- 21 functions for titles, labels, spanners, formats, colours, bars, sparklines, groups, totals, notes and layout.
+- 22 functions for titles, labels, spanners, formats, colours, bars, icons, sparklines, groups, totals, notes and layout.
+- 7 data functions: `rollup`, `crosstab`, `fuzzy_join`, `dedupe`, `asof_join`, `transpose` and `split_rows`.
 - One styled table for every output: the terminal, `.html` (with sorting, search and paging on request), `.md`, `.xlsx`, `.csv`, reports, and PDF and Word through the documents plugin.
 - Units and `dec(n)` places shown without any formatting call.
 - Clear messages for misspelt columns, with a suggestion.
