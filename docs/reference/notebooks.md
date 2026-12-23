@@ -30,7 +30,7 @@ chart(by_region, x: region_id, y: total)
 
 ## The format
 
-- An optional front matter block, between `---` lines at the very top, may set `title:`. Without it the title is the file name.
+- An optional front matter block, between `---` lines at the very top, may set `title:`. Without it the title is the file name. Other `key: value` lines become the options of a plugin writer when `sinew render` writes a format a plugin makes, as if written after `save … with`: for example `template: report` and `toc: true` for a PDF from the documents plugin. Values may be text (quoted or not), `true` and `false`, numbers, dates such as `2026-12-23`, and lists, either `[a, b]` or one `- item` line each under the key. Sinew's own .html and .md output ignore them.
 - A code cell starts with a line of three backticks and `sinew`, and ends at the next line of three backticks. A word after `sinew` names the cell, as in ` ```sinew load `; editors show it, and it has no other meaning.
 - Everything else is Markdown text: headings, paragraphs, lists, quotes, links, `code` and code blocks in other languages, which stay text.
 - All code cells share one set of names, as if they were one script, in the order they appear.

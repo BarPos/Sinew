@@ -91,6 +91,12 @@ public sealed class SinewOptions
     /// <summary>The folder relative file paths are read from. Defaults to the current directory.</summary>
     public string? BaseDirectory { get; init; }
 
+    /// <summary>
+    /// Called for each value <c>show</c> draws, after its text is written, so that an editor can draw charts,
+    /// pictures and styled tables itself. The text output is unchanged.
+    /// </summary>
+    public Action<SinewShown>? Shown { get; init; }
+
     /// <summary>Where readers report what they detected in a file. When null, notes go with the output.</summary>
     public TextWriter? Notes { get; init; }
 
@@ -292,6 +298,9 @@ public sealed class SinewEngine : IDisposable
     /// <summary>The project's installed packages, for formats that plugins write.</summary>
     private IReadOnlyList<InstalledPackage> _available = [];
 
+    /// <summary>The packages a script of this project can load with <c>use</c>: their module names and kinds (sinew or plugin).</summary>
+    public IReadOnlyList<(string Name, string Kind)> AvailablePackages => [.. _available.Select(p => (p.ModuleName, p.Kind))];
+
     private SinewEngine(SinewOptions options)
     {
         _options = options;
@@ -312,6 +321,11 @@ public sealed class SinewEngine : IDisposable
                 ?? throw new ArgumentException($"unknown graphics mode '{options.TerminalGraphics}'; use auto, blocks, kitty or sixel", nameof(options)),
         };
         _interpreter.Pictures = _pictures;
+        if (options.Shown is { } onShown)
+        {
+            _pictures.Shown = shown => onShown(new SinewShown(shown));
+        }
+
         _interpreter.Tables.BaseDirectory = options.BaseDirectory ?? Directory.GetCurrentDirectory();
         _interpreter.Tables.Stdin = options.Stdin;
         _interpreter.Tables.OutputDirectory = options.OutputDirectory;
@@ -1019,7 +1033,8 @@ public sealed class SinewEngine : IDisposable
             }
             else
             {
-                RendererFor(extension[1..])(report, fullPath, null, default);
+                // the front matter's other keys are the plugin's save options, such as template: report
+                RendererFor(extension[1..])(report, fullPath, notebook.FrontMatter.Count == 0 ? null : FrontMatterOptions(notebook), default);
             }
         }
         catch (SinewException ex)
@@ -1028,6 +1043,22 @@ public sealed class SinewEngine : IDisposable
         }
 
         return errors;
+    }
+
+    private static RecordValue FrontMatterOptions(Notebook notebook)
+    {
+        static Value ToValue(object? value) => value switch
+        {
+            null => MissingValue.Instance,
+            string text => new TextValue(text),
+            bool flag => new BoolValue(flag),
+            decimal number => new NumberValue(number),
+            DateOnly date => new DateValue(date),
+            IEnumerable<object?> items => new ListValue([.. items.Select(ToValue)]),
+            _ => new TextValue(value.ToString() ?? ""),
+        };
+
+        return new RecordValue([.. notebook.FrontMatter.Select(f => KeyValuePair.Create(f.Key, ToValue(f.Value)))]);
     }
 
     /// <summary>
@@ -1233,4 +1264,49 @@ public sealed class SinewEngine : IDisposable
         IEnumerable items => new ListValue([.. items.Cast<object?>().Select(FromClr)]),
         _ => throw new ArgumentException($"cannot pass a {value.GetType().Name} to Sinew", nameof(value)),
     };
+}
+
+/// <summary>The formats <see cref="SinewShown.Render"/> makes.</summary>
+public enum ShownFormat
+{
+    /// <summary>An SVG picture.</summary>
+    Svg,
+
+    /// <summary>A PNG picture.</summary>
+    Png,
+
+    /// <summary>A self-contained HTML page.</summary>
+    Html,
+
+    /// <summary>Markdown text.</summary>
+    Markdown,
+}
+
+/// <summary>A value <c>show</c> drew, for <see cref="SinewOptions.Shown"/>.</summary>
+public sealed class SinewShown
+{
+    private readonly ShownValue _shown;
+
+    internal SinewShown(ShownValue shown) => _shown = shown;
+
+    /// <summary>
+    /// What was shown: chart, sparkline, picture, table, report, text, or the kind of a plugin's value, such as
+    /// styled_table.
+    /// </summary>
+    public string Kind => _shown.Kind;
+
+    /// <summary>The name the value was shown by, such as monthly in <c>show monthly | top 5</c>; null when it has none.</summary>
+    public string? Label => _shown.Label;
+
+    /// <summary>The text show wrote.</summary>
+    public string Text => _shown.Text;
+
+    /// <summary>The value as a file of <paramref name="format"/>; null when it has no such form (text has none).</summary>
+    public byte[]? Render(ShownFormat format) => _shown.Render(format switch
+    {
+        ShownFormat.Svg => "svg",
+        ShownFormat.Png => "png",
+        ShownFormat.Html => "html",
+        _ => "md",
+    });
 }

@@ -1,3 +1,4 @@
+using Sinew.Engine;
 using Sinew.Engine.Checking;
 using BarPos.Sinew.Runtime;
 using Sinew.Syntax;
@@ -160,8 +161,22 @@ internal sealed class Document
                 case RecordT record:
                     items.AddRange(record.Fields.Select(f => new Completion(f.Name, CompletionKind.Field, 0, Detail(f.Type))));
                     break;
+                case ModuleT module:
+                    items.AddRange(module.Module.Members.Select(m => new Completion(
+                        m.Key,
+                        m.Value is FunctionValue ? CompletionKind.Function : CompletionKind.Constant,
+                        0,
+                        MemberSignature(module.Module.Name, m.Key, m.Value))));
+                    break;
             }
 
+            return items;
+        }
+
+        // use → the packages the project has installed
+        if (LineBefore(wordStart).TrimEnd() == "use")
+        {
+            items.AddRange(Packages().Select(p => new Completion(p.Name, CompletionKind.Variable, 0, p.Kind == "plugin" ? "plugin" : "package")));
             return items;
         }
 
@@ -245,7 +260,16 @@ internal sealed class Document
 
         if (member)
         {
-            return null;
+            int targetEnd = start - 1;
+            int targetStart = targetEnd;
+            while (targetStart > 0 && IsNameChar(Text[targetStart - 1]))
+            {
+                targetStart--;
+            }
+
+            return insight.TypeOf(Text[targetStart..targetEnd], targetStart) is ModuleT module && module.Module.TryGet(word, out var memberValue)
+                ? MemberSignature(module.Module.Name, word, memberValue)
+                : null;
         }
 
         var type = insight.TypeOf(word, start + 1) ?? insight.Builtins.Where(b => b.Name == word).Select(b => b.Type).FirstOrDefault();
@@ -256,6 +280,28 @@ internal sealed class Document
             RecordT record => $"{word}: record\n" + string.Join('\n', record.Fields.Select(f => "  " + Typed(f.Name, f.Type))),
             _ => Typed(word, type),
         };
+    }
+
+    /// <summary>A package member as it is called, such as <c>charts.box(x, y, color?)</c>, or a chart mark's usage.</summary>
+    private static string MemberSignature(string module, string name, Sinew.Engine.Value value) => value switch
+    {
+        Sinew.Engine.Charts.SyntaxFunction syntax => syntax.Usage,
+        FunctionValue function => $"{module}.{name}({string.Join(", ", function.ParameterNames)})",
+        _ => $"{module}.{name}: {value.TypeName}",
+    };
+
+    /// <summary>The text of the line before <paramref name="offset"/>.</summary>
+    private string LineBefore(int offset)
+    {
+        var (line, _) = PositionOf(offset);
+        return Text[_lineStarts[line]..offset];
+    }
+
+    private List<(string Name, string Kind)> Packages()
+    {
+        string? directory = Path is null ? null : System.IO.Path.GetDirectoryName(Path);
+        using var engine = SinewEngine.Create(new SinewOptions { BaseDirectory = directory, Output = TextWriter.Null, Notes = TextWriter.Null });
+        return [.. engine.AvailablePackages];
     }
 
     private CheckInsight? InsightFor(int offset)

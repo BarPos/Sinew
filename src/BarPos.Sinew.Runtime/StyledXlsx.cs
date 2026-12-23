@@ -142,7 +142,7 @@ internal static class StyledXlsx
                         Fill: cell.Style?.Background,
                         Align: cell.Style?.Align ?? (docRow.Kind == "group" ? "left" : null),
                         Top: docRow.Kind == "total",
-                        Format: c < formats.Count ? formats[c] : null);
+                        Format: IconFormat(cell, column, c < formats.Count ? formats[c] : null));
                     Cell(sheet, styles, Reference(c, row), cell, look, column);
                     widths[c] = Math.Max(widths[c], Math.Min(60, cell.Text.Length + 2));
                     if (cell.Span > 1)
@@ -237,6 +237,35 @@ internal static class StyledXlsx
 
     private static string Quote(string text)
         => text.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
+
+    private static readonly char[] Icons = ['▲', '▶', '▼', '●', '◐', '○', '✓', '!', '✗'];
+
+    /// <summary>
+    /// The format of a number cell that a plugin wrote with an icon, such as <c>▲ 12%</c> or <c>★★★☆☆</c>: the icon
+    /// becomes a quoted part of the number format, so the cell stays a number. Other cells keep their column's format.
+    /// </summary>
+    private static string? IconFormat(DocCell cell, DocColumn? column, string? format)
+    {
+        if (cell.Value is not (decimal or double) || column?.Type is not ("number" or "float") || cell.Text.Length == 0)
+        {
+            return format;
+        }
+
+        string text = cell.Text;
+        if (!text.Any(char.IsDigit) && !text.Any(char.IsLetter) && text.Trim().Length > 0)
+        {
+            return Quoted(text.Trim()); // only icons, such as a star rating
+        }
+
+        if (text.Length > 2 && Icons.Contains(text[0]) && text[1] == ' ')
+        {
+            return Quoted(text[..2]) + (format is null or "General" ? "General" : format);
+        }
+
+        return format;
+
+        static string Quoted(string part) => "\"" + part.Replace("\"", "", StringComparison.Ordinal) + "\"";
+    }
 
     /// <summary>The Excel number format of a column: its places and unit, or a percentage when its cells are written as one.</summary>
     private static string? NumberFormat(DocColumn column, DocTable table)
