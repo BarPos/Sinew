@@ -39,7 +39,7 @@ dbf 0.1.0 is a plugin: it runs its own program on this computer.
 Allow it? [y/N]:
 ```
 
-A plugin is a program, so `sinew` never installs one without asking. It shows where the archive comes from and what the plugin does, and waits for your answer. Then it checks the archive's SHA-256 against the registry, unpacks it into `.sinew/packages/dbf/0.1.0/`, and writes the exact version, hash and your answer to `sinew.lock`. The archive holds a build for each of the six platforms Sinew runs on (Windows, Linux and macOS, on x64 and Arm64), so the same project works on every computer of a team.
+A plugin is a program, so `sinew` never installs one without asking. It shows where the archive comes from and what the plugin does, and waits for your answer. Then it checks the archive's SHA-256 against the registry, unpacks it into `.sinew/packages/dbf/0.1.0/`, and writes the exact version, hash and your answer to `sinew.lock`. Plugins are built for the six platforms Sinew runs on (Windows, Linux and macOS, on x64 and Arm64). When the registry has an archive per platform, `sinew` downloads only the one for your computer; otherwise it downloads one archive with all six. Either way, `sinew.lock` records every platform's hash, so the same lock works on every computer of a team.
 
 Where there is no terminal to answer, as in CI, the question cannot be asked and the plugin is not installed. Pass `--yes` to allow it:
 
@@ -59,7 +59,13 @@ customers = read dbf "data/customers.dbf"
 
 A plugin whose name has a `-` is used with `_`: `sinew add fixed-width`, then `use fixed_width`.
 
-Database plugins add no new words. They take over `read sql` for the connections they handle, so `use sqlserver` is what makes `read sql "sqlserver://…"` work.
+Database plugins add no new words. They take over `read sql` for the connections they handle, so `use sqlserver` is what makes `read sql "sqlserver://…"` work. Output plugins add functions (`tables.styled(…)`), chart marks (`+ charts.box()`) and formats for `save` (`save "out/review.pdf"`), and options for those formats go after `with`:
+
+<!-- no-run -->
+```sinew
+use documents
+review | save "out/review.pdf" with { paper: "a4", author: "Analytics team" }
+```
 
 Without `use`, Sinew does not know the plugin's words. A file plugin's reader then stops with `read dbf is not a format Sinew knows`, and a database connection with a message that names the plugin to add:
 
@@ -113,11 +119,11 @@ sinew test
 
 `sinew packages` lists the project's dependencies, with `(plugin, allowed)` after each plugin and the newest version published. `sinew upgrade dbf` moves a plugin to the newest version its range allows, and asks again, because every new version of a plugin is a new program. `sinew remove dbf` takes it out of `sinew.toml` and the lock.
 
-A plugin built for a newer `sinew` than yours is refused with a message to run `sinew update`. The four database plugins need Sinew 2026.12.14.8 or later, the first release that lets plugins add databases.
+A plugin built for a newer `sinew` than yours is refused with a message to run `sinew update`. The four database plugins need Sinew 2026.12.14.8 or later, the first release that lets plugins add databases, and `tables`, `charts` and `documents` need 2026.12.22 or later, the first with plugin contract 3.
 
 ## How a plugin runs
 
-`sinew` starts a plugin's program the first time a script uses it, for the computer it runs on, and stops it when the run ends. They talk over the program's standard input and output. The plugin never sees your `.env` or `sinew.toml`: it gets the file path or query, the options after `with`, and for databases the connection with its secrets already filled in. Plugins are built with Native AOT, so nothing else needs to be installed on the computer, not even .NET.
+`sinew` starts a plugin's program the first time a script uses it, for the computer it runs on, and stops it when the run ends. They talk over the program's standard input and output. The plugin never sees your `.env` or `sinew.toml`: it gets the file path or query, the values passed to its functions, the options after `with`, and for databases the connection with its secrets already filled in. A value a plugin makes, such as a styled table, stays a value of that plugin: Sinew keeps its data and asks the plugin to draw it when it is shown or saved. Plugins are built with Native AOT, so nothing else needs to be installed on the computer, not even .NET.
 
 ## When something goes wrong
 

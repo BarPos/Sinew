@@ -49,7 +49,7 @@ A chart with no layers draws a line for a date and a number, bars when an axis i
 
 `+` adds a layer to a chart: `chart(…) + line() + points()`. The marks are `line`, `points`, `area`, `bars`, `rule`, `text`, `errorbar` and `heat`; see [Marks](marks.md). A layer is a value too, so you can keep one in a variable: `trend = line(color: region)`.
 
-Plugins can add marks of their own, used the same way: `chart(t, x: region, y: sales) + charts.box()`. Sinew draws them with the chart's scales, colours, themes and small multiples, so they save as SVG, PNG and HTML and show in the terminal like any other layer. A plugin's marks may read channels of their own, such as `open:` for candles, which `chart(…)` then accepts too.
+Plugins can add marks of their own, used the same way: `chart(t, x: region, y: sales) + charts.box()`. Sinew draws them with the chart's scales, colours, themes and small multiples, so they save as SVG, PNG and HTML and show in the terminal like any other layer. A plugin's marks may read channels of their own, such as `open:` for candles, which `chart(…)` then accepts too. The [charts plugin](../plugins/charts/index.md) has ten such marks.
 
 ## Changing a chart
 
@@ -103,7 +103,7 @@ monthly | save "out/monthly.xlsx"
 
 `save` prints a note such as `note: saved out/revenue.svg (640 × 400)`.
 
-Plugins can add more formats, such as `.pdf`. Their options follow `with`: `report | save "out/q4.pdf" with { paper: "A4" }`. Sinew's own formats take no options.
+Plugins can add more formats, such as `.pdf` and `.docx` from the [documents plugin](../plugins/documents/index.md). Their options follow `with`: `report | save "out/q4.pdf" with { paper: "a4" }`. Sinew's own formats take no options.
 
 ## Colours
 

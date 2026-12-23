@@ -6,7 +6,7 @@ has_children: true
 
 # Plugins
 
-Plugins add data sources that Sinew does not read by itself: more databases for `read sql`, and more file formats for `read`. Each plugin is a small program that `sinew` downloads from the registry, checks and starts when a script uses it. Once a plugin is added, its readers work like Sinew's own: tables come back typed, `as { … }` declares column types, `explain` says where the rows came from, and errors point at the line that failed.
+Plugins add what Sinew does not do by itself: more databases for `read sql`, more file formats for `read`, and richer output: styled tables, more chart marks, and PDF and Word documents. Each plugin is a small program that `sinew` downloads from the registry, checks and starts when a script uses it. Once a plugin is added, its readers, functions and marks work like Sinew's own: tables come back typed, `as { … }` declares column types, `explain` says where the rows came from, and errors point at the line that failed.
 
 Every plugin below has its own part of this site: an overview to start from, a guide that walks through real tasks, and a reference with every option, type and message.
 
@@ -34,6 +34,16 @@ These plugins add a word after `read`.
 | [stata](stata/index.md) | Stata data files, with value labels | `read dta "survey.dta"` |
 | [spss](spss/index.md) | SPSS data files, with value labels | `read sav "survey.sav"` |
 
+## Tables, charts and documents
+
+These plugins make what Sinew shows and saves look finished. They need Sinew 2026.12.22 or later.
+
+| Plugin | Adds | Written |
+| --- | --- | --- |
+| [tables](tables/index.md) | publication-ready tables: titles, spanners, formats, colours, bars, sparklines, groups, totals and footnotes | <code>t &#124; tables.styled(title: "Revenue")</code> |
+| [charts](charts/index.md) | box plots, violins, densities, smoothed trends, bands, candlesticks, OHLC bars, waterfalls, lollipops and dumbbells | `chart(t, x: team, y: score) + charts.box()` |
+| [documents](documents/index.md) | reports and notebooks as PDF, Word, HTML and Typst, with templates, maths, references and citations | <code>report &#124; save "out/review.pdf"</code> |
+
 ## Start here
 
 - [Using plugins](using-plugins.md) explains what happens when you add a plugin, how teams and CI share them, and what to do when one fails. Read it once; it applies to every plugin.
@@ -41,4 +51,4 @@ These plugins add a word after `read`.
 - To write a plugin of your own, see [Writing a plugin](../reference/packages.md#writing-a-plugin) in the reference. The plugins here are its worked examples: their code is in [SinewPackages](https://github.com/BarPos/SinewPackages/tree/main/sources).
 
 {: .note }
-The examples in this part of the site need their plugin installed, so they are not run on every change to Sinew as the rest of the site's examples are. Each plugin runs its own tests, on all six platforms, before it is published.
+The examples in this part of the site need their plugin installed, so they are not run on every change to Sinew as the rest of the site's examples are. They were run against the plugins by hand, and each plugin runs its own tests, on all six platforms, before it is published.
