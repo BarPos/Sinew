@@ -40,7 +40,7 @@ These plugins make what Sinew shows and saves look finished. They need Sinew 202
 
 | Plugin | Adds | Written |
 | --- | --- | --- |
-| [tables](tables/index.md) | publication-ready tables: titles, spanners, formats, colours, bars, sparklines, groups, totals and footnotes | <code>t &#124; tables.styled(title: "Revenue")</code> |
+| [tables](tables/index.md) | publication-ready tables: titles, spanners, formats, colours, bars, sparklines, icons, groups, totals and footnotes; rollups, crosstabs, fuzzy and as-of joins | <code>t &#124; tables.styled(title: "Revenue")</code> |
 | [charts](charts/index.md) | box plots, violins, densities, smoothed trends, bands, candlesticks, OHLC bars, waterfalls, lollipops and dumbbells | `chart(t, x: team, y: score) + charts.box()` |
 | [documents](documents/index.md) | reports and notebooks as PDF, Word, HTML and Typst, with templates, maths, references and citations | <code>report &#124; save "out/review.pdf"</code> |
 

@@ -127,6 +127,39 @@ sales
 
 In the terminal, colours and bars show where the terminal can show colours, and not when `NO_COLOR` is set.
 
+## Icons
+
+`icons` puts an icon before each value. Arrows compare with zero; for the other sets, say what counts as good and bad:
+
+<!-- no-run -->
+```sinew
+use tables
+
+changes = read json "data/changes.json"
+changes
+  | tables.styled(title: "Against last month")
+  | tables.format("change", "percent")
+  | tables.icons("change")
+  | tables.icons("delay", "lights", above: 10, below: 5, reverse: true)   # a long delay is bad
+  | tables.icons("paid", "signs", only: true)
+  | tables.icons("rating", "stars", only: true)
+  | show
+```
+
+A row without a value, such as West here, gets no icon.
+
+```text
+Against last month
+───────────────────────────────────
+region  change  delay  paid  rating
+───────────────────────────────────
+North    ▲ 12%    ● 3  ✓      ★★★★★
+South    ▼ -4%   ○ 12  ✗      ★★☆☆☆
+East      ▶ 0%    ◐ 7  ✓      ★★★☆☆
+West
+───────────────────────────────────
+```
+
 ## Sparklines
 
 A column that holds a list of numbers per row draws as a sparkline:
@@ -146,6 +179,82 @@ region  weeks
 North   ▁▃▂▇█
 South   █▆▅▃▁
 ─────────────
+```
+
+## Subtotals and crosstabs as data
+
+`group_rows` and `totals` only draw their rows. When you need the subtotals as data, to filter, chart or save them, use `rollup`:
+
+<!-- no-run -->
+```sinew
+use tables
+
+sales | tables.rollup(by: ["region", "month"], sum: ["total", "orders"], label: "All") | show
+```
+
+The `level` column says which rows are totals: 0 for a group, 1 for a region's subtotal, 2 for the grand total. `cube: true` adds the totals per month too.
+
+`crosstab` puts one column's values across the top:
+
+<!-- no-run -->
+```sinew
+use tables
+
+sales
+  | tables.crosstab(rows: "region", cols: "month", values: "orders", percent: "row", margins: true)
+  | tables.format(["Feb", "Jan", "Total"], "percent")
+  | show
+```
+
+```text
+────────────────────────
+region  Feb   Jan  Total
+────────────────────────
+North   43%   57%   100%
+South   46%   54%   100%
+East     0%  100%   100%
+Total   41%   59%   100%
+────────────────────────
+```
+
+Leave out `values` to count rows, and `percent` to see the numbers themselves.
+
+## Match names that are spelled differently
+
+Lists from two systems rarely agree on spelling. `fuzzy_join` matches rows whose texts are nearly the same, and says how sure it is:
+
+<!-- no-run -->
+```sinew
+use tables
+
+invoices = read csv "data/invoices.csv"
+customers = read csv "data/customers.csv" | select name, city
+
+invoices | tables.fuzzy_join(customers, on: "customer", right_on: "name", left: true) | sort score | show
+```
+
+Sorted by `score`, the matches to check by hand come first. `dedupe` does the same inside one table. Mark the duplicates first, and drop them when the marks look right:
+
+<!-- no-run -->
+```sinew
+use tables
+
+people = read csv "data/customers.csv"
+people | tables.dedupe(on: "name", mark: true) | where duplicate_of is not missing | show
+clean = people | tables.dedupe(on: "name")
+```
+
+## The latest value before a date
+
+`asof_join` finds, for each row, the last row of another table at or before the same moment, such as the price when a trade was made:
+
+<!-- no-run -->
+```sinew
+use tables
+
+trades = read csv "data/trades.csv"
+quotes = read csv "data/quotes.csv"
+trades | tables.asof_join(quotes, on: "time", by: "symbol", within: 1 h) | show
 ```
 
 ## A house style
