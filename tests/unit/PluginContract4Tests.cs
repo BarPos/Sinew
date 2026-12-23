@@ -130,6 +130,55 @@ public sealed class PluginContract4Tests : IDisposable
         Assert.Contains("SinewChart", _output.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_animated_chart_plays_its_frames_in_svg_and_shows_the_last_in_png()
+    {
+        File.WriteAllText(Path.Combine(_dir, "y.csv"), "year,region,sales\n2024,North,10\n2024,South,20\n2025,North,30\n2025,South,15\n");
+        Run("""
+            y = read csv "y.csv"
+            c = chart(y, x: region, y: sales) + bars() | style.animate("year")
+            c | save "anim.svg"
+            c | save "anim.png"
+            """);
+        string svg = Svg("anim.svg");
+        Assert.Contains("<animate attributeName=\"visibility\"", svg, StringComparison.Ordinal);
+        Assert.Contains(">2024<", svg, StringComparison.Ordinal);
+        Assert.Contains(">2025<", svg, StringComparison.Ordinal);
+        Assert.Contains("dur=\"1s\"", svg, StringComparison.Ordinal); // 2 frames of half a second
+        Assert.True(File.Exists(Path.Combine(_dir, "anim.png")));
+
+        var ex = Assert.Throws<SinewException>(() => Run("""chart(y, x: region, y: sales) + bars() | style.animate("month")"""));
+        Assert.Contains("no column 'month'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_square_panel_layer_keeps_the_panel_square()
+    {
+        Run("""
+            t = read csv "t.csv"
+            chart(t, x: region, y: sales) + style.dot() | save "sq.svg"
+            """);
+        // the dot sits at (1, 1) on the panel: the top right corner of a square centred in the 640 wide chart
+        var match = System.Text.RegularExpressions.Regex.Match(Svg("sq.svg"), "<circle cx=\"([0-9.]+)\"");
+        Assert.True(match.Success);
+        Assert.InRange(double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 400, 560);
+    }
+
+    [Fact]
+    public void An_optional_show_channel_leaves_a_column_for_a_channel_that_needs_one()
+    {
+        File.WriteAllText(Path.Combine(_dir, "two.csv"), "region,product,sales\nNorth,Apples,10\nSouth,Pears,20\n");
+        Run("""
+            two = read csv "two.csv"
+            show two as nested
+            t = read csv "t.csv"
+            show t as nested
+            """);
+        var (rows, _) = _plugin.MarkRows!.Value;
+        Assert.Equal(["x", "y"], rows.Columns.Select(c => c.Name)); // one text column: it went to x, not to the optional color
+        Assert.Equal("North", rows.Rows[0][0]);
+    }
+
     private sealed class StylePlugin : ISinewPlugin
     {
         public SinewChart? Received { get; private set; }
@@ -169,11 +218,27 @@ public sealed class PluginContract4Tests : IDisposable
             {
                 Highlight = [.. chart.Table.Rows.Select((r, i) => (r, i)).Where(p => Equals(p.r[0], a[0])).Select(p => p.i)],
             }));
+            registry.AddChartFunction(new PluginChartFunction("animate", ["by"], (_, a) => new ChartChange { Frames = (string?)a[0], FrameSeconds = 0.5 }));
+            registry.AddMark(new Dot());
             registry.AddFunction(new PluginFunction("kind", ["value"], a => a[0]?.GetType().Name));
             registry.AddFunction(new PluginFunction("box", ["table", "label?"], a => $"[{((SinewTable)a[0]!).Rows.Count} rows of {a.ElementAtOrDefault(1)}]"));
             registry.AddMark(new Ranked(this));
             registry.AddShow(new ShowName("ranked", "bars, largest first") { Mark = "ranked", Channels = ["x:category", "y:number", "color?:category"] });
             registry.AddShow(new ShowName("boxed", "a summary line") { Function = "box" });
+            registry.AddShow(new ShowName("nested", "colour groups, then labels") { Mark = "ranked", Channels = ["color:category?", "x:category", "y:number"] });
+        }
+    }
+
+    private sealed class Dot : IMark
+    {
+        public string Name => "dot";
+
+        public IReadOnlyList<string> Channels => ["x", "y"];
+
+        public IReadOnlyList<MarkLayer> Expand(SinewTable rows, IReadOnlyDictionary<string, object?> options)
+        {
+            var at = new SinewTable([new SinewColumn("x", "number"), new SinewColumn("y", "number")], [[1m, 1m]]);
+            return [new MarkLayer("points", at, new Dictionary<string, string> { ["x"] = "x", ["y"] = "y" }, Panel: true) { Square = true }];
         }
     }
 

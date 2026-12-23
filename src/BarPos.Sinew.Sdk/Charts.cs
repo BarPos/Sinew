@@ -126,6 +126,15 @@ public sealed record ChartChange
     /// other rows of layers drawn from the chart's table are drawn in muted grey.
     /// </summary>
     public IReadOnlyList<int>? Highlight { get; init; }
+
+    /// <summary>
+    /// A column of the chart's table to animate by: the chart is drawn once per value of the column, in order, on
+    /// the same axes, and saved SVG and HTML play the frames in a loop. PNG and the terminal show the last frame.
+    /// </summary>
+    public string? Frames { get; init; }
+
+    /// <summary>How long each frame shows, in seconds, when <see cref="Frames"/> is set; 1 when null.</summary>
+    public double? FrameSeconds { get; init; }
 }
 
 /// <summary>

@@ -120,6 +120,16 @@ internal static class ChartBridge
             chart = chart with { Highlight = [.. rows] };
         }
 
+        if ((string?)change["frames"] is { } frames)
+        {
+            if (chart.Table.Data.Schema.IndexOf(frames) < 0)
+            {
+                throw SinewException.Runtime($"{plugin}.{function}: the chart's table has no column '{frames}' to animate by", span);
+            }
+
+            chart = chart with { Frames = frames, FrameSeconds = Math.Clamp((double?)change["frame_seconds"] ?? 1, 0.05, 60) };
+        }
+
         return chart;
     }
 
@@ -167,7 +177,7 @@ internal static class ChartBridge
                 }
             }
 
-            layers.Add(new LayerValue(mark, encodings.ToImmutable(), span) { Data = data, Panel = (bool?)node["panel"] ?? false });
+            layers.Add(new LayerValue(mark, encodings.ToImmutable(), span) { Data = data, Panel = (bool?)node["panel"] ?? false, Square = (bool?)node["square"] ?? false });
         }
 
         return layers;
@@ -245,8 +255,9 @@ internal static class ChartBridge
         var used = new HashSet<string>(StringComparer.Ordinal);
         var encodings = ImmutableArray.CreateBuilder<Encoding>();
         var at = span ?? default;
-        foreach (string spec in specs)
+        for (int index = 0; index < specs.Count; index++)
         {
+            string spec = specs[index];
             int colon = spec.IndexOf(':', StringComparison.Ordinal);
             string channel = colon < 0 ? spec : spec[..colon];
             string kind = colon < 0 ? "any" : spec[(colon + 1)..];
@@ -255,6 +266,17 @@ internal static class ChartBridge
             channel = channel.TrimEnd('?', '*');
             kind = kind.TrimEnd('?', '*');
             var fits = columns.Where(c => !used.Contains(c.Name) && Fits(c, kind)).ToList();
+
+            // an optional channel leaves a column to the channels after it that need one
+            if (optional && fits.Count > 0)
+            {
+                int needed = specs.Skip(index + 1).Count(s => !s.Contains('?') && KindOf(s) is var k && (k == kind || k == "any"));
+                if (fits.Count <= needed)
+                {
+                    continue;
+                }
+            }
+
             if (fits.Count == 0)
             {
                 if (optional)
@@ -289,6 +311,8 @@ internal static class ChartBridge
         var layer = new LayerValue(Mark.Plugin, [], at) { Plugin = mark, Options = new RecordValue([]) };
         return new ChartValue(table, encodings.ToImmutable(), [layer]) { Source = label };
     }
+
+    private static string KindOf(string spec) => spec.IndexOf(':', StringComparison.Ordinal) is int colon and >= 0 ? spec[(colon + 1)..].TrimEnd('?', '*') : "any";
 
     private static bool Fits(ColumnInfo column, string kind) => kind switch
     {

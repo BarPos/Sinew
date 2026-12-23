@@ -59,6 +59,7 @@ public static class ChartJson
         ["encodings"] = new JsonObject(layer.Encodings.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)JsonValue.Create(e.Value)))),
         ["constants"] = layer.Constants is null ? null : PluginProtocol.ToJson(layer.Constants),
         ["panel"] = layer.Panel,
+        ["square"] = layer.Square ? true : null,
     })]);
 
     /// <summary>A <see cref="ChartChange"/> as JSON, as the <c>chart</c> request answers.</summary>
@@ -69,6 +70,8 @@ public static class ChartJson
         ["subtitle"] = change.Subtitle,
         ["style"] = change.Style is null ? null : Style(change.Style),
         ["highlight"] = change.Highlight is null ? null : new JsonArray([.. change.Highlight.Select(r => (JsonNode)JsonValue.Create(r))]),
+        ["frames"] = change.Frames,
+        ["frame_seconds"] = change.FrameSeconds,
     };
 
     /// <summary>A style as JSON; fields left null are left out.</summary>

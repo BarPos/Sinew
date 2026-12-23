@@ -158,6 +158,9 @@ public sealed record LayerValue(Mark Mark, ImmutableArray<Encoding> Encodings, T
     /// <summary>Drawn on a plain panel from 0 to 1 on both axes, without axes, as treemaps and flows are.</summary>
     public bool Panel { get; init; }
 
+    /// <summary>A panel layer that keeps the panel square, as round marks need.</summary>
+    public bool Square { get; init; }
+
     /// <summary>For <see cref="Mark.Plugin"/>: the plugin's mark.</summary>
     public IPluginMark? Plugin { get; init; }
 
@@ -205,6 +208,12 @@ public sealed record ChartValue(TableValue Table, ImmutableArray<Encoding> Encod
 
     /// <summary>Rows of the table that stand out; the other rows of layers drawn from the table are muted. Null for none.</summary>
     public ImmutableHashSet<int>? Highlight { get; init; }
+
+    /// <summary>A column of the table to animate by, one frame per value, as a plugin's chart function sets it; null when still.</summary>
+    public string? Frames { get; init; }
+
+    /// <summary>How long each frame shows, in seconds.</summary>
+    public double FrameSeconds { get; init; } = 1;
 
     /// <summary>The encoding for <paramref name="channel"/> in <paramref name="layer"/>, falling back to the chart's.</summary>
     public Encoding? Get(string channel, LayerValue? layer = null)

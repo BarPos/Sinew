@@ -75,6 +75,17 @@ public static class ChartLayout
             bottom -= LabelSize + 8;
         }
 
+        if (plot.Frames.Count > 0)
+        {
+            // an animated chart: each frame's name, large and faint in the top right corner
+            scene.Frames = plot.Frames.Count;
+            scene.FrameSeconds = chart.FrameSeconds;
+            for (int i = 0; i < plot.Frames.Count; i++)
+            {
+                scene.Add(new TextShape(chart.Width - Pad, top + 22, Truncate(plot.Frames[i], 22, width / 2, bold: true), 22, theme.Secondary, TextAnchor.End, Bold: true) { Frame = i });
+            }
+        }
+
         if (plot.Facets.Count == 0)
         {
             Panel(scene, plot, Pad, top, chart.Width - Pad, bottom, null);
@@ -196,7 +207,17 @@ public static class ChartLayout
         if (plot.Panel)
         {
             // treemaps, flows and the like: the whole panel, no axes
-            var panel = new PlotArea(plot, left, top + 4, right, bottom);
+            top += 4;
+            if (plot.Square)
+            {
+                double side = Math.Min(right - left, bottom - top);
+                left += ((right - left) - side) / 2;
+                top += ((bottom - top) - side) / 2;
+                right = left + side;
+                bottom = top + side;
+            }
+
+            var panel = new PlotArea(plot, left, top, right, bottom);
             DrawLayers(scene, plot, panel, Visible);
             return;
         }
@@ -233,6 +254,28 @@ public static class ChartLayout
 
     private static void DrawLayers(Scene scene, Plot plot, PlotArea area, Func<Datum, bool> visible)
     {
+        if (plot.Frames.Count == 0)
+        {
+            DrawFrame(scene, plot, area, visible);
+            return;
+        }
+
+        // an animated chart: what shows in every frame, then each frame's own rows, tagged with the frame
+        DrawFrame(scene, plot, area, d => visible(d) && d.Frame < 0);
+        for (int frame = 0; frame < plot.Frames.Count; frame++)
+        {
+            int start = scene.Shapes.Count;
+            int f = frame;
+            DrawFrame(scene, plot, area, d => visible(d) && d.Frame == f, rules: false);
+            for (int i = start; i < scene.Shapes.Count; i++)
+            {
+                scene.Shapes[i] = scene.Shapes[i] with { Frame = f };
+            }
+        }
+    }
+
+    private static void DrawFrame(Scene scene, Plot plot, PlotArea area, Func<Datum, bool> visible, bool rules = true)
+    {
         var theme = plot.Theme;
         var order = new[] { Mark.Heat, Mark.Hex, Mark.Shape, Mark.Area, Mark.Bars, Mark.Rect, Mark.Rule, Mark.Line, Mark.ErrorBar, Mark.Points, Mark.Text };
         foreach (var layer in plot.Layers.OrderBy(l => Array.IndexOf(order, l.Mark)))
@@ -258,7 +301,7 @@ public static class ChartLayout
                 case Mark.Bars:
                     Bars(scene, plot, layer, data, area);
                     break;
-                case Mark.Rule:
+                case Mark.Rule when rules:
                     Rules(scene, plot, layer, area);
                     break;
                 case Mark.Text:

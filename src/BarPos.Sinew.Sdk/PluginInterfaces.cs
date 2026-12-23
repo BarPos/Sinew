@@ -102,7 +102,11 @@ public sealed record MarkLayer(
     SinewTable Data,
     IReadOnlyDictionary<string, string> Encodings,
     IReadOnlyDictionary<string, object?>? Constants = null,
-    bool Panel = false);
+    bool Panel = false)
+{
+    /// <summary>On a panel: keep it square, centred in the chart, as round marks such as sunbursts and radar charts need.</summary>
+    public bool Square { get; init; }
+}
 
 /// <summary>
 /// Presents a plugin's own values (<see cref="SinewObject"/>) in the formats sinew asks for. The formats are

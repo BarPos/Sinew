@@ -16,6 +16,7 @@ public sealed class Rasterizer
 
     public Rasterizer(Scene scene, double scale)
     {
+        scene = scene.Still();
         _scale = scale;
         _width = Math.Max(1, (int)Math.Ceiling(scene.Width * scale));
         _height = Math.Max(1, (int)Math.Ceiling(scene.Height * scale));

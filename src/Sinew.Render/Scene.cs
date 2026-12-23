@@ -76,6 +76,9 @@ public enum RoundedEnd
 public abstract record Shape
 {
     public string? Tip { get; init; }
+
+    /// <summary>The frame of an animated picture the shape shows in, from 0; null when it shows in every frame.</summary>
+    public int? Frame { get; init; }
 }
 
 public sealed record RectShape(double X, double Y, double Width, double Height, Rgb Fill, double Opacity = 1, RoundedEnd Rounded = RoundedEnd.None, double Radius = 0) : Shape;
@@ -119,5 +122,24 @@ public sealed class Scene
 
     public List<Shape> Shapes { get; } = [];
 
+    /// <summary>How many frames an animated picture has; 0 when it is still.</summary>
+    public int Frames { get; set; }
+
+    /// <summary>How long each frame shows, in seconds.</summary>
+    public double FrameSeconds { get; set; } = 1;
+
     public void Add(Shape shape) => Shapes.Add(shape);
+
+    /// <summary>The picture as one still: an animated one's last frame, for PNG and other formats that cannot move.</summary>
+    public Scene Still()
+    {
+        if (Frames == 0)
+        {
+            return this;
+        }
+
+        var still = new Scene(Width, Height, Background) { Title = Title, FontFamily = FontFamily };
+        still.Shapes.AddRange(Shapes.Where(s => s.Frame is null || s.Frame == Frames - 1));
+        return still;
+    }
 }

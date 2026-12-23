@@ -65,6 +65,9 @@ public sealed class Datum
 
     public string Facet { get; init; } = "";
 
+    /// <summary>The frame of an animated chart the datum belongs to, from 0; -1 when it shows in every frame.</summary>
+    public int Frame { get; set; } = -1;
+
     /// <summary>The facet of rows drawn in every small multiple: rows of a plugin layer that has no facet column.</summary>
     public const string EveryFacet = "\0every";
 
@@ -187,10 +190,19 @@ public sealed class Plot
 
     public List<string> Facets { get; } = [];
 
+    /// <summary>The frames of an animated chart, in order: the values of the column it is animated by.</summary>
+    public List<string> Frames { get; } = [];
+
+    /// <summary>Each row's frame, when the chart is animated.</summary>
+    public int[]? RowFrames { get; set; }
+
     public int MissingRows { get; set; }
 
     /// <summary>Drawn on a plain panel from 0 to 1, without axes: set by plugin marks such as treemaps.</summary>
     public bool Panel { get; set; }
+
+    /// <summary>A panel kept square, as sunbursts and radar charts need.</summary>
+    public bool Square { get; set; }
 
     /// <summary>About how many ticks fit along each axis of one panel.</summary>
     public int XTickCount
@@ -305,8 +317,20 @@ public static class PlotBuilder
             Array.Fill(facets, "");
         }
 
+        if (chart.Frames is { } framesBy && data.Schema.IndexOf(framesBy) >= 0)
+        {
+            var values = data.Column(framesBy);
+            var present = values.Where(v => v is not MissingValue).ToList();
+            IEnumerable<Value> ordered = present.Count > 0 && present.All(v => Plot.KindOf(v) != ValueKind.Categorical)
+                ? present.OrderBy(Plot.ToDouble)
+                : present;
+            plot.Frames.AddRange(ordered.Select(ValueText.ToText).Distinct());
+            plot.RowFrames = [.. values.Select(v => v is MissingValue ? -1 : plot.Frames.IndexOf(ValueText.ToText(v)))];
+        }
+
         var layers = chart.Layers.IsEmpty ? [DefaultLayer(chart, data)] : ExpandPluginMarks(chart, data, facets);
         plot.Panel = layers.Any(l => l.Panel);
+        plot.Square = layers.Any(l => l.Panel && l.Square);
         var seriesValues = new List<Value>();
         var missing = new HashSet<int>();
         var resolved = new List<(LayerValue Layer, Dictionary<string, ResolvedEncoding> Encodings)>();
@@ -428,8 +452,8 @@ public static class PlotBuilder
         foreach (var (layer, enc) in resolved)
         {
             var built = ownData.TryGetValue(layer, out var own)
-                ? BuildLayer(plot, layer, enc, FacetsOf(own), [], horizontal, own.RowCount)
-                : BuildLayer(plot, layer, enc, facets, missing, horizontal, data.RowCount);
+                ? BuildLayer(plot, layer, enc, FacetsOf(own), [], horizontal, own.RowCount, null)
+                : BuildLayer(plot, layer, enc, facets, missing, horizontal, data.RowCount, plot.RowFrames);
             built.OwnTable = own is not null;
             plot.Layers.Add(built);
 
@@ -639,7 +663,7 @@ public static class PlotBuilder
         }
     }
 
-    private static PlotLayer BuildLayer(Plot plot, LayerValue layer, Dictionary<string, ResolvedEncoding> enc, string[] facets, HashSet<int> missing, bool horizontal, int rows)
+    private static PlotLayer BuildLayer(Plot plot, LayerValue layer, Dictionary<string, ResolvedEncoding> enc, string[] facets, HashSet<int> missing, bool horizontal, int rows, int[]? frames)
     {
         bool stacked = enc.TryGetValue("stack", out var stack) && stack.IsConstant && stack.Constant is BoolValue { Value: true };
         Rgb? constantColor = null;
@@ -764,6 +788,7 @@ public static class PlotBuilder
                 ColorValue = colorIsNumber ? Num(colorEnc) : null,
                 Label = labelEnc is null ? null : Plot.Show(labelEnc.At(r)),
                 Facet = facets[r],
+                Frame = frames?[r] ?? -1,
                 Tip = string.Join("\n", tip),
                 X2d = x2?.At(r) is { } x2v && x2v is not MissingValue ? Position(plot.X, x2v) : null,
                 Y2d = y2?.At(r) is { } y2v && y2v is not MissingValue ? Position(plot.Y, y2v) : null,
@@ -799,7 +824,7 @@ public static class PlotBuilder
         if (layer.Mark == Mark.Area && layer.Stacked)
         {
             var series = layer.Data.Select(d => (d.SeriesIndex, d.Series)).Distinct().ToList();
-            foreach (var facet in layer.Data.GroupBy(d => d.Facet).ToList())
+            foreach (var facet in layer.Data.GroupBy(d => (d.Facet, d.Frame)).ToList())
             {
                 foreach (var at in facet.GroupBy(d => d.Xd).ToList())
                 {
@@ -815,14 +840,15 @@ public static class PlotBuilder
                             Yd = 0,
                             Series = name,
                             SeriesIndex = index,
-                            Facet = facet.Key,
+                            Facet = facet.Key.Facet,
+                            Frame = facet.Key.Frame,
                         });
                     }
                 }
             }
         }
 
-        foreach (var group in layer.Data.GroupBy(d => (d.Facet, layer.Horizontal ? d.Yd : d.Xd)))
+        foreach (var group in layer.Data.GroupBy(d => (d.Facet, d.Frame, layer.Horizontal ? d.Yd : d.Xd)))
         {
             var items = group.OrderBy(d => d.SeriesIndex).ToList();
             if (layer.Stacked)
