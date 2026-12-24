@@ -122,6 +122,60 @@ public sealed class PluginContract3Tests : IDisposable
     }
 
     [Fact]
+    public void Reports_are_written_as_html_and_markdown_from_the_document_model()
+    {
+        Load(_plugin, "fake");
+        File.WriteAllText(Path.Combine(_dir, "t.csv"), "region,total\nNorth,12.50\nSouth,7\n");
+        Run("""
+            t = read csv "t.csv"
+            r = report "Quarter" do
+              text "First paragraph.\n\nSecond paragraph."
+              show sum(t.total)
+              section "Totals" do
+                show t as table
+                show chart(t, x: region, y: total) + bars()
+                show fake.box("boxed")
+              end
+            end
+            r | save "out/q.html"
+            r | save "out/q.md"
+            """);
+        string html = File.ReadAllText(Path.Combine(_dir, "out", "q.html"));
+        Assert.Contains("<p>First paragraph.</p>\n<p>Second paragraph.</p>", html, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"big\">19.50</p>", html, StringComparison.Ordinal);
+        Assert.Contains("<h2>Totals</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("<td class=\"n\">12.50</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<figure>\n<svg", html, StringComparison.Ordinal);
+        Assert.Contains("<b>boxed</b>", html, StringComparison.Ordinal); // the plugin's own html, not its document blocks
+
+        string md = File.ReadAllText(Path.Combine(_dir, "out", "q.md"));
+        Assert.Contains("## Totals", md, StringComparison.Ordinal);
+        Assert.Contains("| region | total |\n| --- | ---: |", md, StringComparison.Ordinal);
+        Assert.Contains("![chart](q-1.svg)", md, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_dir, "out", "q-1.svg")));
+        Assert.Contains("**boxed**", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Styled_document_tables_keep_spanners_styles_and_notes_in_html()
+    {
+        var table = new DocTable(
+            [new DocColumn("a", "A", "text"), new DocColumn("b", "B", "number", Align: "right")],
+            [new DocRow([new DocCell("x", "x", new DocCellStyle(Background: "#ffeeee", Bold: true)), new DocCell(1m, "1")]),
+             new DocRow([new DocCell(null, "Total", Span: 2)], "total")],
+            Title: "T",
+            Spanners: [new DocSpanner("Both", 0, 1)],
+            Notes: ["a note"]);
+        var sb = new StringBuilder();
+        DocumentHtml.Table(sb, table);
+        string html = sb.ToString();
+        Assert.Contains("<th colspan=\"2\" style=\"text-align:center\">Both</th>", html, StringComparison.Ordinal);
+        Assert.Contains("style=\"background:#ffeeee;font-weight:600\"", html, StringComparison.Ordinal);
+        Assert.Contains("<tr class=\"total\"><td colspan=\"2\"", html, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"more\">a note</p>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Numbers_with_units_reach_contract_3_plugins_as_quantities()
     {
         Load(_plugin, "fake");
