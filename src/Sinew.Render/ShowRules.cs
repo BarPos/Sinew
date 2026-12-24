@@ -91,8 +91,16 @@ public static class ShowRules
     {
         if (!Names.Contains(name))
         {
+            // a name a plugin in use adds, such as treemap: the plugin makes the value, which is then shown as usual
+            var plugins = engine.Interpreter.PluginShows;
+            if (plugins.TryGetValue(name, out var pluginShow))
+            {
+                return Pick(pluginShow.Make(value, label, span), label, engine);
+            }
+
+            string[] all = [.. Names, .. plugins.Keys.Order(StringComparer.Ordinal)];
             throw SinewException.Runtime($"show has no representation '{name}'", span,
-                Suggestions.DidYouMean(name, Names) ?? "representations: " + string.Join(", ", Names));
+                Suggestions.DidYouMean(name, all) ?? "representations: " + string.Join(", ", all));
         }
 
         SinewException Needs(string what) => SinewException.Runtime($"show as {name} needs {what}, but this is a {Describe(value)}", span);

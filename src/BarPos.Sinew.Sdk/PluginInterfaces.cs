@@ -44,6 +44,15 @@ public interface IPluginRegistry
     /// rows into layers that Sinew draws. Needs plugin contract 3.
     /// </summary>
     void AddMark(IMark mark) => throw new NotSupportedException("this host does not support marks");
+
+    /// <summary>
+    /// Adds a function that changes a chart, used as <c>chart(…) + line() | plugin_name.function(…)</c>. Needs plugin
+    /// contract 4.
+    /// </summary>
+    void AddChartFunction(IChartFunction function) => throw new NotSupportedException("this host does not support chart functions");
+
+    /// <summary>Adds a name for <c>show … as &lt;name&gt;</c>. Needs plugin contract 4.</summary>
+    void AddShow(ShowName show) => throw new NotSupportedException("this host does not support show names");
 }
 
 /// <summary>
@@ -93,7 +102,11 @@ public sealed record MarkLayer(
     SinewTable Data,
     IReadOnlyDictionary<string, string> Encodings,
     IReadOnlyDictionary<string, object?>? Constants = null,
-    bool Panel = false);
+    bool Panel = false)
+{
+    /// <summary>On a panel: keep it square, centred in the chart, as round marks such as sunbursts and radar charts need.</summary>
+    public bool Square { get; init; }
+}
 
 /// <summary>
 /// Presents a plugin's own values (<see cref="SinewObject"/>) in the formats sinew asks for. The formats are
@@ -264,11 +277,12 @@ public static class SdkInfo
     /// <summary>
     /// The newest plugin contract this SDK knows. sinew refuses plugins that need a newer contract than it knows.
     /// A plugin reports the oldest contract that has everything it registers: 1 for functions, readers and
-    /// renderers, 2 when it adds a database, 3 when it adds a presenter or a mark. Separately it reports this number, the
-    /// newest contract it understands, so sinew sends it reports, pictures, units and other plugins' values
-    /// (contract 3) only when it can read them.
+    /// renderers, 2 when it adds a database, 3 when it adds a presenter or a mark, 4 when it adds a chart function or
+    /// a show name. Separately it reports this number, the newest contract it understands, so sinew sends it reports,
+    /// pictures, units and other plugins' values (contract 3) and charts as <see cref="SinewChart"/> (contract 4) only
+    /// when it can read them.
     /// </summary>
-    public const int ContractVersion = 3;
+    public const int ContractVersion = 4;
 }
 
 /// <summary>A function made from a delegate, for <see cref="IPluginRegistry.AddFunction"/>.</summary>

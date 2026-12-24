@@ -284,7 +284,41 @@ public sealed class Spread : IMark
 | `rect` | floating rectangles: on a category axis centred on the category and `width` (or `height`) of the band wide, a share from 0 to 1; on a value axis from `x` to `x2` (or `y` to `y2`) |
 | `shape` | a filled polygon through the rows of each `group`, in order, as violins and flows need |
 
-Layers can also use `x2`, `y2`, `width`, `height`, `group` (a `line` layer draws one line per group, so one layer can hold many segments), `opacity` (from 0 to 1, for rectangles and shapes such as confidence bands), and `dx` and `dy`, which move a row within its band on a category axis. A layer with `Panel` set is drawn on a plain square from 0 to 1 on both axes, without axes, as treemaps are. Rows keep to their small multiple through the `facet` column; a layer without one is drawn in every small multiple. Axes and legends keep the names of the columns the person chose; when the chart has layers of its own, they name the axes first. A mark that reads channels Sinew does not know, such as `open`, makes `chart(…)` accept them. Marks need contract 3 (`sdk = 3`).
+Layers can also use `x2`, `y2`, `width`, `height`, `group` (a `line` layer draws one line per group, so one layer can hold many segments), `opacity` (from 0 to 1, for rectangles and shapes such as confidence bands), and `dx` and `dy`, which move a row within its band on a category axis. A layer with `Panel` set is drawn on a plain panel from 0 to 1 on both axes, without axes, as treemaps are; set `Square` too to keep the panel square, as round marks such as sunbursts need. Rows keep to their small multiple through the `facet` column; a layer without one is drawn in every small multiple. Axes and legends keep the names of the columns the person chose; when the chart has layers of its own, they name the axes first. A mark that reads channels Sinew does not know, such as `open`, makes `chart(…)` accept them. Marks need contract 3 (`sdk = 3`).
+
+### Chart functions, charts as data and show names
+
+From contract 4 a plugin can change charts and name pictures for `show … as`. A chart function is used after a pipe, as `chart(t, x: month, y: total) + line() | myplugin.annotate("Launch", @2026-03-01)`. Sinew passes it the chart as a `SinewChart` and its arguments, and the function returns a `ChartChange`:
+
+```csharp
+registry.AddChartFunction(new PluginChartFunction("house", [], (chart, args) => new ChartChange
+{
+    Style = new ChartStyle { Palette = ["#d33682", "#2aa198"], Font = "Georgia, serif", GridLines = false, YFormat = "percent" },
+}));
+```
+
+| `ChartChange` | Does |
+| --- | --- |
+| `Layers` | adds layers on top, as a mark returns them (`text` and `rule` layers make annotations) |
+| `Title`, `Subtitle` | replace the title and subtitle |
+| `Style` | sets any of `Palette`, `Ramp`, `Background`, `Ink`, `Muted`, `Grid`, `GridLines`, `Font` (SVG and HTML only), `Legend` (`top`, `bottom` or `none`), and per axis a format (`number`, `plain`, `percent`, `compact`, `currency`), prefix, suffix and places; fields left null keep what the chart has |
+| `Highlight` | row numbers of the chart's table that stand out; the other rows of layers drawn from it turn grey |
+| `Frames`, `FrameSeconds` | a column of the chart's table to animate by: one frame per value, on the same axes, each shown for `FrameSeconds` (1 when null). Saved SVG and HTML play the frames in a loop; PNG and the terminal show the last frame |
+
+A `SinewChart` has the chart's `Table` with every column, `Channels` (each of the chart's encodings evaluated for every row, one column per channel, plus `facet`), `Titles`, its `Layers` (each with the rows of its channels and a plugin mark's options), the chart drawn as SVG (`Picture`), and its title, size, theme and style. A plugin built for contract 4 gets charts this way wherever it is passed one, as a function argument or a value to render; earlier plugins get the SVG picture.
+
+A show name is drawn by one of the plugin's marks or made by one of its functions:
+
+```csharp
+registry.AddShow(new ShowName("treemap", "nested rectangles sized by a number")
+{
+    Mark = "treemap",
+    Channels = ["path:category*", "size:number"],
+});
+registry.AddShow(new ShowName("summary", "a styled summary table") { Function = "summary" });
+```
+
+For a mark, Sinew picks the table's columns for the channels in order, left to right, each column once: `category` takes text or yes/no columns, `number` numbers, `date` dates, times and periods, and `any` any column. A trailing `?` leaves the channel out when no column fits, or when taking one would leave too few for the channels after it that need one, and `*` takes every remaining column of the kind as a list. A function gets the table and the name it was shown by, and returns the value to show. Chart functions and show names need contract 4 (`sdk = 4`).
 
 ### Building and testing
 

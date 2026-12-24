@@ -72,6 +72,16 @@ public sealed class LanguageServerTests : IDisposable
     }
 
     [Fact]
+    public void Show_as_offers_the_representations()
+    {
+        const string text = "x = 1\nshow x as ";
+        var labels = Open(text).Complete(text.Length).Select(i => i.Label).ToList();
+        Assert.Contains("bars", labels);
+        Assert.Contains("histogram", labels);
+        Assert.DoesNotContain("filter", labels);
+    }
+
+    [Fact]
     public void Verbs_are_offered_after_a_pipe()
     {
         const string text = "sales = read csv \"sales.csv\"\nshow sales | ";

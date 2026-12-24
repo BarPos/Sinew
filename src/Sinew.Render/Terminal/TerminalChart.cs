@@ -96,7 +96,9 @@ public sealed class TerminalChart
 
     private void Panel(StringBuilder sb, Plot plot, string? facet)
     {
-        bool Visible(Datum d) => facet is null || d.Facet == facet || d.Facet == Datum.EveryFacet;
+        // an animated chart shows its last frame
+        int lastFrame = plot.Frames.Count - 1;
+        bool Visible(Datum d) => (facet is null || d.Facet == facet || d.Facet == Datum.EveryFacet) && (d.Frame < 0 || d.Frame == lastFrame);
         var layers = plot.Layers;
         if (layers.Any(l => l.Mark == Mark.Arc))
         {

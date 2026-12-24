@@ -143,14 +143,18 @@ public static class PluginHost
                     ?? throw new SinewPluginException($"the plugin has no mark '{name}'");
                 var rows = PluginProtocol.FromJson(request["rows"]) as SinewTable
                     ?? throw new SinewPluginException("a mark needs its rows as a table");
-                return new JsonArray([.. mark.Expand(rows, Options(request)).Select(layer => (JsonNode)new JsonObject
-                {
-                    ["mark"] = layer.Mark,
-                    ["data"] = PluginProtocol.ToJson(layer.Data),
-                    ["encodings"] = new JsonObject(layer.Encodings.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)JsonValue.Create(e.Value)))),
-                    ["constants"] = layer.Constants is null ? null : PluginProtocol.ToJson(layer.Constants),
-                    ["panel"] = layer.Panel,
-                })]);
+                return ChartJson.Layers(mark.Expand(rows, Options(request)));
+            }
+
+            case "chart":
+            {
+                string name = (string?)request["function"] ?? "";
+                var function = registry.ChartFunctions.FirstOrDefault(f => f.Name == name)
+                    ?? throw new SinewPluginException($"the plugin has no chart function '{name}'");
+                var chart = PluginProtocol.FromJson(request["chart"]) as SinewChart
+                    ?? throw new SinewPluginException($"{name} needs a chart");
+                var arguments = (request["arguments"] as JsonArray ?? []).Select(PluginProtocol.FromJson).ToList();
+                return ChartJson.Change(function.Change(chart, arguments));
             }
 
             default:
@@ -166,7 +170,9 @@ public static class PluginHost
     private static JsonObject Describe(Registrations registry, ISinewPlugin plugin) => new()
     {
         ["name"] = plugin.Name,
-        ["contract"] = registry.Presenters.Count > 0 || registry.Marks.Count > 0 ? 3 : registry.Databases.Count > 0 ? 2 : 1,
+        ["contract"] = registry.ChartFunctions.Count > 0 || registry.Shows.Count > 0 ? 4
+            : registry.Presenters.Count > 0 || registry.Marks.Count > 0 ? 3
+            : registry.Databases.Count > 0 ? 2 : 1,
         ["sdk"] = SdkInfo.ContractVersion,
         ["functions"] = new JsonArray([.. registry.Functions.Select(f => (JsonNode)new JsonObject
         {
@@ -189,6 +195,19 @@ public static class PluginHost
         {
             ["kind"] = p.Kind,
             ["formats"] = new JsonArray([.. p.Formats.Select(f => (JsonNode)JsonValue.Create(f.ToLowerInvariant()))]),
+        })]),
+        ["chart_functions"] = new JsonArray([.. registry.ChartFunctions.Select(f => (JsonNode)new JsonObject
+        {
+            ["name"] = f.Name,
+            ["parameters"] = new JsonArray([.. f.Parameters.Select(p => (JsonNode)JsonValue.Create(p))]),
+        })]),
+        ["shows"] = new JsonArray([.. registry.Shows.Select(s => (JsonNode)new JsonObject
+        {
+            ["name"] = s.Name,
+            ["description"] = s.Description,
+            ["mark"] = s.Mark,
+            ["function"] = s.Function,
+            ["channels"] = new JsonArray([.. s.Channels.Select(c => (JsonNode)JsonValue.Create(c))]),
         })]),
     };
 
@@ -216,7 +235,15 @@ public static class PluginHost
 
         public void AddPresenter(IPresenter presenter) => Presenters.Add(presenter);
 
+        public List<IChartFunction> ChartFunctions { get; } = [];
+
+        public List<ShowName> Shows { get; } = [];
+
         public void AddMark(IMark mark) => Marks.Add(mark);
+
+        public void AddChartFunction(IChartFunction function) => ChartFunctions.Add(function);
+
+        public void AddShow(ShowName show) => Shows.Add(show);
     }
 }
 
@@ -263,6 +290,7 @@ public static class PluginProtocol
             },
         },
         SinewDocument d => new JsonObject { ["$doc"] = DocumentJson.ToJson(d) },
+        SinewChart c => new JsonObject { ["$chart"] = ChartJson.ToJson(c) },
         DocBlock b => new JsonObject { ["$doc"] = DocumentJson.ToJson(new SinewDocument("", [b])) },
         IEnumerable<DocBlock> blocks => new JsonObject { ["$doc"] = DocumentJson.ToJson(new SinewDocument("", [.. blocks])) },
         SinewTable table => new JsonObject
@@ -344,6 +372,8 @@ public static class PluginProtocol
                             value["document"] is JsonNode document ? DocumentJson.ReadBlocks(document) : null);
                     case "$doc":
                         return DocumentJson.FromJson(value!);
+                    case "$chart":
+                        return ChartJson.FromJson(value!.AsObject());
                     default:
                         throw new SinewPluginException($"unknown value form '{key}'");
                 }

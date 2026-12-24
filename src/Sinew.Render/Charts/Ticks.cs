@@ -106,6 +106,67 @@ public static class Ticks
         }
     }
 
+    /// <summary>
+    /// Writes a number axis's tick labels in a chart style's format (number, plain, percent, compact or currency),
+    /// with its places, prefix and suffix. Band and time axes keep theirs.
+    /// </summary>
+    public static void Relabel(Scale scale, string? format, string? prefix, string? suffix, int? places)
+    {
+        if (scale.Kind is not (ScaleKind.Linear or ScaleKind.Log) || scale.Ticks.Count == 0
+            || format is null && prefix is null && suffix is null && places is null)
+        {
+            return;
+        }
+
+        double step = scale.Ticks.Count > 1 ? Math.Abs(scale.Ticks[1].Position - scale.Ticks[0].Position) : 1;
+        bool compactDefault = scale.Ticks.Max(t => Math.Abs(t.Position)) >= 10_000;
+        for (int i = 0; i < scale.Ticks.Count; i++)
+        {
+            double v = scale.Ticks[i].Position;
+            string text = format switch
+            {
+                "percent" => Fixed(v * 100, places ?? PlacesFor(step * 100), grouped: true) + "%",
+                "compact" => Compact(v, places),
+                "plain" => Fixed(v, places ?? PlacesFor(step), grouped: false),
+                "number" or "currency" => Fixed(v, places ?? (format == "currency" && step < 1 ? 2 : PlacesFor(step)), grouped: true),
+                _ => places is int p ? Fixed(v, p, grouped: true) : scale.Kind == ScaleKind.Log ? Format.Tick(v, v, compactDefault) : Format.Tick(v, step, compactDefault),
+            };
+            if (prefix is not null && text.StartsWith('-'))
+            {
+                text = "-" + prefix + text[1..];
+            }
+            else if (prefix is not null)
+            {
+                text = prefix + text;
+            }
+
+            scale.Ticks[i] = (v, text + suffix);
+        }
+    }
+
+    private static int PlacesFor(double step)
+    {
+        int places = 0;
+        while (places < 6 && Math.Abs((step * Math.Pow(10, places)) - Math.Round(step * Math.Pow(10, places))) > 1e-6)
+        {
+            places++;
+        }
+
+        return places;
+    }
+
+    private static string Fixed(double v, int places, bool grouped)
+        => v.ToString((grouped ? "#,##0" : "0") + (places > 0 ? "." + new string('0', places) : ""), System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Compact(double v, int? places)
+    {
+        double a = Math.Abs(v);
+        (double div, string unit) = a >= 1e12 ? (1e12, "T") : a >= 1e9 ? (1e9, "B") : a >= 1e6 ? (1e6, "M") : a >= 1e3 ? (1e3, "K") : (1, "");
+        double scaled = v / div;
+        int p = places ?? (Math.Abs(scaled - Math.Round(scaled)) < 1e-9 ? 0 : 1);
+        return Fixed(scaled, p, grouped: false) + unit;
+    }
+
     public static void Log(Scale scale, double min, double max)
     {
         double lo = Math.Pow(10, Math.Floor(Math.Log10(min)));

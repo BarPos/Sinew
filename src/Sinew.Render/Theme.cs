@@ -65,6 +65,40 @@ public sealed class Theme
 
     public static Theme Named(string name) => name == "dark" ? Dark : Light;
 
+    /// <summary>The theme of a chart: its light or dark theme with the colours its style sets laid over it.</summary>
+    public static Theme For(Engine.Charts.ChartValue chart) => Named(chart.Theme).Restyle(chart.Style);
+
+    /// <summary>
+    /// This theme with a chart style's colours; a colour the style names that is not a colour keeps the theme's.
+    /// Named colours (blue, orange…) are the theme's own hues.
+    /// </summary>
+    public Theme Restyle(Engine.Charts.ChartStyle? style)
+    {
+        if (style is null)
+        {
+            return this;
+        }
+
+        string Color(string? text, Rgb fallback) => text is not null && TryNamedColor(text, out var color) ? color.Hex : fallback.Hex;
+        string[] Colors(IEnumerable<string>? texts, IReadOnlyList<Rgb> fallback)
+        {
+            var parsed = texts?.Select(t => TryNamedColor(t, out var c) ? c.Hex : null).Where(c => c is not null).Cast<string>().ToArray();
+            return parsed is { Length: > 0 } ? parsed : [.. fallback.Select(c => c.Hex)];
+        }
+
+        string[] ramp = Colors(style.Ramp, Sequential);
+        return new Theme(
+            Name,
+            surface: Color(style.Background, Surface),
+            ink: Color(style.Ink, Ink),
+            secondary: Color(style.Muted, Secondary),
+            grid: Color(style.Grid, Grid),
+            axis: Color(style.Grid, Axis),
+            other: Other.Hex,
+            series: Colors(style.Palette, Series),
+            sequential: ramp.Length >= 2 ? ramp : [ramp[0], ramp[0]]);
+    }
+
     public Rgb SeriesColor(int index) => index < Series.Count ? Series[index] : Other;
 
     /// <summary>A colour on the sequential ramp, <paramref name="t"/> from 0 (least) to 1 (most).</summary>
