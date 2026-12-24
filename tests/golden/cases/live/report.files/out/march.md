@@ -8,6 +8,8 @@ Revenue rose 27.4% to 3,885.25 in 2026-03-02, from 3,050.5 in 2026-03-01. By cli
 
 Revenue per clinic and day.
 
+**daily**
+
 | date | clinic | revenue |
 | --- | --- | ---: |
 | 2026-03-01 | North | 1840.50 |

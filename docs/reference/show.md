@@ -61,6 +61,8 @@ show sales | group by status | summarize total = sum(amount) as pie
 show paid | group by customer | summarize total = sum(amount) as table
 ```
 
+Plugins in use can add names, such as `show sales as treemap` with the charts plugin. The editor offers them after `as`, and a misspelt name lists them with Sinew's own.
+
 `as chart(…)` pipes the value into `chart` and shows the result:
 
 ```sinew

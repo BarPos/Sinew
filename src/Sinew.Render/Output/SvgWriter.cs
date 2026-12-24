@@ -16,22 +16,66 @@ public static class SvgWriter
             sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         }
 
-        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(scene.Width)}\" height=\"{N(scene.Height)}\" viewBox=\"0 0 {N(scene.Width)} {N(scene.Height)}\" role=\"img\" font-family=\"{FontFamily}\">\n");
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(scene.Width)}\" height=\"{N(scene.Height)}\" viewBox=\"0 0 {N(scene.Width)} {N(scene.Height)}\" role=\"img\" font-family=\"{Escape(scene.FontFamily ?? FontFamily).Replace("\"", "&quot;", StringComparison.Ordinal)}\">\n");
         if (scene.Title is { } title)
         {
             sb.Append("  <title>").Append(Escape(title)).Append("</title>\n");
         }
 
         sb.Append($"  <rect width=\"{N(scene.Width)}\" height=\"{N(scene.Height)}\" fill=\"{scene.Background.Hex}\"/>\n");
+        int? group = null;
         foreach (var shape in scene.Shapes)
         {
-            sb.Append("  ");
+            if (scene.Frames > 0 && shape.Frame != group)
+            {
+                if (group is not null)
+                {
+                    sb.Append("  </g>\n");
+                }
+
+                group = shape.Frame;
+                if (group is int frame)
+                {
+                    sb.Append("  <g visibility=\"hidden\">").Append(FrameAnimation(frame, scene.Frames, scene.FrameSeconds)).Append('\n');
+                }
+            }
+
+            sb.Append(group is null ? "  " : "    ");
             WriteShape(sb, shape);
             sb.Append('\n');
         }
 
+        if (group is not null)
+        {
+            sb.Append("  </g>\n");
+        }
+
         sb.Append("</svg>\n");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Shows a frame's group during its share of the loop, with SVG's own animation, so the picture plays in
+    /// browsers without a script. Each frame shows for <paramref name="seconds"/>, and the loop repeats.
+    /// </summary>
+    private static string FrameAnimation(int frame, int frames, double seconds)
+    {
+        string At(int i) => N(i / (double)frames);
+        string values, times;
+        if (frame == 0)
+        {
+            (values, times) = frames == 1 ? ("visible", "0") : ("visible;hidden", $"0;{At(1)}");
+        }
+        else if (frame == frames - 1)
+        {
+            (values, times) = ("hidden;visible", $"0;{At(frame)}");
+        }
+        else
+        {
+            (values, times) = ("hidden;visible;hidden", $"0;{At(frame)};{At(frame + 1)}");
+        }
+
+        return $"<animate attributeName=\"visibility\" values=\"{values}\" keyTimes=\"{times}\" dur=\"{N(frames * seconds)}s\" calcMode=\"discrete\" repeatCount=\"indefinite\"/>";
     }
 
     private static void WriteShape(StringBuilder sb, Shape shape)

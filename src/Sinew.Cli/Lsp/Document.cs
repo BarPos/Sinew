@@ -173,6 +173,18 @@ internal sealed class Document
             return items;
         }
 
+        // show … as → the representations, and those plugins in use add
+        if (System.Text.RegularExpressions.Regex.IsMatch(LineBefore(wordStart), @"^\s*show\b.*\bas\s+$"))
+        {
+            items.AddRange(Sinew.Render.ShowRules.Names.Select(n => new Completion(n, CompletionKind.Constant, 0)));
+            if (insight is not null)
+            {
+                items.AddRange(insight.ShowNames.Select(s => new Completion(s.Name, CompletionKind.Constant, 0, s.Description)));
+            }
+
+            return items;
+        }
+
         // use → the packages the project has installed
         if (LineBefore(wordStart).TrimEnd() == "use")
         {

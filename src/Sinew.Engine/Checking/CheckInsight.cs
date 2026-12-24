@@ -23,6 +23,9 @@ public sealed class CheckInsight
     /// </summary>
     public List<SymbolInfo> Symbols { get; } = [];
 
+    /// <summary>Names plugins in use add for <c>show … as</c>, with their descriptions.</summary>
+    public List<(string Name, string Description)> ShowNames { get; } = [];
+
     /// <summary>The name the program binds that is written at <paramref name="offset"/>, or null.</summary>
     public SymbolInfo? SymbolAt(int offset)
         => Symbols.FirstOrDefault(s => s.Places.Any(p => p.Start <= offset && offset <= p.Start + p.Length));
