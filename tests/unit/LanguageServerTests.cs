@@ -23,6 +23,23 @@ public sealed class LanguageServerTests : IDisposable
     private static int End(string text, string marker) => text.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
 
     [Fact]
+    public void A_used_package_completes_its_members_and_imported_names()
+    {
+        string lib = Path.Combine(_folder, "libs", "shapes");
+        Directory.CreateDirectory(Path.Combine(lib, "src"));
+        File.WriteAllText(Path.Combine(lib, "sinew.toml"), "[package]\nname = \"shapes\"\nversion = \"1.0.0\"\n");
+        File.WriteAllText(Path.Combine(lib, "src", "lib.snw"), "fn circle(r) = 3.14 * r * r\nfn square(side) = side * side\n");
+        File.WriteAllText(Path.Combine(_folder, "sinew.toml"), "[project]\nname = \"lsp\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { path = \"libs/shapes\" }\n");
+
+        string text = "use shapes\nx = shapes.";
+        Assert.Equal(["circle", "square"], Open(text).Complete(text.Length).Select(i => i.Label).Order());
+        text = "use shapes as sh\ny = sh.";
+        Assert.Equal(["circle", "square"], Open(text).Complete(text.Length).Select(i => i.Label).Order());
+        text = "use shapes (square)\nz = squ";
+        Assert.Contains(Open(text).Complete(text.Length), i => i.Label == "square");
+    }
+
+    [Fact]
     public void A_type_error_is_reported_where_it_is()
     {
         var document = Open("x = 1\ny = 2 kg + 3 zl\n");

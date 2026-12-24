@@ -298,12 +298,15 @@ public sealed class TypeChecker
                 if (use.Imports is null)
                 {
                     scope.Define(use.Alias ?? use.Module, new ModuleT(module));
+                    Insight?.Bindings.Add((use.Alias ?? use.Module, use.Span.Start, new ModuleT(module)));
                 }
                 else
                 {
                     foreach (var import in use.Imports)
                     {
-                        scope.Define(import.BoundName, CType.Of(ModuleMembers.Get(module, import.Name, import.Span)));
+                        var type = CType.Of(ModuleMembers.Get(module, import.Name, import.Span));
+                        scope.Define(import.BoundName, type);
+                        Insight?.Bindings.Add((import.BoundName, import.Span.Start, type));
                     }
                 }
 
