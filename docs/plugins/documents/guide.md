@@ -88,6 +88,8 @@ end
 
 Charts are numbered as figures and tables as tables. `@fig:trend` is written "Figure 1", linked in PDF and HTML. A section gets a label in angle brackets after its title, `section "Method <sec:method>"`, and `@sec:method` then reads "Section 1". Labels use letters, digits, `_`, `-`, `:` and `.`, start with a letter, and must be different from each other. An `@word` that names no label stays as written, so `@sales` in an e-mail address is safe.
 
+In a `.docx`, line, bar, area and point charts are Word's own: click one to restyle it, and choose Edit Data to change its numbers in the workbook inside the document. Charts that Word has no match for, such as small multiples, stay sharp pictures. `charts: "pictures"` keeps every chart exactly as Sinew draws it.
+
 A [styled table](../tables/index.md) keeps its title, spanners, formats, colours, notes and source in every format.
 
 ## Maths
