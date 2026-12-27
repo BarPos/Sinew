@@ -45,6 +45,59 @@ public sealed class PluginContract4Tests : IDisposable
     }
 
     [Fact]
+    public void A_chart_shown_in_a_report_reaches_the_plugin_with_its_data()
+    {
+        Run("""
+            t = read csv "t.csv"
+            r = report "Sales" do
+              show chart(t, x: region, y: sales) + bars()
+            end
+            r | save "out/r.styled"
+            """);
+        var document = Assert.IsType<SinewDocument>(_plugin.Rendered);
+        var image = Assert.IsType<DocImage>(Assert.IsType<DocFigure>(Assert.Single(document.Blocks)).Body);
+        Assert.Contains("<svg", System.Text.Encoding.UTF8.GetString(image.Picture.Data), StringComparison.Ordinal);
+        var chart = Assert.IsType<SinewChart>(image.Chart);
+        Assert.Equal("bars", Assert.Single(chart.Layers).Mark);
+        Assert.Equal(["x", "y"], chart.Channels.Columns.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void A_chart_sent_as_data_says_its_scales_axis_titles_highlight_and_frames()
+    {
+        Run("""
+            t = read csv "t.csv"
+            c = chart(t, x: region, y: sales) + bars() | labels(y: "Revenue") | scale(y: log) | style.highlight("South") | style.animate("region")
+            c | style.annotate("Best", "North") | save "a.svg"
+            """);
+        var chart = _plugin.Received!;
+        Assert.Equal("log", chart.YScale);
+        Assert.Equal("linear", chart.XScale);
+        Assert.Equal("Revenue", chart.Titles["y"]);
+        Assert.Equal("region", chart.Titles["x"]);
+        Assert.Equal([1], chart.Highlight);
+        Assert.Equal("region", chart.Frames);
+        var back = ChartJson.FromJson(ChartJson.ToJson(chart));
+        Assert.Equal(("log", "Revenue", 1, "region"), (back.YScale, back.Titles["y"], back.Highlight!.Single(), back.Frames));
+    }
+
+    [Fact]
+    public void An_image_block_keeps_its_chart_on_the_wire()
+    {
+        var chart = new SinewChart(
+            new SinewTable([new SinewColumn("a", "text")], [["x"]]),
+            new SinewTable([new SinewColumn("x", "text")], [["x"]]),
+            new Dictionary<string, string> { ["x"] = "a" },
+            [new ChartLayer("bars", new SinewTable([], []), new Dictionary<string, object?>())],
+            SinewPicture.FromSvg("<svg/>", 10, 10, null));
+        var document = new SinewDocument("T", [new DocImage(SinewPicture.FromSvg("<svg/>", 10, 10, null)) { Chart = chart }]);
+        var back = Assert.IsType<SinewDocument>(PluginProtocol.FromJson(PluginProtocol.ToJson(document)));
+        Assert.Equal("bars", Assert.Single(Assert.IsType<DocImage>(back.Blocks[0]).Chart!.Layers).Mark);
+        var plain = Assert.IsType<SinewDocument>(PluginProtocol.FromJson(PluginProtocol.ToJson(new SinewDocument("T", [new DocImage(SinewPicture.FromSvg("<svg/>", 10, 10, null))]))));
+        Assert.Null(Assert.IsType<DocImage>(plain.Blocks[0]).Chart);
+    }
+
+    [Fact]
     public void A_chart_function_gets_the_chart_as_data_and_its_changes_are_drawn()
     {
         Run("""
@@ -183,6 +236,8 @@ public sealed class PluginContract4Tests : IDisposable
     {
         public SinewChart? Received { get; private set; }
 
+        public object? Rendered { get; set; }
+
         public (SinewTable Rows, IReadOnlyDictionary<string, object?> Options)? MarkRows { get; set; }
 
         public string Name => "style";
@@ -220,6 +275,7 @@ public sealed class PluginContract4Tests : IDisposable
             }));
             registry.AddChartFunction(new PluginChartFunction("animate", ["by"], (_, a) => new ChartChange { Frames = (string?)a[0], FrameSeconds = 0.5 }));
             registry.AddMark(new Dot());
+            registry.AddRenderer(new Recorder(this));
             registry.AddFunction(new PluginFunction("kind", ["value"], a => a[0]?.GetType().Name));
             registry.AddFunction(new PluginFunction("box", ["table", "label?"], a => $"[{((SinewTable)a[0]!).Rows.Count} rows of {a.ElementAtOrDefault(1)}]"));
             registry.AddMark(new Ranked(this));
@@ -227,6 +283,13 @@ public sealed class PluginContract4Tests : IDisposable
             registry.AddShow(new ShowName("boxed", "a summary line") { Function = "box" });
             registry.AddShow(new ShowName("nested", "colour groups, then labels") { Mark = "ranked", Channels = ["color:category?", "x:category", "y:number"] });
         }
+    }
+
+    private sealed class Recorder(StylePlugin owner) : IRenderer
+    {
+        public string Extension => "styled";
+
+        public void Render(object? value, string path, IReadOnlyDictionary<string, object?> options) => owner.Rendered = value;
     }
 
     private sealed class Dot : IMark

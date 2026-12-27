@@ -47,7 +47,14 @@ public sealed record DocMath(string Math, string? Label = null) : DocBlock;
 public sealed record DocQuote(IReadOnlyList<DocBlock> Blocks) : DocBlock;
 
 /// <summary>A picture, such as a chart drawn as SVG.</summary>
-public sealed record DocImage(SinewPicture Picture) : DocBlock;
+public sealed record DocImage(SinewPicture Picture) : DocBlock
+{
+    /// <summary>
+    /// The chart the picture was drawn from, when it is one: a plugin can draw it its own way, such as an editable
+    /// Word chart. Sent only to plugins that understand contract 4.
+    /// </summary>
+    public SinewChart? Chart { get; init; }
+}
 
 /// <summary>A numbered figure: a picture or table with a caption that cross-references can point to.</summary>
 public sealed record DocFigure(DocBlock Body, IReadOnlyList<DocInline>? Caption = null, string? Label = null) : DocBlock;
@@ -189,7 +196,7 @@ public static class DocumentJson
         DocCode c => Typed("code", ("language", c.Language), ("code", c.Code)),
         DocMath m => Typed("math", ("math", m.Math), ("label", m.Label)),
         DocQuote q => Typed("quote", ("blocks", Blocks(q.Blocks))),
-        DocImage i => Typed("image", ("picture", PluginProtocol.ToJson(i.Picture))),
+        DocImage i => Typed("image", ("picture", PluginProtocol.ToJson(i.Picture)), ("chart", i.Chart is null ? null : ChartJson.ToJson(i.Chart))),
         DocFigure f => Typed("figure", ("body", Block(f.Body)), ("caption", f.Caption is null ? null : Inlines(f.Caption)), ("label", f.Label)),
         DocMarkdown md => Typed("markdown", ("markdown", md.Markdown)),
         DocRaw r => Typed("raw", ("format", r.Format), ("text", r.Text)),
@@ -268,7 +275,10 @@ public static class DocumentJson
             "math" => new DocMath(Text("math"), Optional("label")),
             "quote" => new DocQuote(ReadBlocks(obj["blocks"])),
             "image" => new DocImage(PluginProtocol.FromJson(obj["picture"]) as SinewPicture
-                ?? throw new SinewPluginException("an image block needs a picture")),
+                ?? throw new SinewPluginException("an image block needs a picture"))
+            {
+                Chart = obj["chart"] is JsonObject chart ? ChartJson.FromJson(chart) : null,
+            },
             "figure" => new DocFigure(ReadBlock(obj["body"] ?? throw new SinewPluginException("a figure needs a body")),
                 obj["caption"] is null ? null : ReadInlines(obj["caption"]), Optional("label")),
             "markdown" => new DocMarkdown(Text("markdown")),

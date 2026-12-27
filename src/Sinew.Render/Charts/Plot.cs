@@ -938,6 +938,12 @@ public static class PlotBuilder
             }
 
             values.RemoveAll(double.IsNaN);
+            if (scale.Kind == ScaleKind.Log)
+            {
+                // a log axis has no zero: bars and areas start at its bottom instead
+                values.RemoveAll(v => v <= 0 || double.IsInfinity(v));
+            }
+
             if (zeroBaseline && valueAxis && scale.Kind == ScaleKind.Linear)
             {
                 values.Add(0);

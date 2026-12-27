@@ -37,6 +37,18 @@ public sealed record SinewChart(
 
     /// <summary>The style chart functions gave it, or null.</summary>
     public ChartStyle? Style { get; init; }
+
+    /// <summary>The x scale: <c>linear</c> or <c>log</c>.</summary>
+    public string XScale { get; init; } = "linear";
+
+    /// <summary>The y scale: <c>linear</c> or <c>log</c>.</summary>
+    public string YScale { get; init; } = "linear";
+
+    /// <summary>The rows (counted from 0) a chart function highlighted, or null when none is.</summary>
+    public IReadOnlyList<int>? Highlight { get; init; }
+
+    /// <summary>The column the chart is animated by, one frame per value, or null.</summary>
+    public string? Frames { get; init; }
 }
 
 /// <summary>A layer of a <see cref="SinewChart"/>.</summary>

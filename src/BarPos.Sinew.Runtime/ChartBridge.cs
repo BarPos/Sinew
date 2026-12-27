@@ -31,6 +31,17 @@ internal static class ChartBridge
             titles[encoding.Channel] = resolved.Title;
         }
 
+        // the axis titles as the chart shows them: labels(x: …, y: …) win over the column names
+        if (chart.XLabel is { } xLabel)
+        {
+            titles["x"] = xLabel;
+        }
+
+        if (chart.YLabel is { } yLabel)
+        {
+            titles["y"] = yLabel;
+        }
+
         if (chart.Facet is { } facet)
         {
             var resolved = chart.Resolve(facet, data);
@@ -78,6 +89,10 @@ internal static class ChartBridge
             Height = chart.Height,
             Theme = chart.Theme,
             Style = chart.Style is { } style ? ToSinew(style) : null,
+            XScale = chart.XScale,
+            YScale = chart.YScale,
+            Highlight = chart.Highlight is { } highlight ? [.. highlight.Order()] : null,
+            Frames = chart.Frames,
         };
     }
 

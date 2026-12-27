@@ -17,7 +17,8 @@ internal static class Documents
 
     /// <summary>The report as a document for a plugin: as Sinew's own writers see it, with other plugins' values as they present them.</summary>
     public static SinewDocument FromReport(ReportValue report, Interpreter interpreter, PluginProcess? target)
-        => ReportDocument.FromReport(report, interpreter.Tables, value => ObjectBlocks(value), CellValue);
+        => ReportDocument.FromReport(report, interpreter.Tables, value => ObjectBlocks(value), CellValue,
+            target is { Understands: >= 4 } ? chart => ChartBridge.ToSinew(chart, target, interpreter) : null);
 
     /// <summary>A plugin's value inside a document: as its plugin presents it for documents, or as its HTML.</summary>
     private static IReadOnlyList<DocBlock>? ObjectBlocks(PluginObjectValue value)

@@ -169,6 +169,11 @@ public static class Ticks
 
     public static void Log(Scale scale, double min, double max)
     {
+        if (!(min > 0) || !(max > 0) || double.IsInfinity(max))
+        {
+            (min, max) = (1, 10);
+        }
+
         double lo = Math.Pow(10, Math.Floor(Math.Log10(min)));
         double hi = Math.Pow(10, Math.Ceiling(Math.Log10(max)));
         if (lo == hi)
