@@ -38,11 +38,11 @@ public sealed record SinewChart(
     /// <summary>The style chart functions gave it, or null.</summary>
     public ChartStyle? Style { get; init; }
 
-    /// <summary>The x scale: <c>linear</c> or <c>log</c>.</summary>
-    public string XScale { get; init; } = "linear";
+    /// <summary>The x scale: <c>linear</c> or <c>log</c>; null when the sinew that sent the chart did not say.</summary>
+    public string? XScale { get; init; }
 
-    /// <summary>The y scale: <c>linear</c> or <c>log</c>.</summary>
-    public string YScale { get; init; } = "linear";
+    /// <summary>The y scale: <c>linear</c> or <c>log</c>; null when the sinew that sent the chart did not say.</summary>
+    public string? YScale { get; init; }
 
     /// <summary>The rows (counted from 0) a chart function highlighted, or null when none is.</summary>
     public IReadOnlyList<int>? Highlight { get; init; }

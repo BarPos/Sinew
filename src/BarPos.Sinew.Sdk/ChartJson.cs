@@ -52,8 +52,8 @@ public static class ChartJson
             Height = (int?)json["height"] ?? 400,
             Theme = (string?)json["theme"] ?? "light",
             Style = json["style"] is JsonObject style ? ReadStyle(style) : null,
-            XScale = (string?)json["x_scale"] ?? "linear",
-            YScale = (string?)json["y_scale"] ?? "linear",
+            XScale = (string?)json["x_scale"],
+            YScale = (string?)json["y_scale"],
             Highlight = json["highlight"] is JsonArray highlight ? [.. highlight.Select(i => (int)i!)] : null,
             Frames = (string?)json["frames"],
         };

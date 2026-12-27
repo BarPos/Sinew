@@ -95,6 +95,8 @@ public sealed class PluginContract4Tests : IDisposable
         Assert.Equal("bars", Assert.Single(Assert.IsType<DocImage>(back.Blocks[0]).Chart!.Layers).Mark);
         var plain = Assert.IsType<SinewDocument>(PluginProtocol.FromJson(PluginProtocol.ToJson(new SinewDocument("T", [new DocImage(SinewPicture.FromSvg("<svg/>", 10, 10, null))]))));
         Assert.Null(Assert.IsType<DocImage>(plain.Blocks[0]).Chart);
+        // a chart from a sinew that does not send scales says so, rather than claiming linear
+        Assert.Null(ChartJson.FromJson(new JsonObject { ["layers"] = new JsonArray() }).YScale);
     }
 
     [Fact]
