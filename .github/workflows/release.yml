@@ -15,6 +15,10 @@ on:
         description: Push BarPos.Sinew.Runtime and BarPos.Sinew.Sdk to nuget.org and GitHub Packages
         type: boolean
         default: false
+      mac_arm_on_intel:
+        description: Build the osx-arm64 binary on an Intel Mac runner (cross-compiled), for when no Apple silicon runner is free
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,7 +78,7 @@ jobs:
           - rid: linux-arm64
             os: ubuntu-24.04-arm
           - rid: osx-arm64
-            os: macos-latest
+            os: ${{ inputs.mac_arm_on_intel && 'macos-26-intel' || 'macos-latest' }}
           - rid: osx-x64
             os: macos-26-intel
     runs-on: ${{ matrix.os }}
@@ -102,6 +106,12 @@ jobs:
         run: |
           exe=publish/sinew
           if [ "${{ runner.os }}" = "Windows" ]; then exe=publish/sinew.exe; fi
+          if [ "${{ matrix.rid }}" = "osx-arm64" ] && [ "${{ runner.arch }}" = "X64" ]; then
+            # Cross-compiled on an Intel Mac: an Arm binary can't run here, so only check what it was built for.
+            file "$exe"
+            file "$exe" | grep -q arm64
+            exit 0
+          fi
           version=$("$exe" --version | tr -d '\r')
           echo "sinew --version: $version"
           test "$version" = "$FULL_VERSION"
