@@ -24,6 +24,10 @@ public static class ChartJson
         ["height"] = chart.Height,
         ["theme"] = chart.Theme,
         ["style"] = chart.Style is null ? null : Style(chart.Style),
+        ["x_scale"] = chart.XScale,
+        ["y_scale"] = chart.YScale,
+        ["highlight"] = chart.Highlight is null ? null : new JsonArray([.. chart.Highlight.Select(i => (JsonNode)JsonValue.Create(i))]),
+        ["frames"] = chart.Frames,
     };
 
     /// <summary>Reads the value of <c>$chart</c>.</summary>
@@ -48,6 +52,10 @@ public static class ChartJson
             Height = (int?)json["height"] ?? 400,
             Theme = (string?)json["theme"] ?? "light",
             Style = json["style"] is JsonObject style ? ReadStyle(style) : null,
+            XScale = (string?)json["x_scale"],
+            YScale = (string?)json["y_scale"],
+            Highlight = json["highlight"] is JsonArray highlight ? [.. highlight.Select(i => (int)i!)] : null,
+            Frames = (string?)json["frames"],
         };
     }
 

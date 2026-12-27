@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" font-family="'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>bars chart of sales</title>
+  <rect width="640" height="400" fill="#ffffff"/>
+  <text x="20" y="30" font-size="11" fill="#666666">amount</text>
+  <text x="620" y="380" font-size="11" fill="#666666" text-anchor="end">status</text>
+  <line x1="59.49" y1="344.5" x2="614" y2="344.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="194.5" x2="614" y2="194.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="44.5" x2="614" y2="44.5" stroke="#e7e7e7" stroke-width="1"/>
+  <line x1="59.49" y1="344.5" x2="614" y2="344.5" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="51.49" y="348" font-size="11" fill="#666666" text-anchor="end">10</text>
+  <text x="51.49" y="198" font-size="11" fill="#666666" text-anchor="end">100</text>
+  <text x="51.49" y="48" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+  <text x="151.91" y="361" font-size="11" fill="#666666" text-anchor="middle">paid</text>
+  <text x="336.75" y="361" font-size="11" fill="#666666" text-anchor="middle">pending</text>
+  <text x="521.58" y="361" font-size="11" fill="#666666" text-anchor="middle">refunded</text>
+  <path d="M139.91,344V82.06a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 592.82</title></path>
+  <text x="151.91" y="74.06" font-size="11" fill="#191919" text-anchor="middle">592.82</text>
+  <path d="M139.91,344V89.01a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 532.85</title></path>
+  <text x="151.91" y="81.01" font-size="11" fill="#191919" text-anchor="middle">532.85</text>
+  <path d="M139.91,344V109.68a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 387.99</title></path>
+  <text x="151.91" y="101.68" font-size="11" fill="#191919" text-anchor="middle">387.99</text>
+  <path d="M139.91,344V66.95a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 747.63</title></path>
+  <text x="151.91" y="58.95" font-size="11" fill="#191919" text-anchor="middle">747.63</text>
+  <path d="M139.91,344V227.44a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 63.64</title></path>
+  <text x="151.91" y="219.44" font-size="11" fill="#191919" text-anchor="middle">63.64</text>
+  <path d="M139.91,344V109.53a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 388.84</title></path>
+  <text x="151.91" y="101.53" font-size="11" fill="#191919" text-anchor="middle">388.84</text>
+  <path d="M324.75,344V67.77a4,4 0 0 1 4,-4H344.75a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: pending
+amount: 738.19</title></path>
+  <text x="336.75" y="59.77" font-size="11" fill="#191919" text-anchor="middle">738.19</text>
+  <path d="M139.91,344V194.36a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 105.74</title></path>
+  <text x="151.91" y="186.36" font-size="11" fill="#191919" text-anchor="middle">105.74</text>
+  <path d="M139.91,344V99.04a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 456.84</title></path>
+  <text x="151.91" y="91.04" font-size="11" fill="#191919" text-anchor="middle">456.84</text>
+  <path d="M509.58,344V88.71a4,4 0 0 1 4,-4H529.58a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: refunded
+amount: 535.29</title></path>
+  <text x="521.58" y="80.71" font-size="11" fill="#191919" text-anchor="middle">535.29</text>
+  <path d="M139.91,344V69.49a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 719.05</title></path>
+  <text x="151.91" y="61.49" font-size="11" fill="#191919" text-anchor="middle">719.05</text>
+  <path d="M324.75,344V99.2a4,4 0 0 1 4,-4H344.75a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: pending
+amount: 455.70</title></path>
+  <text x="336.75" y="91.2" font-size="11" fill="#191919" text-anchor="middle">455.70</text>
+  <path d="M139.91,344V86.25a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 555.88</title></path>
+  <text x="151.91" y="78.25" font-size="11" fill="#191919" text-anchor="middle">555.88</text>
+  <path d="M139.91,344V72.52a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 686.28</title></path>
+  <text x="151.91" y="64.52" font-size="11" fill="#191919" text-anchor="middle">686.28</text>
+  <path d="M139.91,344V237.54a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 54.50</title></path>
+  <text x="151.91" y="229.54" font-size="11" fill="#191919" text-anchor="middle">54.50</text>
+  <path d="M139.91,344V77.91a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 631.86</title></path>
+  <text x="151.91" y="69.91" font-size="11" fill="#191919" text-anchor="middle">631.86</text>
+  <path d="M139.91,344V65.95a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 759.17</title></path>
+  <text x="151.91" y="57.95" font-size="11" fill="#191919" text-anchor="middle">759.17</text>
+  <path d="M139.91,344V74.73a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 663.42</title></path>
+  <text x="151.91" y="66.73" font-size="11" fill="#191919" text-anchor="middle">663.42</text>
+  <path d="M139.91,344V76a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 650.63</title></path>
+  <text x="151.91" y="68" font-size="11" fill="#191919" text-anchor="middle">650.63</text>
+  <path d="M139.91,344V164.25a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 167.88</title></path>
+  <text x="151.91" y="156.25" font-size="11" fill="#191919" text-anchor="middle">167.88</text>
+  <path d="M139.91,344V71.6a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 696.05</title></path>
+  <text x="151.91" y="63.6" font-size="11" fill="#191919" text-anchor="middle">696.05</text>
+  <path d="M139.91,344V113.83a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 364.04</title></path>
+  <text x="151.91" y="105.83" font-size="11" fill="#191919" text-anchor="middle">364.04</text>
+  <path d="M509.58,344V112.17a4,4 0 0 1 4,-4H529.58a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: refunded
+amount: 373.45</title></path>
+  <text x="521.58" y="104.17" font-size="11" fill="#191919" text-anchor="middle">373.45</text>
+  <path d="M139.91,344V64.16a4,4 0 0 1 4,-4H159.91a4,4 0 0 1 4,4V344Z" fill="#257de0"><title>status: paid
+amount: 780.31</title></path>
+  <text x="151.91" y="56.16" font-size="11" fill="#191919" text-anchor="middle">780.31</text>
+</svg>

@@ -28,14 +28,15 @@ public static class ReportDocument
         ReportValue report,
         TableEngine engine,
         Func<PluginObjectValue, IReadOnlyList<DocBlock>?>? objects = null,
-        Func<Value, object?>? clr = null)
+        Func<Value, object?>? clr = null,
+        Func<ChartValue, SinewChart?>? charts = null)
     {
         var meta = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["created"] = report.CreatedAt,
             ["sources"] = SourceInfo.Collect(report).Select(s => s.Describe()).ToList(),
         };
-        var builder = new Builder(engine, objects, clr ?? Clr);
+        var builder = new Builder(engine, objects, clr ?? Clr, charts);
         return new SinewDocument(report.Title, builder.Items(report.Items), meta);
     }
 
@@ -90,7 +91,7 @@ public static class ReportDocument
         _ => ValueText.Repr(value),
     };
 
-    private sealed class Builder(TableEngine engine, Func<PluginObjectValue, IReadOnlyList<DocBlock>?>? objects, Func<Value, object?> clr)
+    private sealed class Builder(TableEngine engine, Func<PluginObjectValue, IReadOnlyList<DocBlock>?>? objects, Func<Value, object?> clr, Func<ChartValue, SinewChart?>? charts)
     {
         public List<DocBlock> Items(IEnumerable<ReportItem> items)
         {
@@ -152,8 +153,8 @@ public static class ReportDocument
         }
 
         /// <summary>A chart as a figure; its title is in the picture, so only an untitled chart gets the label as caption.</summary>
-        private static DocFigure Figure(ChartValue chart, string? label)
-            => new(new DocImage(ChartPicture(chart)), chart.Title is null && label is not null ? [new DocText(label)] : null);
+        private DocFigure Figure(ChartValue chart, string? label)
+            => new(new DocImage(ChartPicture(chart)) { Chart = charts?.Invoke(chart) }, chart.Title is null && label is not null ? [new DocText(label)] : null);
     }
 }
 
