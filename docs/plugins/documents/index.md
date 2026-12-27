@@ -52,7 +52,7 @@ note: saved out/review.docx
 | Saved as | Written |
 | --- | --- |
 | `.pdf` | by the bundled Typst: real typesetting, hyphenation, numbered equations, a linked contents list and bookmarks; PDF/A with `pdf_standard` |
-| `.docx` | Word headings and styles you can change, or your own from a reference document; footnotes, captions, contents and lists Word updates, equations Word can edit, charts as sharp vector pictures |
+| `.docx` | Word headings and styles you can change, or your own from a reference document; footnotes, captions, contents and lists Word updates, equations Word can edit, line, bar, area and point charts Word can edit (their data too), other charts as sharp vector pictures |
 | `.doc`, `.rtf` | the same document for Word 97 to 2003 and for programs that read only these; equations are pictures |
 | `.odt` | the same for LibreOffice and other OpenDocument programs, with editable equations |
 | `.html` | one self-contained page with numbered sections, figures, tables and equations, linked references and citations, and maths as MathML; no script unless `interactive` asks for one |
